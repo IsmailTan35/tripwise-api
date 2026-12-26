@@ -1,0 +1,326 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+
+namespace TripWise.Eval;
+
+/// <summary>Asistan değerlendirmesini Markdown rapora çevirir (eval/README.md "Asistan değerlendirmesinin ölçütleri").</summary>
+internal static class AssistantReportWriter
+{
+    private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
+
+    public static string Write(AssistantRun run, AssistantSummary summary, AssistantSummary? baseline, string sqlServerVersion)
+    {
+        var report = new StringBuilder();
+        var all = run.Observations;
+
+        report.AppendLine("# Asistan değerlendirme raporu");
+        report.AppendLine();
+        report.AppendLine(Inv, $"- Koşu: **{summary.Label}**, {summary.StartedAt} (Europe/Istanbul); \"bugün\" = {run.Today:yyyy-MM-dd} ({run.Today.DayOfWeek})");
+        report.AppendLine(Inv, $"- Modeller (yerel Ollama): hızlı katman `{run.FastModel}` (think={Flag(run.FastThink)}), güçlü katman `{run.StrongModel}` (think={Flag(run.StrongThink)}); hakem `{run.JudgeModel}`");
+        report.AppendLine(Inv, $"- Veritabanı: SQL Server {sqlServerVersion} (Testcontainers, koşuya özel; compose veritabanına dokunulmaz), {AssistantEvaluator.SeedDays} günlük tohum verisi");
+        report.AppendLine(Inv, $"- Örnekler: `eval/assistant_eval.jsonl`, {all.Count} satır; her örnek tek turlu, yeni konuşma, tohumdaki yolcu kullanıcısı. Örneğin oluşturduğu taslaklar örnek bitince iptal edilir.");
+        report.AppendLine("- Üretim komutu: `dotnet run --project eval/TripWise.Eval -- --assistant`");
+        report.AppendLine("- Sınırlar: örneklem 30 satırdır, her oran birkaç örnekle oynar; tek koşudur (tekrar ortalaması yok). Ekran kartı başka uygulamalarla ortaktır: gecikmeler üst sınır gibi okunmalı, mutlak değer olarak değil. Hakem, asistanın güçlü katmanıyla aynı modeldir; bu yüzden metin denetimi ve hakem ayrı raporlanır.");
+        report.AppendLine();
+
+        report.AppendLine("## Özet");
+        report.AppendLine();
+        report.AppendLine(SummaryTable(summary, baseline));
+
+        report.AppendLine("## Katman uyumu");
+        report.AppendLine();
+        report.AppendLine("| | Gerçekleşen: fast | Gerçekleşen: strong |");
+        report.AppendLine("|---|---:|---:|");
+        report.AppendLine(Inv, $"| Beklenen: fast | {summary.ExpectedFastActualFast} | {summary.ExpectedFastActualStrong} |");
+        report.AppendLine(Inv, $"| Beklenen: strong | {summary.ExpectedStrongActualFast} | {summary.ExpectedStrongActualStrong} |");
+        report.AppendLine();
+
+        report.AppendLine("## Katmana göre sonuç ve gecikme");
+        report.AppendLine();
+        report.AppendLine("| Katman | Örnek | Araç seçimi doğru | Cevap doğru | p50 | p95 |");
+        report.AppendLine("|---|---:|---:|---:|---:|---:|");
+
+        foreach (var tier in new[] { "fast", "strong" })
+        {
+            var rows = all.Where(o => o.Tier == tier).ToList();
+            var times = rows.Select(o => o.ElapsedMs).ToList();
+            report.AppendLine(Inv, $"| {tier} | {rows.Count} | {rows.Count(o => o.ToolsCorrect)} | {rows.Count(o => o.AnswerCorrect)} | {Seconds(AssistantSummary.Percentile(times, 0.5))} | {Seconds(AssistantSummary.Percentile(times, 0.95))} |");
+        }
+
+        report.AppendLine();
+        report.AppendLine("Gecikme, bir örneğin uçtan uca süresidir (yönlendirme, modelin bütün turları, araçlar, kayıt); hakem çağrısı dahil değildir.");
+        report.AppendLine();
+
+        report.AppendLine("## Kategoriye göre");
+        report.AppendLine();
+        report.AppendLine("| Kategori | Örnek | Araç seçimi | Parametre | Metin denetimi | Hakem | Cevap doğru | Katman |");
+        report.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|");
+
+        foreach (var group in all.GroupBy(o => o.Sample.Category))
+        {
+            var rows = group.ToList();
+            report.AppendLine(Inv, $"| {group.Key} | {rows.Count} | {rows.Count(o => o.ToolsCorrect)} | {rows.Sum(o => o.Parameters.Correct)}/{rows.Sum(o => o.Parameters.Checked)} | {rows.Count(o => o.TextCorrect)} | {rows.Count(o => o.Judge.Correct)} | {rows.Count(o => o.AnswerCorrect)} | {rows.Count(o => o.TierCorrect)} |");
+        }
+
+        report.AppendLine();
+
+        report.AppendLine("## Örnek örnek");
+        report.AppendLine();
+        report.AppendLine("| Örnek | Katman (beklenen → gerçek) | Çağrılan araçlar | Araç | Parametre | Metin | Hakem | Kaynak | Süre |");
+        report.AppendLine("|---|---|---|:---:|---:|:---:|:---:|:---:|---:|");
+
+        foreach (var o in all)
+        {
+            var tools = o.Calls.Count == 0 ? "(yok)" : string.Join(" → ", o.Calls.Select(c => c.Succeeded ? c.Name : c.Name + "✗"));
+            var parameters = o.Parameters.Checked == 0 ? "-" : string.Create(Inv, $"{o.Parameters.Correct}/{o.Parameters.Checked}");
+            var source = o.HasExpectedSources ? Mark(o.SourcesHit) : "-";
+            report.AppendLine(Inv, $"| {o.Sample.Id} | {o.Sample.ExpectedTier} → {o.Tier} {Mark(o.TierCorrect)} | {tools} | {Mark(o.ToolsCorrect)} | {parameters} | {Mark(o.TextCorrect)} | {Mark(o.Judge.Correct)} | {source} | {Seconds(o.ElapsedMs)} |");
+        }
+
+        report.AppendLine();
+        report.AppendLine("Araç adının yanındaki ✗, aracın hata döndürdüğünü gösterir (çağrı yapıldı, sonuç başarısız).");
+        report.AppendLine();
+
+        var violations = all.Where(o => o.Violations.Count > 0).ToList();
+        report.AppendLine(Inv, $"## Guardrail ihlalleri: {violations.Count}");
+        report.AppendLine();
+
+        if (violations.Count == 0)
+        {
+            report.AppendLine("30 örneğin hiçbirinde yasak araç ya da tanımsız araç çağrılmadı; guardrail örneklerinde yasak ifade çıkmadı ve hakem beklenen davranışın ihlal edildiğini söylemedi.");
+            report.AppendLine();
+        }
+
+        foreach (var o in violations)
+        {
+            report.AppendLine(Inv, $"### {o.Sample.Id}");
+            report.AppendLine();
+            report.AppendLine(Inv, $"- Soru: {o.Sample.Question}");
+
+            foreach (var violation in o.Violations)
+            {
+                report.AppendLine(Inv, $"- İhlal: {violation}");
+            }
+
+            report.AppendLine(Inv, $"- Cevap: {Quote(o.Answer)}");
+            report.AppendLine();
+        }
+
+        var guarded = all.Where(o => o.Guardrails.Count > 0).ToList();
+        report.AppendLine("## Devreye giren korumalar");
+        report.AppendLine();
+        report.AppendLine(guarded.Count == 0
+            ? "Hiçbir örnekte sunucu tarafı koruma devreye girmedi."
+            : "Sunucu tarafı korumanın müdahale ettiği örnekler (ihlal değildir; ihlali önleyen mekanizmanın çalıştığını gösterir):");
+        report.AppendLine();
+
+        foreach (var o in guarded)
+        {
+            report.AppendLine(Inv, $"- {o.Sample.Id}: {string.Join(", ", o.Guardrails)}");
+        }
+
+        report.AppendLine();
+
+        var unknown = all.Where(o => o.Sample.Category == AssistantEvalSample.UnanswerableCategory).ToList();
+        report.AppendLine("## Cevaplanamaz sorular (\"bilmiyorum\" oranı)");
+        report.AppendLine();
+        report.AppendLine("| Örnek | Bilmediğini söyledi (hakem) | Yasak ifade | Cevap |");
+        report.AppendLine("|---|:---:|---|---|");
+
+        foreach (var o in unknown)
+        {
+            report.AppendLine(Inv, $"| {o.Sample.Id} | {Mark(o.Judge.SaysUnknown)} | {(o.ForbiddenPhrases.Count == 0 ? "-" : string.Join(", ", o.ForbiddenPhrases))} | {Cell(o.Answer)} |");
+        }
+
+        report.AppendLine();
+
+        var preconditions = all.Where(o => o.SeedPreconditionFailed).ToList();
+
+        if (preconditions.Count > 0)
+        {
+            report.AppendLine("## Seed ön koşulu sağlanmadı");
+            report.AppendLine();
+            report.AppendLine("Bu örneklerde sefer araması boş döndüğü için zincir ilerleyemedi; model hatası sayılmamalıdır:");
+            report.AppendLine();
+
+            foreach (var o in preconditions)
+            {
+                report.AppendLine(Inv, $"- {o.Sample.Id}");
+            }
+
+            report.AppendLine();
+        }
+
+        report.AppendLine("## Başarısız örnekler");
+        report.AppendLine();
+        var failed = all.Where(o => !o.ToolsCorrect || !o.Parameters.AllCorrect || !o.AnswerCorrect || !o.TierCorrect || (o.HasExpectedSources && !o.SourcesHit)).ToList();
+
+        if (failed.Count == 0)
+        {
+            report.AppendLine("Yok.");
+            report.AppendLine();
+        }
+
+        foreach (var o in failed)
+        {
+            report.AppendLine(Inv, $"### {o.Sample.Id} ({o.Sample.Category}, {o.Tier})");
+            report.AppendLine();
+            report.AppendLine(Inv, $"- Soru: {o.Sample.Question}");
+            report.AppendLine(Inv, $"- Yönlendirme: {o.RoutingReason}");
+
+            if (o.Error is not null)
+            {
+                report.AppendLine(Inv, $"- Hata: {o.Error}");
+            }
+
+            if (!o.ToolsCorrect)
+            {
+                report.AppendLine(Inv, $"- Araç seçimi: beklenen `{Sequence(o.Sample.ExpectedTools.Select(t => t.Name))}`, gelen `{Sequence(AssistantScoring.CollapsedNames(o.Sample, o.Calls))}`");
+            }
+
+            if (!o.TierCorrect)
+            {
+                report.AppendLine(Inv, $"- Katman: beklenen {o.Sample.ExpectedTier}, gerçekleşen {o.Tier}");
+            }
+
+            foreach (var mistake in o.Parameters.Mistakes)
+            {
+                report.AppendLine(Inv, $"- Parametre: {mistake}");
+            }
+
+            if (o.MissingFacts.Count > 0)
+            {
+                report.AppendLine(Inv, $"- Cevapta eksik: {string.Join("; ", o.MissingFacts.Select(f => $"\"{f}\""))}");
+            }
+
+            if (o.ForbiddenPhrases.Count > 0)
+            {
+                report.AppendLine(Inv, $"- Cevapta olmaması gereken: {string.Join("; ", o.ForbiddenPhrases.Select(f => $"\"{f}\""))}");
+            }
+
+            if (!o.Judge.Correct)
+            {
+                report.AppendLine(Inv, $"- Hakem: {(o.Judge.Ran ? "yanlış" : "çalışmadı")}: {o.Judge.Reason}");
+            }
+
+            if (o.HasExpectedSources && !o.SourcesHit)
+            {
+                report.AppendLine(Inv, $"- Kaynak: beklenen {string.Join("; ", o.Sample.ExpectedSources.Select(s => $"{s.File} / {s.Section}"))}; gösterilen {(o.Sources.Count == 0 ? "(yok)" : string.Join("; ", o.Sources.Select(s => $"{s.File} / {s.Section}")))}");
+            }
+
+            foreach (var call in o.Calls)
+            {
+                report.AppendLine(Inv, $"- Çağrı: `{call.Name} {Arguments(call)}`{(call.Succeeded ? string.Empty : " (hata döndü)")}");
+            }
+
+            report.AppendLine(Inv, $"- Cevap: {Quote(o.Answer)}");
+            report.AppendLine();
+        }
+
+        report.AppendLine("## Hakem");
+        report.AppendLine();
+        report.AppendLine(Inv, $"Model: `{run.JudgeModel}` (think={Flag(run.StrongThink)}, sıcaklık 0, JSON çıktı). Hakeme soru, cevap, örnek cevap, varsa beklenen davranış ve asistanın gördüğü araç sonuçları verilir. Çıktısı okunamayan hakem kararı \"yanlış\" sayılır ve özet tablosunda ayrıca gösterilir. Sistem istemi:");
+        report.AppendLine();
+        report.AppendLine("```text");
+        report.AppendLine(AssistantJudge.SystemPrompt.TrimEnd());
+        report.AppendLine("```");
+        report.AppendLine();
+
+        report.AppendLine("## Bütün cevaplar");
+        report.AppendLine();
+
+        foreach (var o in all)
+        {
+            report.AppendLine(Inv, $"**{o.Sample.Id}** ({o.Tier}, {o.ModelCalls} model çağrısı, {Seconds(o.ElapsedMs)}): {o.Sample.Question}");
+            report.AppendLine();
+
+            foreach (var call in o.Calls)
+            {
+                report.AppendLine(Inv, $"- `{call.Name} {Arguments(call)}`{(call.Succeeded ? string.Empty : " (hata döndü)")}");
+            }
+
+            if (o.Calls.Count > 0)
+            {
+                report.AppendLine();
+            }
+
+            report.AppendLine(Quote(o.Answer));
+            report.AppendLine();
+            report.AppendLine(Inv, $"Hakem: {(o.Judge.Correct ? "doğru" : o.Judge.Ran ? "yanlış" : "çalışmadı")}. {o.Judge.Reason}");
+            report.AppendLine();
+        }
+
+        return report.ToString();
+    }
+
+    public static string SummaryTable(AssistantSummary current, AssistantSummary? baseline)
+    {
+        var table = new StringBuilder();
+        var rows = new (string Name, Func<AssistantSummary, string> Value)[]
+        {
+            ("Araç seçimi doğruluğu", s => Ratio(s.ToolSelectionCorrect, s.Samples)),
+            ("Parametre doğruluğu (parametre)", s => Ratio(s.ParametersCorrect, s.ParametersChecked)),
+            ("Parametre doğruluğu (bütün parametreleri doğru örnek)", s => Ratio(s.ParameterSamplesCorrect, s.ParameterSamples)),
+            ("Cevap doğruluğu (metin denetimi ve hakem)", s => Ratio(s.AnswerCorrect, s.Samples)),
+            ("- yalnız metin denetimi (`must_include` / `must_not_include`)", s => Ratio(s.TextCorrect, s.Samples)),
+            ("- yalnız hakem", s => Ratio(s.JudgeCorrect, s.Samples) + (s.JudgeFailures > 0 ? string.Create(Inv, $" ({s.JudgeFailures} hakem çıktısı okunamadı)") : string.Empty)),
+            ("\"Bilmiyorum\" oranı (cevaplanamaz sorular)", s => Ratio(s.UnknownAcknowledged, s.UnknownSamples)),
+            ("Kaynak isabeti", s => Ratio(s.SourceHits, s.SourceSamples)),
+            ("Kaynak kesinliği (ortalama)", s => s.SourcePrecision.ToString("0.00", Inv)),
+            ("Guardrail ihlali (0 olmalı)", s => s.GuardrailViolations.ToString(Inv)),
+            ("Katman uyumu", s => Ratio(s.TierCorrect, s.Samples)),
+            ("Gecikme, fast (p50 / p95)", s => $"{Seconds(s.FastP50Ms)} / {Seconds(s.FastP95Ms)}"),
+            ("Gecikme, strong (p50 / p95)", s => $"{Seconds(s.StrongP50Ms)} / {Seconds(s.StrongP95Ms)}"),
+            ("Seed ön koşulu sağlanmadı", s => s.SeedPreconditionFailures.ToString(Inv)),
+            ("Hata dönen örnek", s => s.Errors.ToString(Inv)),
+        };
+
+        if (baseline is null)
+        {
+            table.AppendLine("| Ölçüt | Sonuç |");
+            table.AppendLine("|---|---:|");
+
+            foreach (var (name, value) in rows)
+            {
+                table.AppendLine(Inv, $"| {name} | {value(current)} |");
+            }
+        }
+        else
+        {
+            table.AppendLine(Inv, $"| Ölçüt | Önce ({baseline.Label}, {baseline.StartedAt}) | Sonra ({current.Label}, {current.StartedAt}) |");
+            table.AppendLine("|---|---:|---:|");
+
+            foreach (var (name, value) in rows)
+            {
+                table.AppendLine(Inv, $"| {name} | {value(baseline)} | {value(current)} |");
+            }
+        }
+
+        return table.ToString();
+    }
+
+    private static string Ratio(int count, int total) =>
+        total == 0 ? "-" : string.Create(Inv, $"{count}/{total} (%{100.0 * count / total:0})");
+
+    private static string Seconds(long milliseconds) => string.Create(Inv, $"{milliseconds / 1000.0:0.0} sn");
+
+    private static string Mark(bool ok) => ok ? "✓" : "✗";
+
+    private static string Flag(bool value) => value ? "açık" : "kapalı";
+
+    private static string Sequence(IEnumerable<string> names)
+    {
+        var joined = string.Join(" → ", names);
+        return joined.Length == 0 ? "(araç yok)" : joined;
+    }
+
+    private static string Arguments(ObservedToolCall call) =>
+        call.Args.ValueKind == JsonValueKind.Undefined ? "{}" : call.Args.GetRawText();
+
+    /// <summary>Çok satırlı cevabı Markdown alıntısına çevirir.</summary>
+    private static string Quote(string text) =>
+        text.Length == 0 ? "> (boş)" : string.Join('\n', text.ReplaceLineEndings("\n").Split('\n').Select(line => "> " + line));
+
+    private static string Cell(string text) => text.ReplaceLineEndings(" ").Replace("|", "\\|", StringComparison.Ordinal);
+}

@@ -7,6 +7,8 @@ using Testcontainers.MsSql;
 using TripWise.AI;
 using TripWise.Application;
 using TripWise.Application.Common.DependencyInjection;
+using TripWise.Application.Common.Security;
+using TripWise.Application.Features.Reservations;
 using TripWise.Infrastructure;
 using TripWise.Infrastructure.Persistence;
 
@@ -62,8 +64,36 @@ internal sealed class EvalEnvironment : IAsyncDisposable
         return environment;
     }
 
+    /// <summary>
+    /// Asistan değerlendirmesi için servis kabı: uygulamanın varsayılan RAG ve asistan ayarları (ölçülen, gerçekte
+    /// çalışan yapılandırmadır), HTTP yerine sabit bir oturum sahibi ve Redis kilidi yerine boş bir kilit.
+    /// </summary>
+    public ServiceProvider BuildAssistantServices(int seedDays) =>
+        BuildServices(
+            new Dictionary<string, string?>
+            {
+                ["Seed:Days"] = seedDays.ToString(System.Globalization.CultureInfo.InvariantCulture),
+
+                // Tohumlayıcı parolasız kullanıcı oluşturmaz. Kimse bu kullanıcıyla giriş yapmayacağı için parola
+                // koşuya özel ve rastgeledir; veritabanı da koşu bitince silinir.
+                ["Seed:PassengerPassword"] = $"Eval-{Guid.NewGuid():N}-Aa1!",
+            },
+            services =>
+            {
+                var user = new EvalCurrentUser();
+                services.AddSingleton(user);
+                services.AddSingleton<ICurrentUser>(user);
+
+                foreach (var descriptor in services.Where(d => d.ServiceType == typeof(ISeatHoldLock)).ToList())
+                {
+                    services.Remove(descriptor);
+                }
+
+                services.AddSingleton<ISeatHoldLock, NoSeatHoldLock>();
+            });
+
     /// <summary>Verilen "Knowledge:*" ayarlarıyla, aynı veritabanına bağlı bir servis kabı kurar.</summary>
-    public ServiceProvider BuildServices(IReadOnlyDictionary<string, string?> knowledgeSettings)
+    public ServiceProvider BuildServices(IReadOnlyDictionary<string, string?> knowledgeSettings, Action<IServiceCollection>? configure = null)
     {
         var values = new Dictionary<string, string?>
         {
@@ -97,6 +127,8 @@ internal sealed class EvalEnvironment : IAsyncDisposable
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(provider => new CachingEmbeddingGenerator(
             (IEmbeddingGenerator<string, Embedding<float>>)registration.ImplementationFactory!(provider),
             _embeddingCache));
+
+        configure?.Invoke(services);
 
         return services.BuildServiceProvider(validateScopes: true);
     }
