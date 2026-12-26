@@ -11,7 +11,11 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         builder.Property(m => m.Type).HasMaxLength(200);
         builder.Property(m => m.LastError).HasMaxLength(2000);
 
-        // İşlenmemiş mesajları sırayla çeken iş için filtreli indeks; işlenenler indekste yer tutmaz.
-        builder.HasIndex(m => m.OccurredAt).HasFilter("[ProcessedAt] IS NULL");
+        // W3C traceparent 55 karakterdir: "00-<32 hex>-<16 hex>-<2 hex>".
+        builder.Property(m => m.TraceParent).HasMaxLength(55).IsUnicode(false);
+
+        // Bekleyen mesajları sırayla çeken iş için filtreli indeks; gönderilen ve kalıcı olarak başarısız olan
+        // satırlar indekste yer tutmaz, kuyruk ne kadar eski olursa olsun indeks küçük kalır.
+        builder.HasIndex(m => m.OccurredAt).HasFilter("[ProcessedAt] IS NULL AND [FailedAt] IS NULL");
     }
 }

@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TripWise.Application.Common.Persistence;
 using TripWise.Application.Common.Results;
+using TripWise.Application.Common.Telemetry;
 using TripWise.Application.Features.Trips;
 using TripWise.Domain.Reservations;
 using TripWise.Domain.Trips;
@@ -80,6 +81,7 @@ internal sealed partial class ReservationDraftService(
 
         if (lease.Status == SeatLockStatus.Busy)
         {
+            BookingMetrics.HoldConflict(BookingMetrics.Reasons.LockBusy);
             return ReservationErrors.SeatsBusy();
         }
 
@@ -129,6 +131,7 @@ internal sealed partial class ReservationDraftService(
 
         if (unavailable.Count > 0)
         {
+            BookingMetrics.HoldConflict(BookingMetrics.Reasons.SeatUnavailable);
             return ReservationErrors.SeatsUnavailable(unavailable);
         }
 
@@ -160,8 +163,11 @@ internal sealed partial class ReservationDraftService(
                 db.Entry(seat).State = EntityState.Detached;
             }
 
+            BookingMetrics.HoldConflict(BookingMetrics.Reasons.RowVersion);
             return null;
         }
+
+        BookingMetrics.SeatsHeld(seats.Count, command.Source.ToString().ToLowerInvariant());
 
         return await reader.FindAsync(reservation.Id, cancellationToken)
             ?? throw new InvalidOperationException("Yeni yazılan rezervasyon okunamadı.");
