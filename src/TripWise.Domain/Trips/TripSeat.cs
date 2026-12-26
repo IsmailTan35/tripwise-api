@@ -42,6 +42,22 @@ public sealed class TripSeat : Entity
     /// </summary>
     public byte[] RowVersion { get; private set; } = [];
 
+    /// <summary>Satılmamış koltuğun fiyatını değiştirir (sefer fiyatı güncellenince).</summary>
+    internal void ChangePrice(decimal price)
+    {
+        if (Status == TripSeatStatus.Sold)
+        {
+            throw new DomainException("seat_already_sold", "Satılmış koltuğun fiyatı değiştirilemez.");
+        }
+
+        if (price <= 0)
+        {
+            throw new DomainException("seat_price_invalid", "Koltuk fiyatı pozitif olmalıdır.");
+        }
+
+        Price = Money.Round(price);
+    }
+
     /// <summary>Koltuk şu an alınabilir mi? Süresi dolmuş tutma, boş sayılır.</summary>
     public bool IsAvailableAt(DateTime utcNow) =>
         Status == TripSeatStatus.Available || (Status == TripSeatStatus.Held && HeldUntil <= utcNow);

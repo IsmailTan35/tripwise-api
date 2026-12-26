@@ -46,6 +46,12 @@ public sealed class Trip : Entity
 
     public DateTime CreatedAt { get; private set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// İyimser eşzamanlılık damgası: SQL Server satır her değiştiğinde kendisi artırır. Yönetim ekranı okuduğu
+    /// değeri güncellemeyle geri gönderir; arada başkası değiştirdiyse güncelleme 409 ile reddedilir.
+    /// </summary>
+    public byte[] RowVersion { get; private set; } = [];
+
     public IReadOnlyCollection<TripSeat> Seats => _seats;
 
     /// <summary>
@@ -98,6 +104,52 @@ public sealed class Trip : Entity
         return trip;
     }
 
+    /// <summary>Planlı seferin kalkış ve varış zamanını değiştirir.</summary>
+    public void Reschedule(DateTime departureAt, DateTime arrivalAt)
+    {
+        EnsureScheduled();
+        Guard.Utc(departureAt, nameof(departureAt));
+        Guard.Utc(arrivalAt, nameof(arrivalAt));
+
+        if (arrivalAt <= departureAt)
+        {
+            throw new DomainException("trip_arrival_before_departure", "Varış, kalkıştan sonra olmalıdır.");
+        }
+
+        DepartureAt = departureAt;
+        ArrivalAt = arrivalAt;
+    }
+
+    /// <summary>
+    /// Taban fiyatı değiştirir ve farkı henüz satılmamış koltuklara yansıtır (tekli koltuk farkı korunur).
+    /// Satılmış koltuğun fiyatı, yolcunun ödediği tutar olarak kalır.
+    /// </summary>
+    /// <remarks>Sefer, koltuklarıyla birlikte yüklenmiş olmalıdır.</remarks>
+    public void ChangeBasePrice(decimal basePrice)
+    {
+        EnsureScheduled();
+
+        if (basePrice <= 0)
+        {
+            throw new DomainException("trip_price_invalid", "Taban fiyat pozitif olmalıdır.");
+        }
+
+        var newBasePrice = Money.Round(basePrice);
+        var difference = newBasePrice - BasePrice;
+
+        if (difference == 0)
+        {
+            return;
+        }
+
+        foreach (var seat in _seats.Where(s => s.Status != TripSeatStatus.Sold))
+        {
+            seat.ChangePrice(seat.Price + difference);
+        }
+
+        BasePrice = newBasePrice;
+    }
+
     public void Cancel()
     {
         if (Status is TripStatus.Departed or TripStatus.Completed)
@@ -116,6 +168,14 @@ public sealed class Trip : Entity
         }
 
         Status = TripStatus.Departed;
+    }
+
+    private void EnsureScheduled()
+    {
+        if (Status != TripStatus.Scheduled)
+        {
+            throw new DomainException("trip_not_scheduled", "Yalnızca planlı sefer değiştirilebilir.");
+        }
     }
 
     public void MarkCompleted()
