@@ -116,6 +116,28 @@ açık/kapalı; ayrıca eşik taraması ve cevaplarda olgu aktarma oranı.
 |---|---|---|---|---|---|
 | _ölçülmedi_ | | | | | |
 
+## Çatı durumu: Semantic Kernel ve Microsoft Agent Framework
+
+Görev tanımı Semantic Kernel'i öneriyordu; pakete başvurmadan önce güncel durumuna bakıldı (Aralık 2026):
+
+- **Semantic Kernel bakım modunda.** Paketler yayımlanmaya devam ediyor (1.83.0) ama yalnızca kritik düzeltme
+  alıyor; yeni özellik geliştirmesi durdu.
+- **Ardılı Microsoft Agent Framework** (`Microsoft.Agents.AI`, 1.0 sürümü Nisan 2026, bu not yazılırken 1.29.0).
+  Semantic Kernel ile AutoGen'i birleştiriyor; Microsoft yeni projeler için bunu öneriyor ve bir geçiş kılavuzu
+  yayımlıyor.
+- **İkisi de `Microsoft.Extensions.AI` soyutlamalarının üzerinde.** Agent Framework ajanı doğrudan bir `IChatClient`
+  alır; Semantic Kernel'in kendi gömme arayüzü (`ITextEmbeddingGenerationService`) kullanımdan kaldırılıp
+  `IEmbeddingGenerator` ile değiştirildi.
+
+Sonuç: RAG hattı iki çatıya da başvurmuyor, yalnızca `IChatClient` ve `IEmbeddingGenerator` kullanıyor. Asistan
+(araç çağrısı, yönlendirme) Agent Framework ile yazılacak ve bu dalın DI'a kaydettiği `IChatClient`'ı olduğu gibi
+alacak; çatı değişse bile RAG tarafına dokunulmaz.
+
+Kaynaklar:
+[Semantic Kernel and Microsoft Agent Framework](https://devblogs.microsoft.com/semantic-kernel/semantic-kernel-and-microsoft-agent-framework/),
+[Agent Framework 1.0 duyurusu](https://visualstudiomagazine.com/articles/2026/04/06/microsoft-ships-production-ready-agent-framework-1-0-for-net-and-python.aspx),
+[gömme arayüzü geçiş kılavuzu](https://learn.microsoft.com/en-us/semantic-kernel/support/migration/text-embedding-obsolete-migration-guide).
+
 ## Python RagLLM'den farkları
 
 Ortak olanlar: aynı Ollama sunucusu ve modeller (`bge-m3`, `gemma3:4b`), 1200/200 parça boyutu, gömülen metne
@@ -142,7 +164,7 @@ HNSW (tam arama zaten milisaniyeler), çoklu parçalama stratejisi (belgelerin b
 
 ## Mülakatta sorulabilecekler
 
-- **Neden bir orkestrasyon çatısı (Semantic Kernel) yok?** Hat üç çağrıdan ibaret: göm, ara, üret. Semantic
+- **Neden RAG tarafında bir orkestrasyon çatısı yok?** Hat üç çağrıdan ibaret: göm, ara, üret. Semantic
   Kernel bakım modunda, ardılı Microsoft Agent Framework; ikisi de `Microsoft.Extensions.AI` soyutlamalarının üzerine
   kurulu. RAG tarafı yalnızca bu soyutlamalara bağlı, dolayısıyla sağlayıcı (Ollama → Azure OpenAI) DI kaydında
   değişir.
