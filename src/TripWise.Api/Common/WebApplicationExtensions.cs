@@ -36,6 +36,9 @@ internal static class WebApplicationExtensions
         app.UseAuthentication();
         app.UseAuthorization();
 
+        // Hız sınırı: yalnızca [EnableRateLimiting] taşıyan uç noktalar (giriş, kayıt, yenileme) sınırlanır.
+        app.UseRateLimiter();
+
         app.MapControllers();
 
         // live: süreç ayakta mı (bağımlılıklara bakmaz). ready: SQL Server, Redis gibi bağımlılıklar hazır mı.

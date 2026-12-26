@@ -73,6 +73,11 @@ public sealed class TripWiseApiFactory : WebApplicationFactory<Program>, IAsyncL
         builder.UseSetting("ConnectionStrings:SqlServer", SqlConnectionString);
         builder.UseSetting("ConnectionStrings:Redis", RedisConnectionString);
         builder.UseSetting("Jwt:SigningKey", _signingKey);
+
+        // Kimlik uç noktalarının hız sınırı testlerde kapalıdır (tüm testler aynı "IP"den gelir); sınırı sınayan test
+        // WithWebHostBuilder ile kendi düşük sınırını verir.
+        builder.UseSetting("RateLimiting:Auth:Enabled", "false");
+
         builder.UseSetting("Seed:Enabled", "true");
         builder.UseSetting("Seed:Days", SeedDays.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Seed:AdminPassword", SeedUserPassword);
