@@ -1,0 +1,14 @@
+**/bin
+**/obj
+**/TestResults
+.git
+.github
+.vs
+.idea
+.env
+.env.*
+docs
+eval
+tests
+*.md
+docker-compose*.yml

@@ -1,0 +1,87 @@
+# TripWise yerel yığını. Çalıştırmadan önce: .env.example dosyasını .env olarak kopyalayın.
+#   docker compose up -d --build
+# Volume'ları silmeyin ("down -v" kullanmayın); veritabanı ve Redis verisi tripwise_* volume'larında durur.
+name: tripwise
+
+services:
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: tripwise-api:local
+    ports:
+      - "5080:8080"
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      Log__Format: json
+      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=TripWise;User Id=sa;Password=${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD .env icinde tanimli olmali};TrustServerCertificate=True"
+      ConnectionStrings__Redis: "redis:6379"
+      Jwt__SigningKey: "${JWT_SIGNING_KEY:?JWT_SIGNING_KEY .env icinde tanimli olmali}"
+      Seed__Enabled: "true"
+      Seed__AdminPassword: "${SEED_ADMIN_PASSWORD:-}"
+      Seed__CompanyAdminPassword: "${SEED_COMPANY_ADMIN_PASSWORD:-}"
+      Seed__PassengerPassword: "${SEED_PASSENGER_PASSWORD:-}"
+      Smtp__Host: mailpit
+      Smtp__Port: "1025"
+      OLLAMA_BASE_URL: "${OLLAMA_BASE_URL:-http://host.docker.internal:11434}"
+      OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      sqlserver:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    restart: unless-stopped
+
+  sqlserver:
+    image: mcr.microsoft.com/mssql/server:2025-latest
+    environment:
+      ACCEPT_EULA: "Y"
+      MSSQL_PID: Developer
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD .env icinde tanimli olmali}"
+    ports:
+      - "127.0.0.1:14333:1433"
+    volumes:
+      - sqlserver_data:/var/opt/mssql
+    healthcheck:
+      # $$ : compose değil, konteynerin kabuğu genişletsin.
+      test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -Q 'SELECT 1' > /dev/null"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+    restart: unless-stopped
+
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes"]
+    ports:
+      - "127.0.0.1:6380:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "127.0.0.1:1026:1025"   # SMTP
+      - "127.0.0.1:8026:8025"   # web arayüzü
+    healthcheck:
+      test: ["CMD", "/mailpit", "readyz"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    restart: unless-stopped
+
+# Proje adı "tripwise" olduğu için gerçek volume adları tripwise_sqlserver_data ve tripwise_redis_data olur.
+volumes:
+  sqlserver_data:
+  redis_data:

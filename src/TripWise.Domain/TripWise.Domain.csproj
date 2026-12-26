@@ -1,0 +1,3 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- Alan katmanı: hiçbir projeye ve hiçbir NuGet paketine başvurmaz. Mimari testi bunu doğrular. -->
+</Project>

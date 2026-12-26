@@ -1,0 +1,187 @@
+# TripWise API
+
+Otobüs biletleme API'si ve onun üzerinde çalışan AI seyahat asistanı. .NET 10, ASP.NET Core, EF Core 10,
+SQL Server 2025, Redis. Yerelde Docker Compose ile çalışır.
+
+Bu depo şu an **iskelet** aşamasındadır: katmanlar, tüm veritabanı şeması, örnek veri, kimlik doğrulama
+altyapısı, ortak hata/sayfalama/doğrulama katmanı ve bunların nasıl kullanılacağını gösteren tek bir örnek özellik
+(`GET /api/stations`) hazırdır. Rezervasyon, ödeme, kayıt/giriş, sefer arama ve asistan sonraki adımlarda eklenir.
+
+## Hızlı başlangıç
+
+Gerekenler: Docker Desktop. (Kod derlemek ve test çalıştırmak için ayrıca .NET SDK 10.)
+
+```powershell
+Copy-Item .env.example .env
+```
+
+```powershell
+docker compose up -d --build
+```
+
+İlk açılışta API migration'ları uygular ve örnek veriyi ekler (yaklaşık yarım dakika). Sonra:
+
+| Adres | Ne |
+|---|---|
+| http://localhost:5080/swagger | Swagger arayüzü ("Authorize" düğmesine JWT yapıştırılır) |
+| http://localhost:5080/openapi/v1.json | OpenAPI belgesi (arayüz tiplerini buradan üretir) |
+| http://localhost:5080/health/ready | SQL Server ve Redis denetimi |
+| http://localhost:5080/health/live | Süreç ayakta mı |
+| http://localhost:5080/api/stations | Örnek uç nokta |
+| http://localhost:8026 | Mailpit (gönderilen e-postalar) |
+| `localhost,14333` | SQL Server (`sa`, parola `.env` içinde) |
+| `localhost:6380` | Redis |
+
+Durdurmak için `docker compose stop`. **`docker compose down -v` kullanmayın**; veritabanı `tripwise_sqlserver_data`
+volume'unda durur.
+
+### Geliştirme kullanıcıları
+
+Seed üç kullanıcı oluşturur; parolaları `.env` dosyasındaki `SEED_*_PASSWORD` değerleridir.
+
+| E-posta | Rol |
+|---|---|
+| `admin@tripwise.local` | Admin |
+| `poyraz.admin@tripwise.local` | CompanyAdmin (Poyraz Turizm) |
+| `yolcu@tripwise.local` | Passenger |
+
+### API'yi konteyner dışında çalıştırmak
+
+Hata ayıklamak için API'yi host üzerinde çalıştırabilirsiniz; bağımlılıklar konteynerde kalır:
+
+```powershell
+docker compose up -d sqlserver redis mailpit
+```
+
+```powershell
+docker compose stop api
+```
+
+```powershell
+.\scripts\run-local.ps1
+```
+
+## Derleme ve test
+
+```powershell
+dotnet build
+```
+
+```powershell
+dotnet test
+```
+
+- Uyarılar hata sayılır (`TreatWarningsAsErrors`). Uyarıyı bastırmayın, düzeltin.
+- `tests/TripWise.UnitTests`: mimari kuralları, alan kuralları, doğrulayıcılar. Docker gerekmez.
+- `tests/TripWise.IntegrationTests`: Testcontainers ile **gerçek** SQL Server 2025 ve Redis konteyneri başlatır
+  (rastgele port; compose yığınından bağımsızdır, yığın açıkken de çalışır). Docker çalışıyor olmalıdır.
+- Testler xUnit v3 ve Microsoft.Testing.Platform ile çalışır (`global.json` içindeki `test.runner`). Tek projeyi
+  çalıştırmak için: `dotnet test --project tests/TripWise.UnitTests`.
+
+## Klasör yapısı
+
+```
+tripwise-api/
+├── TripWise.slnx                 çözüm dosyası (yeni XML biçimi)
+├── global.json                   SDK sürümü (10) ve test çalıştırıcısı
+├── Directory.Build.props         tüm projelerin ortak derleme ayarları
+├── Directory.Packages.props      tüm NuGet sürümleri (merkezi paket yönetimi)
+├── src/
+│   ├── TripWise.Domain/          varlıklar ve alan kuralları; hiçbir şeye bağımlı değil
+│   ├── TripWise.Application/     kullanım senaryoları: servisler, DTO'lar, doğrulayıcılar
+│   │   ├── Common/               Result, sayfalama, güvenlik sabitleri, IApplicationDbContext, installer taraması
+│   │   └── Features/<Ozellik>/   her özellik kendi klasöründe
+│   ├── TripWise.Infrastructure/  EF Core, migration'lar, seed, Identity, Redis
+│   │   ├── Persistence/          DbContext, Configurations/, Migrations/, Seed/
+│   │   └── <Ozellik>/            özelliğe özgü altyapı (ödeme, e-posta, arka plan işi...)
+│   ├── TripWise.AI/              asistan, araçlar, RAG (şimdilik boş kabuk)
+│   └── TripWise.Api/             Program.cs, Controllers/, Installers/, Common/
+├── tests/
+│   ├── TripWise.UnitTests/
+│   └── TripWise.IntegrationTests/
+├── docs/                         architecture.md, interview/ (mülakat notları), policies/ (RAG derlemi)
+├── eval/                         asistan değerlendirme seti
+├── scripts/run-local.ps1
+├── Dockerfile, docker-compose.yml, .env.example
+└── .github/workflows/ci.yml
+```
+
+Katmanların neden böyle ayrıldığı: [docs/architecture.md](docs/architecture.md).
+
+## Yeni özellik nasıl eklenir
+
+Örnek: `Companies` özelliği. Şablon olarak `Stations` özelliğini kopyalayın. **`Program.cs`'e, `DbContext`'e ve başka
+özelliklerin klasörlerine dokunmanız gerekmez.**
+
+1. **Application: `src/TripWise.Application/Features/Companies/`**
+   - `CompanyDto.cs`: yanıt tipi (`record`).
+   - `CompanyListQuery.cs`: liste sorgusu; sayfalama için `PageRequest`'ten türetin.
+   - `CompanyListQueryValidator.cs`: `PageRequestValidator<CompanyListQuery>`'den türetin. Doğrulayıcılar
+     kendiliğinden kaydolur ve action çalışmadan önce çalışır; controller'da ya da serviste doğrulama çağrısı yazılmaz.
+   - `CompanyErrors.cs`: özelliğin `AppError` üreten metotları (`AppError.NotFound("company.not_found", "...")`).
+   - `ICompanyService.cs` ve `CompanyService.cs` (`internal sealed`): veriye `IApplicationDbContext` ile erişir.
+     Liste dönen metot `PagedResult<T>`, başarısız olabilen metot `Result<T>` döner. Okuma sorgularında
+     `AsNoTracking()` + `Select(...)` ile DTO'ya izdüşüm + `ToPagedResultAsync(...)` kullanın.
+   - `CompaniesInstaller.cs`: `IServiceInstaller` uygular, `services.AddScoped<ICompanyService, CompanyService>()`.
+     Açılışta kendiliğinden bulunur.
+
+2. **Api: `src/TripWise.Api/Controllers/CompaniesController.cs`**
+   - `ApiControllerBase`'den türetin, `[Route("api/companies")]` verin.
+   - Action yalnızca servisi çağırır: liste için `Ok(await service.ListAsync(...))`, `Result` dönenler için
+     `FromResult(await service.GetByIdAsync(...))`. Hata → `ProblemDetails` çevirisi tabandadır.
+   - Yetki: `[Authorize(Policy = Policies.AdminOnly)]` (`Policies` ve `Roles` sabitleri Application'dadır).
+     Firma kapsamı için serviste `ICurrentUser.CanManageCompany(companyId)` denetleyin.
+
+3. **Infrastructure (gerekiyorsa): `src/TripWise.Infrastructure/Companies/`**
+   - Dış dünyaya dokunan uygulamalar buraya gelir (ödeme sağlayıcısı, SMTP, Redis kilidi, arka plan işi). Arayüz
+     Application'da tanımlanır, uygulaması burada yazılır ve aynı klasördeki bir `IServiceInstaller` ile kaydedilir.
+   - Yalnızca veritabanı okuyan/yazan bir özellik için bu klasöre gerek yoktur.
+
+4. **Testler**
+   - `tests/TripWise.UnitTests/`: doğrulayıcı ve alan kuralı testleri.
+   - `tests/TripWise.IntegrationTests/Companies/`: sınıfa `[Collection(IntegrationTestGroup.Name)]` ekleyin,
+     kurucudan `TripWiseApiFactory` alın. Kimlik için `factory.CreateClientAs(Roles.Admin)`; veri değiştiren sınıflar
+     `IAsyncLifetime.InitializeAsync` içinde `await factory.ResetDatabaseAsync()` çağırır.
+
+5. **Paket gerekiyorsa** `Directory.Packages.props`'a tek satır ekleyin; `.csproj`'a sürümsüz `PackageReference` yazın.
+
+### Kurallar
+
+- **Şema tamamdır.** Tüm tablolar ilk migration'dadır; yeni migration eklemeyin. Şema değişikliği gerekiyorsa önce sorun.
+- **Hata döndürme:** beklenen başarısızlık `Result`/`AppError` ile döner (exception fırlatılmaz). Alan kuralı ihlali
+  (`DomainException`) 422'ye, `DbUpdateConcurrencyException` 409'a kendiliğinden çevrilir.
+- **Zaman:** her zaman UTC `DateTime`; "şimdi" için `TimeProvider` enjekte edin (`DateTime.UtcNow` değil), Türkiye
+  saatine çeviri için `TurkeyTime`.
+- **Ayarlar:** gizli değerler yalnızca ortam değişkeninden gelir (`.env` → compose → `Bolum__Anahtar`). Installer içinde
+  ayarı kayıt anında değil options deseniyle okuyun; testler değerleri sonradan verir.
+- **Günlük:** `ILogger<T>` ve `[LoggerMessage]` ile yapılandırılmış günlük yazın; metne değişken gömmeyin.
+- **Dil:** yorumlar ve kullanıcıya dönen mesajlar Türkçe; adlar ve hata kodları İngilizce.
+
+## Yapılandırma
+
+| Anahtar (ortam değişkeni) | Ne |
+|---|---|
+| `ConnectionStrings__SqlServer`, `ConnectionStrings__Redis` | Bağlantı dizeleri |
+| `Jwt__SigningKey` (en az 32 karakter), `Jwt__Issuer`, `Jwt__Audience` | JWT doğrulama |
+| `Database__MigrateOnStartup` | Açılışta migration uygula (varsayılan `true`) |
+| `Seed__Enabled`, `Seed__Days`, `Seed__AdminPassword`, `Seed__CompanyAdminPassword`, `Seed__PassengerPassword` | Örnek veri |
+| `Cors__AllowedOrigins__0` | İzinli arayüz kökeni (varsayılan `http://localhost:3100`) |
+| `Log__Format` | `json` (varsayılan) ya da `text` |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Verilirse iz ve metrikler OTLP ile gönderilir; boşsa dışa aktarım kapalıdır |
+
+## Migration komutları
+
+```powershell
+dotnet tool restore
+```
+
+```powershell
+dotnet ef migrations list --project src/TripWise.Infrastructure --startup-project src/TripWise.Infrastructure
+```
+
+Migration'lar `src/TripWise.Infrastructure/Persistence/Migrations/` altındadır ve API açılışında uygulanır.
+
+## Mülakat notları
+
+- [Clean Architecture katman kararları](docs/interview/01-clean-architecture-katmanlari.md)
+- [EF Core yapılandırma ve migration yaklaşımı](docs/interview/02-ef-core-yapilandirma-ve-migration.md)

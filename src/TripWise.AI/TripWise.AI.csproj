@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- AI katmanı: asistan, araçlar, RAG, model yönlendirme, guardrail. Application'daki arayüzleri uygular;
+       Infrastructure'a başvurmaz (veriye IApplicationDbContext ve Application arayüzleri üzerinden erişir). -->
+  <ItemGroup>
+    <ProjectReference Include="..\TripWise.Application\TripWise.Application.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TripWise.UnitTests" />
+    <InternalsVisibleTo Include="TripWise.IntegrationTests" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,21 @@
+# Derleme çıktıları
+bin/
+obj/
+artifacts/
+TestResults/
+*.user
+*.suo
+.vs/
+.idea/
+*.swp
+
+# Gizli bilgiler: yalnızca .env.example repoya girer
+.env
+.env.*
+!.env.example
+
+# Günlükler ve geçici dosyalar
+*.log
+logs/
+coverage*/
+*.trx

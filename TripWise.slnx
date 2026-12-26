@@ -1,0 +1,22 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TripWise.Domain/TripWise.Domain.csproj" />
+    <Project Path="src/TripWise.Application/TripWise.Application.csproj" />
+    <Project Path="src/TripWise.Infrastructure/TripWise.Infrastructure.csproj" />
+    <Project Path="src/TripWise.AI/TripWise.AI.csproj" />
+    <Project Path="src/TripWise.Api/TripWise.Api.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TripWise.UnitTests/TripWise.UnitTests.csproj" />
+    <Project Path="tests/TripWise.IntegrationTests/TripWise.IntegrationTests.csproj" />
+  </Folder>
+  <Folder Name="/Solution Items/">
+    <File Path=".editorconfig" />
+    <File Path="Directory.Build.props" />
+    <File Path="Directory.Packages.props" />
+    <File Path="global.json" />
+    <File Path="docker-compose.yml" />
+    <File Path="Dockerfile" />
+    <File Path="README.md" />
+  </Folder>
+</Solution>

@@ -1,0 +1,39 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
+using TripWise.Domain.Trips;
+
+namespace TripWise.Infrastructure.Persistence.Configurations;
+
+internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
+{
+    public void Configure(EntityTypeBuilder<Trip> builder)
+    {
+        // Sefer araması güzergâh + kalkış zamanı ile yapılır; firma ekranları firma + kalkış zamanı ile.
+        builder.HasIndex(t => new { t.RouteId, t.DepartureAt });
+        builder.HasIndex(t => new { t.CompanyId, t.DepartureAt });
+        builder.HasIndex(t => t.DepartureAt);
+
+        // Aynı otobüs aynı anda iki sefere çıkamaz.
+        builder.HasIndex(t => new { t.BusId, t.DepartureAt }).IsUnique();
+
+        builder.HasOne(t => t.Company)
+            .WithMany()
+            .HasForeignKey(t => t.CompanyId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(t => t.Route)
+            .WithMany()
+            .HasForeignKey(t => t.RouteId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasOne(t => t.Bus)
+            .WithMany()
+            .HasForeignKey(t => t.BusId)
+            .OnDelete(DeleteBehavior.Restrict);
+
+        builder.HasMany(t => t.Seats)
+            .WithOne()
+            .HasForeignKey(s => s.TripId)
+            .OnDelete(DeleteBehavior.Cascade);
+    }
+}
