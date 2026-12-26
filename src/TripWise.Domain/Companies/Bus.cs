@@ -35,6 +35,12 @@ public sealed class Bus : Entity
 
     public bool IsActive { get; private set; } = true;
 
+    /// <summary>
+    /// İyimser eşzamanlılık damgası: SQL Server satır her değiştiğinde kendisi artırır. Yönetim ekranı okuduğu
+    /// değeri güncellemeyle geri gönderir; arada başkası değiştirdiyse güncelleme 409 ile reddedilir.
+    /// </summary>
+    public byte[] RowVersion { get; private set; } = [];
+
     public IReadOnlyCollection<Seat> Seats => _seats;
 
     public IReadOnlyCollection<Amenity> Amenities => _amenities;
@@ -66,6 +72,13 @@ public sealed class Bus : Entity
 
         bus.SeatCount = bus._seats.Count;
         return bus;
+    }
+
+    /// <summary>Plaka ve modeli günceller. Düzen ve sıra sayısı değişmez: koltuklar ve geçmiş seferler onlara bağlıdır.</summary>
+    public void UpdateDetails(string plateNumber, string model)
+    {
+        PlateNumber = Guard.NotBlank(plateNumber, nameof(plateNumber)).ToUpperInvariant();
+        Model = Guard.NotBlank(model, nameof(model));
     }
 
     public void AddAmenity(Amenity amenity)

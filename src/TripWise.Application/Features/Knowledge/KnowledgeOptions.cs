@@ -2,7 +2,7 @@ namespace TripWise.Application.Features.Knowledge;
 
 /// <summary>
 /// "Knowledge" yapılandırma bölümü: RAG hattının ayarları. Varsayılanlar değerlendirme setiyle ölçülerek seçildi
-/// (bkz. docs/interview/03-rag-hatti.md); ortam değişkeniyle değiştirilebilir (ör. <c>Knowledge__TopK=4</c>).
+/// (bkz. docs/interview/06-rag-hatti.md); ortam değişkeniyle değiştirilebilir (ör. <c>Knowledge__TopK=4</c>).
 /// </summary>
 public sealed class KnowledgeOptions
 {

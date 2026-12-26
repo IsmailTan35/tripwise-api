@@ -45,7 +45,7 @@ public sealed class MigrationAndSeedTests(TripWiseApiFactory factory)
             .ToListAsync(Ct);
 
         Assert.Equal("vector", embeddingType);
-        Assert.Equal(["Reservations", "TripSeats"], rowVersionColumns);
+        Assert.Equal(["Buses", "Companies", "Reservations", "Routes", "Trips", "TripSeats"], rowVersionColumns);
     }
 
     [Fact]

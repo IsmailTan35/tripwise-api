@@ -43,6 +43,12 @@ public sealed class Route : Entity
 
     public bool IsActive { get; private set; } = true;
 
+    /// <summary>
+    /// İyimser eşzamanlılık damgası: SQL Server satır her değiştiğinde kendisi artırır. Yönetim ekranı okuduğu
+    /// değeri güncellemeyle geri gönderir; arada başkası değiştirdiyse güncelleme 409 ile reddedilir.
+    /// </summary>
+    public byte[] RowVersion { get; private set; } = [];
+
     public IReadOnlyCollection<RouteStop> Stops => _stops;
 
     /// <param name="stops">Sıralı duraklar: (durak kimliği, kalkıştan itibaren dakika). İlki 0. dakikada olmalıdır.</param>
@@ -94,6 +100,18 @@ public sealed class Route : Entity
         route.DestinationStationId = stops[^1].StationId;
         route.DurationMinutes = stops[^1].MinutesFromStart;
         return route;
+    }
+
+    /// <summary>Ad ve mesafeyi günceller. Duraklar değişmez: planlanmış seferlerin varış saatleri onlara bağlıdır.</summary>
+    public void UpdateDetails(string name, int distanceKm)
+    {
+        if (distanceKm <= 0)
+        {
+            throw new DomainException("route_distance_invalid", "Mesafe pozitif olmalıdır.");
+        }
+
+        Name = Guard.NotBlank(name, nameof(name));
+        DistanceKm = distanceKm;
     }
 
     public void Deactivate() => IsActive = false;
