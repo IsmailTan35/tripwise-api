@@ -13,6 +13,9 @@ internal sealed class BusConfiguration : IEntityTypeConfiguration<Bus>
 
         builder.HasIndex(b => b.PlateNumber).IsUnique();
 
+        // rowversion: yönetim güncellemelerinde "kayıp güncelleme"yi (lost update) engeller; bkz. TripSeatConfiguration.
+        builder.Property(b => b.RowVersion).IsRowVersion();
+
         // Koltuklar otobüsün parçasıdır; otobüs silinince onlar da silinir (Cascade).
         builder.HasMany(b => b.Seats)
             .WithOne()

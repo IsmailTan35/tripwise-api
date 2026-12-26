@@ -1,4 +1,5 @@
 using FluentValidation;
+using TripWise.Application.Features.Companies;
 using TripWise.Application.Common.Paging;
 
 namespace TripWise.Application.Features.Routes;
@@ -53,5 +54,6 @@ internal sealed class UpdateRouteRequestValidator : AbstractValidator<UpdateRout
             .MaximumLength(200).WithMessage("Güzergâh adı en fazla 200 karakter olabilir.");
 
         RuleFor(x => x.DistanceKm).InclusiveBetween(1, 5000).WithMessage("Mesafe 1 ile 5000 km arasında olmalıdır.");
+        RuleFor(x => x.RowVersion).RequiredRowVersion();
     }
 }

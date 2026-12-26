@@ -34,6 +34,12 @@ public sealed class Company : Entity
 
     public DateTime CreatedAt { get; private set; } = DateTime.UtcNow;
 
+    /// <summary>
+    /// İyimser eşzamanlılık damgası: SQL Server satır her değiştiğinde kendisi artırır. Yönetim ekranı okuduğu
+    /// değeri güncellemeyle geri gönderir; arada başkası değiştirdiyse güncelleme 409 ile reddedilir.
+    /// </summary>
+    public byte[] RowVersion { get; private set; } = [];
+
     public IReadOnlyCollection<Bus> Buses => _buses;
 
     public void Rename(string name) => Name = Guard.NotBlank(name, nameof(name));

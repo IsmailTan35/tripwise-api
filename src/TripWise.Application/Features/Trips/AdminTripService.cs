@@ -33,7 +33,8 @@ internal sealed class AdminTripService(
         t.Status,
         t.Bus.SeatCount,
         t.Seats.Count(s => s.Status == TripSeatStatus.Sold),
-        t.Seats.Count(s => s.Status == TripSeatStatus.Held));
+        t.Seats.Count(s => s.Status == TripSeatStatus.Held),
+        t.RowVersion);
 
     public async Task<Result<PagedResult<AdminTripDto>>> ListAsync(AdminTripListQuery query, CancellationToken cancellationToken)
     {
@@ -207,6 +208,12 @@ internal sealed class AdminTripService(
         // RowVersion vardır; biz okuduktan sonra bir yolcu koltuğu tutar ya da satın alırsa UPDATE 0 satır etkiler,
         // EF DbUpdateConcurrencyException fırlatır ve API 409 döner (yönetici yeniden dener).
         var trip = await db.Trips.Include(t => t.Seats).FirstAsync(t => t.Id == id, cancellationToken);
+
+        // Seferin kendi sürümü: iki yönetici aynı seferi aynı anda düzenlerse ikincisi 409 alır.
+        if (RowVersionGuard.Expect(db, trip, t => t.RowVersion, request.RowVersion!) is { } conflict)
+        {
+            return conflict;
+        }
 
         trip.Reschedule(departureAt, arrivalAt);
         trip.ChangeBasePrice(request.BasePrice);

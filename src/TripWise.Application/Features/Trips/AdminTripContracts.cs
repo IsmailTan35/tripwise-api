@@ -4,6 +4,7 @@ using TripWise.Domain.Trips;
 namespace TripWise.Application.Features.Trips;
 
 /// <summary>Yönetim ekranındaki sefer: güzergâh, otobüs, zamanlar, fiyat ve koltuk durumu sayıları.</summary>
+/// <param name="RowVersion">Eşzamanlılık damgası (JSON'da base64); güncellemede aynen geri gönderilir.</param>
 public sealed record AdminTripDto(
     Guid Id,
     Guid CompanyId,
@@ -19,7 +20,8 @@ public sealed record AdminTripDto(
     TripStatus Status,
     int TotalSeats,
     int SoldSeats,
-    int HeldSeats);
+    int HeldSeats,
+    byte[] RowVersion);
 
 /// <summary><c>GET /api/admin/trips</c> sorgu parametreleri.</summary>
 public sealed class AdminTripListQuery : PageRequest
@@ -65,4 +67,9 @@ public sealed class UpdateTripRequest
     public DateTime DepartureAt { get; set; }
 
     public decimal BasePrice { get; set; }
+
+    /// <summary>
+    /// Kaydı okurken gelen <c>rowVersion</c> (base64). Zorunludur; kayıt o okumadan sonra değiştiyse 409 döner.
+    /// </summary>
+    public byte[]? RowVersion { get; set; }
 }

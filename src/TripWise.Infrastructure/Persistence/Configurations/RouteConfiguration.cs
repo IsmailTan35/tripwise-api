@@ -15,6 +15,9 @@ internal sealed class RouteConfiguration : IEntityTypeConfiguration<Route>
         builder.HasIndex(r => new { r.CompanyId, r.Code }).IsUnique();
         builder.HasIndex(r => new { r.OriginStationId, r.DestinationStationId });
 
+        // rowversion: yönetim güncellemelerinde "kayıp güncelleme"yi (lost update) engeller; bkz. TripSeatConfiguration.
+        builder.Property(r => r.RowVersion).IsRowVersion();
+
         builder.HasOne<Company>()
             .WithMany()
             .HasForeignKey(r => r.CompanyId)

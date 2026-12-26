@@ -22,7 +22,8 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
         r.DestinationStation!.City,
         r.DistanceKm,
         r.DurationMinutes,
-        r.IsActive);
+        r.IsActive,
+        r.RowVersion);
 
     public async Task<Result<PagedResult<RouteDto>>> ListAsync(RouteListQuery query, CancellationToken cancellationToken)
     {
@@ -142,6 +143,11 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
         if (CompanyAccess.Check(currentUser, route.CompanyId) is { } forbidden)
         {
             return forbidden;
+        }
+
+        if (RowVersionGuard.Expect(db, route, r => r.RowVersion, request.RowVersion!) is { } conflict)
+        {
+            return conflict;
         }
 
         route.UpdateDetails(request.Name!, request.DistanceKm);

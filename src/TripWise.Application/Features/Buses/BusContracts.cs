@@ -3,6 +3,7 @@ using TripWise.Application.Common.Paging;
 namespace TripWise.Application.Features.Buses;
 
 /// <param name="Layout">"2+1" ya da "2+2".</param>
+/// <param name="RowVersion">Eşzamanlılık damgası (JSON'da base64); güncellemede aynen geri gönderilir.</param>
 /// <param name="Amenities">Olanak kodları (<c>wifi</c>, <c>usb</c>...), koda göre sıralı.</param>
 public sealed record BusDto(
     Guid Id,
@@ -13,7 +14,8 @@ public sealed record BusDto(
     string Layout,
     int SeatCount,
     bool IsActive,
-    IReadOnlyList<string> Amenities);
+    IReadOnlyList<string> Amenities,
+    byte[] RowVersion);
 
 /// <summary><c>GET /api/admin/buses</c> sorgu parametreleri.</summary>
 public sealed class BusListQuery : PageRequest
@@ -58,4 +60,9 @@ public sealed class UpdateBusRequest
     public IReadOnlyList<string>? AmenityCodes { get; set; }
 
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// Kaydı okurken gelen <c>rowVersion</c> (base64). Zorunludur; kayıt o okumadan sonra değiştiyse 409 döner.
+    /// </summary>
+    public byte[]? RowVersion { get; set; }
 }

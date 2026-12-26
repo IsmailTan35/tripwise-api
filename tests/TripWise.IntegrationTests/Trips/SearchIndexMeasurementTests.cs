@@ -37,17 +37,25 @@ public sealed partial class SearchIndexMeasurementTests(TripWiseApiFactory facto
     {
         await using var fresh = new FreshDatabase(factory, Days, Now);
 
-        // "Önce": şema indeks migration'ı olmadan kurulur, 30 günlük seed eklenir (900 sefer, 38 640 sefer koltuğu).
+        // Veri: güncel şemada 30 günlük seed (900 sefer, 38 640 sefer koltuğu). Seed güncel modelle yazdığı için
+        // önce tüm migration'lar uygulanır; "önce" durumu için şema sonradan geri alınır (veri aynı kalır).
+        await using (var scope = fresh.NewScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
+            await db.GetService<IMigrator>().MigrateAsync(cancellationToken: Ct);
+            await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(Ct);
+        }
+
+        // "Önce": indeks migration'ı ve ondan sonrakiler geri alınır (Down). Arama bu sütunlara dokunmaz.
         await using (var scope = fresh.NewScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
             await db.GetService<IMigrator>().MigrateAsync(MigrationBeforeIndexes, Ct);
-            await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(Ct);
         }
 
         var before = await MeasureAsync(fresh);
 
-        // "Sonra": kalan migration'lar (indeksler) uygulanır; veri aynıdır.
+        // "Sonra": geri alınan migration'lar yeniden uygulanır; veri aynıdır.
         await using (var scope = fresh.NewScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();

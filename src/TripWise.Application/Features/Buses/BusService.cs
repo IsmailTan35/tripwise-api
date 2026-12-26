@@ -21,7 +21,8 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
         b.Model,
         b.Layout,
         b.SeatCount,
-        b.IsActive);
+        b.IsActive,
+        b.RowVersion);
 
     public async Task<Result<PagedResult<BusDto>>> ListAsync(BusListQuery query, CancellationToken cancellationToken)
     {
@@ -145,6 +146,11 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
             return forbidden;
         }
 
+        if (RowVersionGuard.Expect(db, bus, b => b.RowVersion, request.RowVersion!) is { } conflict)
+        {
+            return conflict;
+        }
+
         var plate = NormalizePlate(request.PlateNumber!);
 
         if (plate != bus.PlateNumber && await db.Buses.AnyAsync(b => b.PlateNumber == plate && b.Id != id, cancellationToken))
@@ -181,6 +187,10 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
         {
             bus.Deactivate();
         }
+
+        // Yalnızca olanaklar değiştiyse Buses satırı değişmez ve sürüm artmazdı (olanaklar ara tablodadır).
+        // Bir sütunu "değişti" diye işaretlemek UPDATE'i zorlar: her başarılı güncelleme yeni bir sürüm üretir.
+        db.Entry(bus).Property(b => b.Model).IsModified = true;
 
         await db.SaveChangesAsync(cancellationToken);
         return await GetByIdAsync(id, cancellationToken);
@@ -249,8 +259,9 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
             BusLayoutCodes.ToCode(r.Layout),
             r.SeatCount,
             r.IsActive,
-            [.. byBus[r.Id]]))];
+            [.. byBus[r.Id]],
+            r.RowVersion))];
     }
 
-    private sealed record BusRow(Guid Id, Guid CompanyId, string CompanyName, string PlateNumber, string Model, BusLayout Layout, int SeatCount, bool IsActive);
+    private sealed record BusRow(Guid Id, Guid CompanyId, string CompanyName, string PlateNumber, string Model, BusLayout Layout, int SeatCount, bool IsActive, byte[] RowVersion);
 }

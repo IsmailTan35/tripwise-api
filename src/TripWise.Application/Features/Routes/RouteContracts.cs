@@ -2,6 +2,7 @@ using TripWise.Application.Common.Paging;
 
 namespace TripWise.Application.Features.Routes;
 
+/// <param name="RowVersion">Eşzamanlılık damgası (JSON'da base64); güncellemede aynen geri gönderilir.</param>
 public sealed record RouteDto(
     Guid Id,
     Guid CompanyId,
@@ -12,7 +13,8 @@ public sealed record RouteDto(
     string DestinationCity,
     int DistanceKm,
     int DurationMinutes,
-    bool IsActive);
+    bool IsActive,
+    byte[] RowVersion);
 
 public sealed record RouteStopDto(int Sequence, Guid StationId, string City, string StationName, int MinutesFromStart);
 
@@ -65,4 +67,9 @@ public sealed class UpdateRouteRequest
     public int DistanceKm { get; set; }
 
     public bool IsActive { get; set; } = true;
+
+    /// <summary>
+    /// Kaydı okurken gelen <c>rowVersion</c> (base64). Zorunludur; kayıt o okumadan sonra değiştiyse 409 döner.
+    /// </summary>
+    public byte[]? RowVersion { get; set; }
 }

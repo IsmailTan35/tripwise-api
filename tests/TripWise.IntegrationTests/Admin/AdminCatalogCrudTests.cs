@@ -33,7 +33,7 @@ public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTes
         // Herkese açık listede görünür; pasife alınınca kaybolur.
         Assert.Contains((await PublicCompaniesAsync()).Items, c => c.Slug == "toros");
 
-        var updated = await Admin.PutAsJsonAsync($"/api/admin/companies/{company.Id}", new { name = "Toros Turizm", isActive = false }, Ct);
+        var updated = await Admin.PutAsJsonAsync($"/api/admin/companies/{company.Id}", new { name = "Toros Turizm", isActive = false, rowVersion = company.RowVersion }, Ct);
         var after = (await updated.Content.ReadFromJsonAsync<AdminCompanyDto>(Json, Ct))!;
 
         Assert.Equal("Toros Turizm", after.Name);
@@ -115,7 +115,7 @@ public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTes
 
         var response = await PoyrazAdmin.PutAsJsonAsync(
             $"/api/admin/buses/{bus.Id}",
-            new { plateNumber = "34 PYZ 911", model = "Yeni Model", amenityCodes = ReplacementAmenityCodes, isActive = false },
+            new { plateNumber = "34 PYZ 911", model = "Yeni Model", amenityCodes = ReplacementAmenityCodes, isActive = false, rowVersion = bus.RowVersion },
             Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -128,7 +128,7 @@ public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTes
         Assert.Equal(bus.SeatCount, updated.SeatCount);
 
         // Başka otobüsün plakasına geçilemez.
-        var taken = await PoyrazAdmin.PutAsJsonAsync($"/api/admin/buses/{bus.Id}", new { plateNumber = "34 PYZ 101", model = "M", isActive = true }, Ct);
+        var taken = await PoyrazAdmin.PutAsJsonAsync($"/api/admin/buses/{bus.Id}", new { plateNumber = "34 PYZ 101", model = "M", isActive = true, rowVersion = updated.RowVersion }, Ct);
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
     }
 
@@ -201,7 +201,7 @@ public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTes
         var route = (await CreateRouteAsync(PoyrazAdmin, PoyrazId)).Route;
         var seeded = (await Admin.GetFromJsonAsync<PagedResult<RouteDto>>($"/api/admin/routes?companyId={PoyrazId}&search=IZM-ANK", Json, Ct))!.Items[0];
 
-        var updated = await PoyrazAdmin.PutAsJsonAsync($"/api/admin/routes/{route.Id}", new { name = "Adana - Bursa Ekspres", distanceKm = 870, isActive = false }, Ct);
+        var updated = await PoyrazAdmin.PutAsJsonAsync($"/api/admin/routes/{route.Id}", new { name = "Adana - Bursa Ekspres", distanceKm = 870, isActive = false, rowVersion = route.RowVersion }, Ct);
         var after = (await updated.Content.ReadFromJsonAsync<RouteDetailDto>(Json, Ct))!;
 
         Assert.Equal("Adana - Bursa Ekspres", after.Route.Name);

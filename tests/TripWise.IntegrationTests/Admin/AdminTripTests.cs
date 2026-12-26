@@ -142,7 +142,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         Assert.Equal(HttpStatusCode.BadRequest, noTimeZone.StatusCode);
 
         // Pasif otobüse sefer planlanamaz.
-        (await Admin.PutAsJsonAsync($"/api/admin/buses/{_bus.Id}", new { plateNumber = _bus.PlateNumber, model = _bus.Model, isActive = false }, Ct)).EnsureSuccessStatusCode();
+        (await Admin.PutAsJsonAsync($"/api/admin/buses/{_bus.Id}", new { plateNumber = _bus.PlateNumber, model = _bus.Model, isActive = false, rowVersion = _bus.RowVersion }, Ct)).EnsureSuccessStatusCode();
         var inactiveBus = await PostTripAsync(Admin, _routeId, _bus.Id, Departure(2, 9));
         Assert.Equal("trip.inactive_route_or_bus", await ProblemCodeAsync(inactiveBus));
 
@@ -169,7 +169,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         var trip = await CreateTripAsync(Admin, _routeId, _bus.Id, Departure(2, 9), basePrice: 400, singleSeatSurcharge: 80);
         await SetSeatStatusAsync(trip.Id, seatNumber: 2, TripSeatStatus.Sold);
 
-        var response = await PoyrazAdmin.PutAsJsonAsync($"/api/admin/trips/{trip.Id}", new { departureAt = Departure(3, 14), basePrice = 450 }, Ct);
+        var response = await PoyrazAdmin.PutAsJsonAsync($"/api/admin/trips/{trip.Id}", new { departureAt = Departure(3, 14), basePrice = 450, rowVersion = trip.RowVersion }, Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
 
@@ -194,15 +194,15 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         var morning = await CreateTripAsync(Admin, _routeId, _bus.Id, Departure(2, 6)); // 06:00 - 16:00
         var evening = await CreateTripAsync(Admin, _routeId, _bus.Id, Departure(2, 18)); // 18:00 - 04:00
 
-        var overlap = await Admin.PutAsJsonAsync($"/api/admin/trips/{evening.Id}", new { departureAt = Departure(2, 12), basePrice = 400 }, Ct);
-        var ownSlot = await Admin.PutAsJsonAsync($"/api/admin/trips/{evening.Id}", new { departureAt = Departure(2, 19), basePrice = 400 }, Ct);
+        var overlap = await Admin.PutAsJsonAsync($"/api/admin/trips/{evening.Id}", new { departureAt = Departure(2, 12), basePrice = 400, rowVersion = evening.RowVersion }, Ct);
+        var ownSlot = await Admin.PutAsJsonAsync($"/api/admin/trips/{evening.Id}", new { departureAt = Departure(2, 19), basePrice = 400, rowVersion = evening.RowVersion }, Ct);
 
         Assert.Equal(HttpStatusCode.Conflict, overlap.StatusCode);
         Assert.Equal("trip.bus_overlap", await ProblemCodeAsync(overlap));
         Assert.Equal(HttpStatusCode.OK, ownSlot.StatusCode); // kendi eski aralığıyla çakışma sayılmaz
 
         (await Admin.PostAsync($"/api/admin/trips/{morning.Id}/cancel", null, Ct)).EnsureSuccessStatusCode();
-        var cancelledEdit = await Admin.PutAsJsonAsync($"/api/admin/trips/{morning.Id}", new { departureAt = Departure(2, 7), basePrice = 400 }, Ct);
+        var cancelledEdit = await Admin.PutAsJsonAsync($"/api/admin/trips/{morning.Id}", new { departureAt = Departure(2, 7), basePrice = 400, rowVersion = morning.RowVersion }, Ct);
 
         Assert.Equal(HttpStatusCode.UnprocessableEntity, cancelledEdit.StatusCode);
         Assert.Equal("trip.not_editable", await ProblemCodeAsync(cancelledEdit));
@@ -226,7 +226,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
 
         // İstemciyi oluşturmak uygulamayı başlatır (seed de SaveChanges çağırır); kanca ancak şimdi kurulur.
         race.Arm();
-        var response = await client.PutAsJsonAsync($"/api/admin/trips/{trip.Id}", new { departureAt = Departure(3, 9), basePrice = 500 }, Ct);
+        var response = await client.PutAsJsonAsync($"/api/admin/trips/{trip.Id}", new { departureAt = Departure(3, 9), basePrice = 500, rowVersion = trip.RowVersion }, Ct);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("concurrency.conflict", await ProblemCodeAsync(response));
@@ -238,8 +238,9 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         Assert.Equal(1, after.SoldSeats);
         Assert.Equal(30, await QueryDbAsync(db => db.TripSeats.CountAsync(s => s.TripId == trip.Id && s.Price == 400, Ct)));
 
-        // Yeniden denenince (taze veriyle) başarılı olur.
-        var retry = await Admin.PutAsJsonAsync($"/api/admin/trips/{trip.Id}", new { departureAt = Departure(3, 9), basePrice = 500 }, Ct);
+        // Yeniden denenince başarılı olur. Seferin kendi satırı geri alındığı için sürümü değişmedi.
+        Assert.Equal(trip.RowVersion, after.RowVersion);
+        var retry = await Admin.PutAsJsonAsync($"/api/admin/trips/{trip.Id}", new { departureAt = Departure(3, 9), basePrice = 500, rowVersion = after.RowVersion }, Ct);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
     }
 

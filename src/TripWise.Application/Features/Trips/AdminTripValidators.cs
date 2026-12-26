@@ -1,4 +1,5 @@
 using FluentValidation;
+using TripWise.Application.Features.Companies;
 using TripWise.Application.Common.Paging;
 
 namespace TripWise.Application.Features.Trips;
@@ -36,6 +37,7 @@ internal sealed class UpdateTripRequestValidator : AbstractValidator<UpdateTripR
     {
         RuleFor(x => x.DepartureAt).DepartureWithOffset();
         RuleFor(x => x.BasePrice).TripPrice();
+        RuleFor(x => x.RowVersion).RequiredRowVersion();
     }
 }
 

@@ -1,4 +1,5 @@
 using FluentValidation;
+using TripWise.Application.Features.Companies;
 using TripWise.Application.Common.Paging;
 using TripWise.Domain.Companies;
 
@@ -39,6 +40,7 @@ internal sealed class UpdateBusRequestValidator : AbstractValidator<UpdateBusReq
         RuleFor(x => x.PlateNumber).PlateNumber();
         RuleFor(x => x.Model).BusModel();
         RuleFor(x => x.AmenityCodes).AmenityCodes();
+        RuleFor(x => x.RowVersion).RequiredRowVersion();
     }
 }
 

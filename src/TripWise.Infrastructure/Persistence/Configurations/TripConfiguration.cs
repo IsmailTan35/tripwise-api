@@ -16,6 +16,9 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
         builder.HasIndex(t => new { t.CompanyId, t.DepartureAt });
         builder.HasIndex(t => t.DepartureAt);
 
+        // rowversion: yönetim güncellemelerinde "kayıp güncelleme"yi (lost update) engeller; bkz. TripSeatConfiguration.
+        builder.Property(t => t.RowVersion).IsRowVersion();
+
         // Aynı otobüs aynı anda iki sefere çıkamaz.
         builder.HasIndex(t => new { t.BusId, t.DepartureAt }).IsUnique();
 

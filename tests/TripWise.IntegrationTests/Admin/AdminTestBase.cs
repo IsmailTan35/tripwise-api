@@ -6,6 +6,7 @@ using TripWise.Application.Common.Paging;
 using TripWise.Application.Common.Security;
 using TripWise.Application.Common.Time;
 using TripWise.Application.Features.Buses;
+using TripWise.Application.Features.Companies;
 using TripWise.Application.Features.Routes;
 using TripWise.Application.Features.Stations;
 using TripWise.Application.Features.Trips;
@@ -113,6 +114,10 @@ public abstract class AdminTestBase(TripWiseApiFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Created, response.StatusCode);
         return (await response.Content.ReadFromJsonAsync<AdminTripDto>(Json, Ct))!;
     }
+
+    /// <summary>Firmanın güncel eşzamanlılık damgası (güncelleme gövdesinde geri gönderilir).</summary>
+    protected async Task<byte[]> CompanyRowVersionAsync(Guid companyId) =>
+        (await Admin.GetFromJsonAsync<AdminCompanyDto>($"/api/admin/companies/{companyId}", Json, Ct))!.RowVersion;
 
     protected static async Task<string?> ProblemCodeAsync(HttpResponseMessage response) =>
         (await response.ReadProblemAsync()).GetProperty("code").GetString();

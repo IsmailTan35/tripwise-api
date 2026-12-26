@@ -12,7 +12,7 @@ namespace TripWise.Application.Features.Companies;
 internal sealed class AdminCompanyService(IApplicationDbContext db, ICurrentUser currentUser) : IAdminCompanyService
 {
     private static readonly Expression<Func<Company, AdminCompanyDto>> ToDto = c =>
-        new AdminCompanyDto(c.Id, c.Slug, c.Name, c.SupportEmail, c.SupportPhone, c.IsActive, c.CreatedAt);
+        new AdminCompanyDto(c.Id, c.Slug, c.Name, c.SupportEmail, c.SupportPhone, c.IsActive, c.CreatedAt, c.RowVersion);
 
     // Aynı eşleme iki biçimde gerekir: sorgularda SQL'e çevrilecek ifade ağacı (ToDto), bellekteki varlık için
     // derlenmiş işlev (Map). Compile pahalıdır; bir kez yapılıp saklanır.
@@ -90,6 +90,11 @@ internal sealed class AdminCompanyService(IApplicationDbContext db, ICurrentUser
         if (company is null)
         {
             return CompanyErrors.NotFound(id);
+        }
+
+        if (RowVersionGuard.Expect(db, company, c => c.RowVersion, request.RowVersion!) is { } conflict)
+        {
+            return conflict;
         }
 
         if (request.IsActive != company.IsActive)

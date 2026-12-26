@@ -30,9 +30,35 @@ public sealed class CatalogAdminValidatorTests
     {
         var validator = new UpdateCompanyRequestValidator();
 
-        Assert.True(validator.Validate(new UpdateCompanyRequest { Name = "Firma" }).IsValid);
-        Assert.False(validator.Validate(new UpdateCompanyRequest { Name = "Firma", SupportEmail = "eposta-degil" }).IsValid);
-        Assert.False(validator.Validate(new UpdateCompanyRequest { Name = " " }).IsValid);
+        Assert.True(validator.Validate(new UpdateCompanyRequest { Name = "Firma", RowVersion = new byte[8] }).IsValid);
+        Assert.False(validator.Validate(new UpdateCompanyRequest { Name = "Firma", SupportEmail = "eposta-degil", RowVersion = new byte[8] }).IsValid);
+        Assert.False(validator.Validate(new UpdateCompanyRequest { Name = " ", RowVersion = new byte[8] }).IsValid);
+    }
+
+    [Theory]
+    [InlineData(null, false)]
+    [InlineData(0, false)]
+    [InlineData(3, false)]
+    [InlineData(8, true)]
+    public void Update_requires_an_eight_byte_row_version(int? length, bool expected)
+    {
+        // rowversion SQL Server'da her zaman 8 bayttır; eksik ya da bozuk değer veritabanına gitmeden reddedilir.
+        var rowVersion = length is { } bytes ? new byte[bytes] : null;
+
+        var results = new[]
+        {
+            new UpdateCompanyRequestValidator().Validate(new UpdateCompanyRequest { Name = "Firma", RowVersion = rowVersion }),
+            new UpdateBusRequestValidator().Validate(new UpdateBusRequest { PlateNumber = "34 ABC 123", Model = "Model", RowVersion = rowVersion }),
+            new UpdateRouteRequestValidator().Validate(new UpdateRouteRequest { Name = "Hat", DistanceKm = 100, RowVersion = rowVersion }),
+            new UpdateTripRequestValidator().Validate(new UpdateTripRequest { DepartureAt = DateTime.UtcNow.AddDays(1), BasePrice = 400, RowVersion = rowVersion }),
+        };
+
+        Assert.All(results, result => Assert.Equal(expected, result.IsValid));
+
+        if (!expected)
+        {
+            Assert.All(results, result => Assert.Contains(result.Errors, e => e.PropertyName == "RowVersion"));
+        }
     }
 
     [Theory]

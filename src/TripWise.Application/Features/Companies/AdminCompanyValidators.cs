@@ -39,6 +39,7 @@ internal sealed class UpdateCompanyRequestValidator : AbstractValidator<UpdateCo
 
         RuleFor(x => x.SupportEmail).SupportEmail();
         RuleFor(x => x.SupportPhone).SupportPhone();
+        RuleFor(x => x.RowVersion).RequiredRowVersion();
     }
 }
 

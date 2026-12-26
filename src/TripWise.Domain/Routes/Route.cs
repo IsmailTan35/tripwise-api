@@ -43,6 +43,12 @@ public sealed class Route : Entity
 
     public bool IsActive { get; private set; } = true;
 
+    /// <summary>
+    /// İyimser eşzamanlılık damgası: SQL Server satır her değiştiğinde kendisi artırır. Yönetim ekranı okuduğu
+    /// değeri güncellemeyle geri gönderir; arada başkası değiştirdiyse güncelleme 409 ile reddedilir.
+    /// </summary>
+    public byte[] RowVersion { get; private set; } = [];
+
     public IReadOnlyCollection<RouteStop> Stops => _stops;
 
     /// <param name="stops">Sıralı duraklar: (durak kimliği, kalkıştan itibaren dakika). İlki 0. dakikada olmalıdır.</param>

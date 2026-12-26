@@ -85,16 +85,16 @@ public sealed class AdminAuthorizationTests(TripWiseApiFactory factory) : AdminT
         HttpResponseMessage[] responses =
         [
             await PoyrazAdmin.GetAsync($"/api/admin/companies/{BozkirId}", Ct),
-            await PoyrazAdmin.PutAsJsonAsync($"/api/admin/companies/{BozkirId}", new { name = "Ele Geçirildi", isActive = true }, Ct),
+            await PoyrazAdmin.PutAsJsonAsync($"/api/admin/companies/{BozkirId}", new { name = "Ele Geçirildi", isActive = true, rowVersion = new byte[8] }, Ct),
             await PoyrazAdmin.GetAsync($"/api/admin/buses/{bozkirBus.Id}", Ct),
-            await PoyrazAdmin.PutAsJsonAsync($"/api/admin/buses/{bozkirBus.Id}", new { plateNumber = "06 X 1", model = "M", isActive = false }, Ct),
+            await PoyrazAdmin.PutAsJsonAsync($"/api/admin/buses/{bozkirBus.Id}", new { plateNumber = "06 X 1", model = "M", isActive = false, rowVersion = bozkirBus.RowVersion }, Ct),
             await PoyrazAdmin.DeleteAsync($"/api/admin/buses/{bozkirBus.Id}", Ct),
             await PoyrazAdmin.PostAsJsonAsync("/api/admin/buses", new { companyId = BozkirId, plateNumber = "06 X 2", model = "M", layout = "2+2", rows = 10 }, Ct),
             await PoyrazAdmin.GetAsync($"/api/admin/routes/{bozkirRoute.Id}", Ct),
-            await PoyrazAdmin.PutAsJsonAsync($"/api/admin/routes/{bozkirRoute.Id}", new { name = "X", distanceKm = 1, isActive = false }, Ct),
+            await PoyrazAdmin.PutAsJsonAsync($"/api/admin/routes/{bozkirRoute.Id}", new { name = "X", distanceKm = 1, isActive = false, rowVersion = bozkirRoute.RowVersion }, Ct),
             await PoyrazAdmin.DeleteAsync($"/api/admin/routes/{bozkirRoute.Id}", Ct),
             await PoyrazAdmin.GetAsync($"/api/admin/trips/{bozkirTrip.Id}", Ct),
-            await PoyrazAdmin.PutAsJsonAsync($"/api/admin/trips/{bozkirTrip.Id}", new { departureAt = Departure(2, 12), basePrice = 1 }, Ct),
+            await PoyrazAdmin.PutAsJsonAsync($"/api/admin/trips/{bozkirTrip.Id}", new { departureAt = Departure(2, 12), basePrice = 1, rowVersion = bozkirTrip.RowVersion }, Ct),
             await PoyrazAdmin.PostAsync($"/api/admin/trips/{bozkirTrip.Id}/cancel", null, Ct),
             await PoyrazAdmin.DeleteAsync($"/api/admin/trips/{bozkirTrip.Id}", Ct),
             await PostTripAsync(PoyrazAdmin, bozkirRoute.Id, bozkirBus.Id, Departure(2, 3)),
@@ -107,7 +107,9 @@ public sealed class AdminAuthorizationTests(TripWiseApiFactory factory) : AdminT
         var tripAfter = await Admin.GetFromJsonAsync<AdminTripDto>($"/api/admin/trips/{bozkirTrip.Id}", Json, Ct);
         Assert.Equal(bozkirBus.PlateNumber, busAfter!.PlateNumber);
         Assert.True(busAfter.IsActive);
-        Assert.Equal(bozkirTrip, tripAfter);
+        // Equivalent: alan alan karşılaştırır (record eşitliği byte[] alanını başvuruyla karşılaştırırdı).
+        // RowVersion da aynı: satıra hiç yazılmadı.
+        Assert.Equivalent(bozkirTrip, tripAfter, strict: true);
     }
 
     [Fact]
@@ -115,7 +117,7 @@ public sealed class AdminAuthorizationTests(TripWiseApiFactory factory) : AdminT
     {
         var create = await PoyrazAdmin.PostAsJsonAsync("/api/admin/companies", new { name = "Yeni", slug = "yeni" }, Ct);
         var delete = await PoyrazAdmin.DeleteAsync($"/api/admin/companies/{PoyrazId}", Ct);
-        var deactivate = await PoyrazAdmin.PutAsJsonAsync($"/api/admin/companies/{PoyrazId}", new { name = "Poyraz Turizm", isActive = false }, Ct);
+        var deactivate = await PoyrazAdmin.PutAsJsonAsync($"/api/admin/companies/{PoyrazId}", new { name = "Poyraz Turizm", isActive = false, rowVersion = await CompanyRowVersionAsync(PoyrazId) }, Ct);
 
         Assert.Equal(HttpStatusCode.Forbidden, create.StatusCode);
         Assert.Equal(HttpStatusCode.Forbidden, delete.StatusCode);
@@ -128,7 +130,7 @@ public sealed class AdminAuthorizationTests(TripWiseApiFactory factory) : AdminT
     {
         var response = await PoyrazAdmin.PutAsJsonAsync(
             $"/api/admin/companies/{PoyrazId}",
-            new { name = "Poyraz Turizm A.Ş.", supportEmail = "yeni@poyraz.example", supportPhone = "0850 111 22 33", isActive = true },
+            new { name = "Poyraz Turizm A.Ş.", supportEmail = "yeni@poyraz.example", supportPhone = "0850 111 22 33", isActive = true, rowVersion = await CompanyRowVersionAsync(PoyrazId) },
             Ct);
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
