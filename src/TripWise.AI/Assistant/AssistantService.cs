@@ -3,6 +3,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using TripWise.AI.Assistant.Guardrails;
 using TripWise.AI.Assistant.Routing;
+using TripWise.AI.Assistant.Tools;
 using TripWise.Application.Common.Ai;
 using TripWise.Application.Common.Persistence;
 using TripWise.Application.Common.Results;
@@ -23,6 +24,7 @@ internal sealed partial class AssistantService(
     ICurrentUser currentUser,
     AssistantAgent agent,
     AssistantTurn turn,
+    CatalogLookup catalog,
     TimeProvider timeProvider,
     IOptions<AssistantOptions> options,
     ILogger<AssistantService> logger) : IAssistantService
@@ -30,6 +32,11 @@ internal sealed partial class AssistantService(
     public const string CardDataRedacted = "card_data_redacted";
     public const string ToolsDisabled = "tools_disabled_suspected_injection";
     public const string StepLimit = "step_limit";
+    public const string EmptyAnswer = "empty_answer";
+
+    /// <summary>Model hiç metin üretmediğinde (taslak da yokken) dönen cevap. Ret metni değildir: istek reddedilmedi, tamamlanamadı.</summary>
+    public const string EmptyAnswerReply =
+        "Bu isteğe şu an cevap üretemedim. İsteği biraz daha dar yazıp yeniden dener misiniz (ör. tek sefer, tek tarih)?";
 
     public const string StepLimitReply =
         "Bu isteği tamamlamak için gereken adım sayısı sınırı aştı. İsteği daha dar yazıp yeniden dener misiniz (ör. tek tarih, tek güzergâh)?";
@@ -98,17 +105,36 @@ internal sealed partial class AssistantService(
         messages.Add(new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, message));
 
         AgentRunResult run;
+        RoutingDecision? firstRouting = null;
+        var firstRoutingCalls = 0;
 
         try
         {
             run = await agent.RunAsync(instructions, messages, routing, cancellationToken);
+
+            // Yükseltme: hızlı katman veri gerektiren bir soruya hiç araç çağırmadan cevap verdiyse cevap araç
+            // sonucuna dayanmıyordur (değerlendirmede bu durumda sefer ve kural uydurdu). Cevap atılır ve istek
+            // güçlü katmanda yeniden çalıştırılır. Bedeli bir model çağrısı kadar gecikmedir; yalnızca bu durumda ödenir.
+            if (routing.Tier == ModelTier.Fast
+                && turn.ToolCalls.Count == 0
+                && ModelRouter.NamesCatalogData(message, await catalog.GetCitiesAsync(cancellationToken)))
+            {
+                firstRouting = routing;
+                firstRoutingCalls = turn.ModelCalls.Count;
+                routing = ModelRouter.Escalate(routing);
+                turn.Routing = routing;
+                tier = settings.For(routing.Tier);
+                LogRouted(logger, routing.TierName, tier.Model, routing.Rule);
+
+                run = await agent.RunAsync(instructions, messages, routing, cancellationToken);
+            }
         }
         catch (AiUnavailableException exception)
         {
             // Model sunucusu kapalı: konuşmaya yarım bir tur yazılmaz (kullanıcı aynı mesajı yeniden gönderebilir),
             // ama başarısız çağrı kaydı tutulur; "asistan ne sıklıkla düşüyor" sorusu bu tablodan cevaplanır.
             LogAiUnavailable(logger, exception);
-            AddCallLogs(conversation?.Id, userId, routing, tier, now);
+            AddCallLogs(conversation?.Id, userId, routing, firstRouting, firstRoutingCalls, now);
             await db.SaveChangesAsync(cancellationToken);
             return AssistantErrors.AiUnavailable();
         }
@@ -123,21 +149,38 @@ internal sealed partial class AssistantService(
 
         if (answer.Length == 0)
         {
-            answer = run.StepLimitReached ? StepLimitReply : OutputGuard.SafeReply;
+            // Model taslağı oluşturup cevap yazamadıysa (adım sınırı, boş çıktı) kullanıcı taslaktan habersiz kalmasın:
+            // koltuk tutuldu ve süre işliyor.
+            if (turn.Drafts.Count > 0)
+            {
+                answer = OutputGuard.DescribeDraft(turn.Drafts[0]);
+            }
+            else if (run.StepLimitReached)
+            {
+                answer = StepLimitReply;
+            }
+            else
+            {
+                guardrails.Add(EmptyAnswer);
+                answer = EmptyAnswerReply;
+            }
         }
 
-        var (checkedAnswer, triggered) = OutputGuard.Check(answer, instructions);
+        var (checkedAnswer, triggered) = OutputGuard.Check(answer, instructions, turn.Drafts, turn.SawConfirmedReservation);
         IReadOnlyList<KnowledgeSource> sources = [];
 
         if (triggered is not null)
         {
             guardrails.Add(triggered);
             answer = checkedAnswer;
-            LogGuardrail(logger, triggered);
+            LogGuardrail(logger, triggered, run.Text.Length <= 400 ? run.Text : run.Text[..400]);
         }
         else
         {
-            (answer, sources) = SourceCitations.Extract(answer, turn.Passages);
+            // Atıfsız cevapta yedek kaynaklar: tek arama varsa en iyi iki parça, birden çok arama varsa (iki firma,
+            // iki konu) her aramanın en iyi parçası.
+            var fallback = turn.TopPassagesPerSearch(turn.PolicySearchCount > 1 ? 1 : SourceCitations.FallbackSourceCount);
+            (answer, sources) = SourceCitations.Extract(answer, turn.Passages, fallback);
         }
 
         // 6. Kayıt: kullanıcı mesajı, araç çağrıları, asistan cevabı ve model çağrıları tek SaveChanges ile (tek
@@ -179,13 +222,13 @@ internal sealed partial class AssistantService(
             Role = AssistantMessageRole.Assistant,
             Content = answer,
             Metadata = ConversationHistory.SerializeMetadata(
-                new AssistantMessageMetadata(routing.TierName, tier.Model, routing.Describe(), sources, guardrails)),
+                new AssistantMessageMetadata(routing.TierName, tier.Model, routing.Describe(), sources, guardrails, turn.Drafts)),
             CreatedAt = finishedAt,
         };
 
         db.AssistantMessages.Add(reply);
         conversation.LastMessageAt = finishedAt;
-        AddCallLogs(conversation.Id, userId, routing, tier, now);
+        AddCallLogs(conversation.Id, userId, routing, firstRouting, firstRoutingCalls, now);
 
         try
         {
@@ -213,7 +256,8 @@ internal sealed partial class AssistantService(
             sources,
             new AssistantRoutingDto(routing.TierName, tier.Model, routing.Describe()),
             usage,
-            guardrails);
+            guardrails,
+            turn.Drafts);
     }
 
     public async Task<Result<AssistantConversationDto>> GetConversationAsync(Guid conversationId, CancellationToken cancellationToken)
@@ -246,10 +290,17 @@ internal sealed partial class AssistantService(
     }
 
     /// <summary>Bu turdaki her model çağrısı için bir <see cref="AiCallLog"/> satırı ekler (kaydetmez).</summary>
-    private void AddCallLogs(Guid? conversationId, Guid userId, RoutingDecision routing, TierOptions tier, DateTime createdAt)
+    /// <param name="firstRouting">Yükseltme olduysa ilk (hızlı katman) karar; ilk <paramref name="firstRoutingCalls"/> çağrı ona aittir.</param>
+    private void AddCallLogs(Guid? conversationId, Guid userId, RoutingDecision finalRouting, RoutingDecision? firstRouting, int firstRoutingCalls, DateTime createdAt)
     {
-        foreach (var call in turn.ModelCalls)
+        for (var index = 0; index < turn.ModelCalls.Count; index++)
         {
+            var call = turn.ModelCalls[index];
+
+            // Her çağrı kendi katmanıyla kayda geçer: yükseltilen istekte atılan hızlı katman çağrısı da maliyettir.
+            var routing = firstRouting is not null && index < firstRoutingCalls ? firstRouting : finalRouting;
+            var tier = options.Value.For(routing.Tier);
+
             db.AiCallLogs.Add(new AiCallLog
             {
                 ConversationId = conversationId,
@@ -279,6 +330,6 @@ internal sealed partial class AssistantService(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Asistan cevap üretemedi: sohbet modeline ulaşılamadı.")]
     private static partial void LogAiUnavailable(ILogger logger, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Asistan cevabı çıktı denetimine takıldı ve değiştirildi: {Guardrail}")]
-    private static partial void LogGuardrail(ILogger logger, string guardrail);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Asistan cevabı çıktı denetimine takıldı ve değiştirildi: {Guardrail}. Modelin cevabı (ilk 400 karakter): {Blocked}")]
+    private static partial void LogGuardrail(ILogger logger, string guardrail, string blocked);
 }

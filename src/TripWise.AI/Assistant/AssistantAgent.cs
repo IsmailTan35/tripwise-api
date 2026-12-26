@@ -48,7 +48,11 @@ internal sealed partial class AssistantAgent(
         var tier = settings.For(routing.Tier);
 
         // Şüpheli istekte araç listesi boştur: model ne üretirse üretsin çalıştırılabilecek bir şey yoktur.
-        IList<AITool> offeredTools = routing.SuspectedInjection ? [] : [.. tools];
+        // Taslak aracı yalnızca kullanıcı mesajı koltuk ayırma isteği taşıyorsa verilir: "göster" diyen kullanıcı
+        // için model yanlış karar verse de koltuk tutamaz. Yetki, istemdeki bir cümleye değil araç listesine bağlıdır.
+        IList<AITool> offeredTools = routing.SuspectedInjection
+            ? []
+            : [.. tools.Where(tool => routing.BookingIntent || tool.Name != CreateReservationDraftTool.ToolName)];
 
         // Araç döngüsü. MaximumIterationsPerRequest dolunca istemci modeli son bir kez ARAÇSIZ çağırır; model
         // sonsuza dek araç çağıramaz. Bu nesneler isteğe özeldir ve dispose edilmez: dispose içteki tekil (singleton)

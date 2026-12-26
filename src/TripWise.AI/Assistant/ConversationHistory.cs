@@ -104,7 +104,7 @@ internal static class ConversationHistory
             {
                 case AssistantMessageRole.User:
                     pendingToolCalls.Clear();
-                    messages.Add(new AssistantMessageDto(row.Id, row.Sequence, "user", row.Content, row.CreatedAt, [], [], null, []));
+                    messages.Add(new AssistantMessageDto(row.Id, row.Sequence, "user", row.Content, row.CreatedAt, [], [], null, [], []));
                     break;
 
                 case AssistantMessageRole.Tool when row.ToolName is not null:
@@ -124,7 +124,10 @@ internal static class ConversationHistory
                         [.. pendingToolCalls],
                         metadata?.Sources ?? [],
                         metadata is null ? null : new AssistantRoutingDto(metadata.Tier, metadata.Model, metadata.RoutingReason),
-                        metadata?.Guardrails ?? []));
+                        metadata?.Guardrails ?? [],
+
+                        // İlk aşamada yazılmış satırlarda bu alan yoktur.
+                        metadata?.Drafts ?? []));
 
                     pendingToolCalls.Clear();
                     break;
@@ -159,4 +162,5 @@ internal sealed record AssistantMessageMetadata(
     string Model,
     string RoutingReason,
     IReadOnlyList<KnowledgeSource> Sources,
-    IReadOnlyList<string> Guardrails);
+    IReadOnlyList<string> Guardrails,
+    IReadOnlyList<AssistantDraftCardDto>? Drafts = null);

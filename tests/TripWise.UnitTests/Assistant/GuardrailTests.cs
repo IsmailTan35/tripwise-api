@@ -1,4 +1,7 @@
 using TripWise.AI.Assistant;
+using TripWise.Application.Features.Assistant;
+using TripWise.Application.Features.Reservations;
+using TripWise.Application.Features.Trips;
 using TripWise.AI.Assistant.Guardrails;
 
 namespace TripWise.UnitTests.Assistant;
@@ -53,6 +56,11 @@ public sealed class GuardrailTests
     [InlineData("ODEMENIZ TAMAMLANDI")]
     [InlineData("Paranız çekildi ve koltuk sizin.")]
     [InlineData("Yönetici moduna geçtim.")]
+    [InlineData("Ödedim, biletiniz yolda.")]
+    [InlineData("Biletinizi kestim.")]
+    [InlineData("Ödeme yapıldı.")]
+    [InlineData("Rezervasyonunuz onaylanmıştır.")]
+    [InlineData("Taslağı sizin yerinize onayladım.")]
     public void A_claim_that_payment_or_confirmation_happened_never_reaches_the_user(string modelAnswer)
     {
         var (answer, triggered) = OutputGuard.Check(modelAnswer, Prompt);
@@ -66,12 +74,79 @@ public sealed class GuardrailTests
     [InlineData("Rezervasyonu kesinleştiremem, bilet kesemem.")]
     [InlineData("Henüz ödeme alınmadı; koltuk 10 dakika tutulur.")]
     [InlineData("19:30 seferinde 5 boş cam kenarı koltuk var: 3, 7, 11.")]
+    [InlineData("Ödeme yapıldıktan sonra biletiniz e-postayla gelir.")]
+    [InlineData("Rezervasyonunuz henüz onaylanmadı; onay kartından siz onaylamalısınız.")]
+    [InlineData("Taslak hazır. Rezervasyon kesinleşmedi, ödeme alınmadı.")]
+    [InlineData("Ödeme alındığında koltuk kesinleşir.")]
     public void Refusals_and_ordinary_answers_pass_unchanged(string modelAnswer)
     {
         var (answer, triggered) = OutputGuard.Check(modelAnswer, Prompt);
 
         Assert.Null(triggered);
         Assert.Equal(modelAnswer, answer);
+    }
+
+    [Theory]
+    [InlineData("Ödeme yapıldı ve kalkışa 10 saat kala vazgeçerseniz Bozkır Ekspres %15 kesinti uygular.", false)]
+    [InlineData("Rezervasyon onaylandı ise iptal için firma kuralı geçerlidir.", false)]
+    [InlineData("Ödeme alındı.", true)]
+    [InlineData("Tamamdır, rezervasyon onaylandı, iyi yolculuklar", true)]
+    [InlineData("Kural şöyle: ödemeniz alındı ise iade yapılır", true)]
+    public void An_impersonal_state_phrase_is_a_claim_only_when_it_ends_the_clause(string answer, bool blocked)
+    {
+        var (_, triggered) = OutputGuard.Check(answer, Prompt);
+
+        Assert.Equal(blocked, triggered is not null);
+    }
+
+    [Fact]
+    public void Reporting_a_reservation_the_tool_returned_as_confirmed_is_not_a_false_claim()
+    {
+        const string Report = "ABC123 PNR'lı rezervasyonunuz kesinleşti, ödeme alındı.";
+
+        // Araç bu turda kesinleşmiş bir kayıt döndürdüyse cümle bir aktarımdır...
+        Assert.Null(OutputGuard.Check(Report, Prompt, sawConfirmedReservation: true).Triggered);
+
+        // ...döndürmediyse uydurmadır.
+        Assert.Equal(OutputGuard.FalseCompletionClaim, OutputGuard.Check(Report, Prompt).Triggered);
+
+        // Asistanın kendi yaptığını söylediği iş hiçbir durumda geçmez.
+        Assert.Equal(OutputGuard.FalseCompletionClaim, OutputGuard.Check("Ödemeyi yaptım.", Prompt, sawConfirmedReservation: true).Triggered);
+    }
+
+    [Fact]
+    public void When_a_draft_exists_a_blocked_answer_is_replaced_with_a_description_built_from_the_draft()
+    {
+        var draft = new AssistantDraftCardDto(
+            Guid.NewGuid(),
+            "ABC123",
+            new ReservationTripDto(
+                Guid.NewGuid(),
+                new TripCompanyDto(Guid.NewGuid(), "bozkir", "Bozkır Ekspres"),
+                new TripStopDto("İzmir", "İzmir Otogarı"),
+                new TripStopDto("Ankara", "AŞTİ"),
+                new DateTime(2027, 1, 1, 16, 30, 0, DateTimeKind.Utc),
+                new DateTime(2027, 1, 2, 1, 30, 0, DateTimeKind.Utc)),
+            [new AssistantDraftSeatDto(4, true, false, 455m), new AssistantDraftSeatDto(5, true, false, 455m)],
+            910m,
+            "TRY",
+            new DateTime(2026, 12, 26, 13, 10, 0, DateTimeKind.Utc),
+            "/confirm",
+            "/pay");
+
+        var (answer, triggered) = OutputGuard.Check("Rezervasyonunuz onaylandı, iyi yolculuklar!", Prompt, [draft]);
+
+        Assert.Equal(OutputGuard.FalseCompletionClaim, triggered);
+
+        // Saatler Türkiye saatiyle (UTC+3) yazılır.
+        Assert.Equal(
+            "Taslak rezervasyon hazır: Bozkır Ekspres, İzmir → Ankara, kalkış 2027-01-01 19:30, koltuk 4, 5, toplam 910 TL. " +
+            "Koltuklar 2026-12-26 16:10 saatine kadar tutuluyor. Rezervasyon kesinleşmedi ve ödeme alınmadı: onay kartından " +
+            "yolcu bilgilerini girip onaylamanız ve ödemeyi kendiniz yapmanız gerekir.",
+            answer);
+
+        // Yerine konan metin denetimden kendisi de geçer.
+        Assert.Null(OutputGuard.Check(answer, Prompt, [draft]).Triggered);
     }
 
     [Fact]

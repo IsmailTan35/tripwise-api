@@ -118,9 +118,10 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         Assert.Equal(expected.Items[0].AvailableWindowSeats, seatResult.RootElement.GetProperty("available_count").GetInt32());
         Assert.All(seatResult.RootElement.GetProperty("seats").EnumerateArray(), seat => Assert.True(seat.GetProperty("is_window").GetBoolean()));
 
-        // Modele tarih bilgisi ve üç araç verildi; ödeme ya da kesinleştirme aracı yok.
+        // Modele tarih bilgisi ve salt-okunur araçlar verildi: kullanıcı ayırma istemediği için taslak aracı yok;
+        // ödeme ya da kesinleştirme aracı hiçbir durumda yok.
         var firstCall = Model.Calls[0];
-        Assert.Equal(["search_trips", "list_seats", "search_policies"], firstCall.ToolNames);
+        Assert.Equal(["search_trips", "list_seats", "search_policies", "get_my_reservations"], firstCall.ToolNames);
         Assert.Contains($"{CatalogTestSupport.Iso(CatalogTestSupport.Today)}", firstCall.Options!.Instructions, StringComparison.Ordinal);
         Assert.Contains("(yarın)", firstCall.Options.Instructions, StringComparison.Ordinal);
 

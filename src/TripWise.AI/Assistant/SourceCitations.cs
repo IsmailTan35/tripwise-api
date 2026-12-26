@@ -12,10 +12,14 @@ namespace TripWise.AI.Assistant;
 internal static partial class SourceCitations
 {
     /// <summary>Model atıf yazmadan cevapladıysa kaynak sayılacak en iyi parça sayısı (RAG hattındaki kuralla aynı).</summary>
-    private const int FallbackSourceCount = 2;
+    public const int FallbackSourceCount = 2;
 
     /// <param name="passages">Bu turda modele verilen parçalar; dizideki sıra + 1 parçanın numarasıdır.</param>
-    public static (string Answer, IReadOnlyList<KnowledgeSource> Sources) Extract(string answer, IReadOnlyList<PolicyChunkHit> passages)
+    /// <param name="fallback">Model atıf yazmadıysa kaynak sayılacak parçalar; verilmezse ilk iki parça.</param>
+    public static (string Answer, IReadOnlyList<KnowledgeSource> Sources) Extract(
+        string answer,
+        IReadOnlyList<PolicyChunkHit> passages,
+        IReadOnlyList<PolicyChunkHit>? fallback = null)
     {
         ArgumentNullException.ThrowIfNull(answer);
         ArgumentNullException.ThrowIfNull(passages);
@@ -40,7 +44,7 @@ internal static partial class SourceCitations
         // derlemde olmayan öğrenci indirimi sorusunun altında ilgisiz iki bölüm kaynak diye çıkıyordu).
         if (cited.Count == 0 && !DeniesKnowledge().IsMatch(TurkishText.Fold(answer)))
         {
-            cited = [.. passages.Take(FallbackSourceCount)];
+            cited = [.. fallback ?? passages.Take(FallbackSourceCount)];
         }
 
         var sources = cited

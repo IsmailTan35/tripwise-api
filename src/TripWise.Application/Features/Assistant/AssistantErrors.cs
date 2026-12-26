@@ -8,6 +8,10 @@ public static class AssistantErrors
     public static AppError ConversationNotFound(Guid id) =>
         AppError.NotFound("assistant.conversation_not_found", $"Konuşma bulunamadı: {id}");
 
+    /// <summary>Taslak yok, başka kullanıcıya ait ya da asistan tarafından oluşturulmamış; üçü de aynı 404.</summary>
+    public static AppError DraftNotFound(Guid id) =>
+        AppError.NotFound("assistant.draft_not_found", $"Asistan taslağı bulunamadı: {id}");
+
     /// <summary>Model sunucusuna ulaşılamadı → 503.</summary>
     public static AppError AiUnavailable() => AppError.Unavailable(
         "assistant.ai_unavailable",

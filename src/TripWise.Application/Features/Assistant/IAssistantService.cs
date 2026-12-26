@@ -1,6 +1,7 @@
 using System.Text.Json;
 using TripWise.Application.Common.Results;
 using TripWise.Application.Features.Knowledge;
+using TripWise.Application.Features.Reservations;
 
 namespace TripWise.Application.Features.Assistant;
 
@@ -38,6 +39,7 @@ public sealed class AssistantChatRequest
 /// <param name="Routing">Hangi model katmanının neden seçildiği.</param>
 /// <param name="Usage">Bu mesaj için yapılan model çağrılarının toplamı.</param>
 /// <param name="Guardrails">Devreye giren korumalar (ör. <c>card_data_redacted</c>); hiçbiri girmediyse boş.</param>
+/// <param name="Drafts">Bu mesajda oluşturulan taslak rezervasyonların onay kartları; taslak yoksa boş.</param>
 public sealed record AssistantChatResponse(
     Guid ConversationId,
     Guid MessageId,
@@ -46,7 +48,31 @@ public sealed record AssistantChatResponse(
     IReadOnlyList<KnowledgeSource> Sources,
     AssistantRoutingDto Routing,
     AssistantUsageDto Usage,
-    IReadOnlyList<string> Guardrails);
+    IReadOnlyList<string> Guardrails,
+    IReadOnlyList<AssistantDraftCardDto> Drafts);
+
+/// <summary>
+/// Onay kartı: asistanın oluşturduğu taslak rezervasyonun yapılandırılmış hâli. Arayüz kartı bu alanlardan çizer,
+/// cevap metnini ayrıştırmaz. Taslak bilet değildir: kullanıcı <see cref="ConfirmPath"/> adresine yolcu bilgileriyle
+/// istek atıp onaylar, sonra <see cref="PaymentPath"/> adresinden öder.
+/// </summary>
+/// <param name="DraftId">Taslak rezervasyonun kimliği.</param>
+/// <param name="Trip">Sefer özeti; zamanlar UTC'dir.</param>
+/// <param name="ExpiresAt">Koltukların tutulduğu son an (UTC). Geçince taslak düşer ve koltuklar serbest kalır.</param>
+/// <param name="ConfirmPath">Onay isteğinin gönderileceği yol (<c>POST</c>, gövde: yolcular).</param>
+/// <param name="PaymentPath">Onaydan sonra ödemenin yapılacağı yol (<c>POST</c>, <c>Idempotency-Key</c> başlığıyla).</param>
+public sealed record AssistantDraftCardDto(
+    Guid DraftId,
+    string Pnr,
+    ReservationTripDto Trip,
+    IReadOnlyList<AssistantDraftSeatDto> Seats,
+    decimal TotalAmount,
+    string Currency,
+    DateTime ExpiresAt,
+    string ConfirmPath,
+    string PaymentPath);
+
+public sealed record AssistantDraftSeatDto(int SeatNumber, bool IsWindow, bool IsSingle, decimal Price);
 
 /// <param name="Name">Araç adı (ör. <c>search_trips</c>).</param>
 /// <param name="Arguments">Modelin gönderdiği parametreler, olduğu gibi.</param>
@@ -82,4 +108,5 @@ public sealed record AssistantMessageDto(
     IReadOnlyList<AssistantToolCallDto> ToolCalls,
     IReadOnlyList<KnowledgeSource> Sources,
     AssistantRoutingDto? Routing,
-    IReadOnlyList<string> Guardrails);
+    IReadOnlyList<string> Guardrails,
+    IReadOnlyList<AssistantDraftCardDto> Drafts);

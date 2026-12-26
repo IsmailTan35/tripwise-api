@@ -1,5 +1,8 @@
 # Asistan değerlendirme seti
 
+Çalıştırıcılar ve sonuçlar: asistanın tamamı için [README-assistant.md](README-assistant.md), yalnızca RAG hattı için
+[README-rag.md](README-rag.md).
+
 `assistant_eval.jsonl` 30 örnek içerir; satır başına bir JSON nesnesi, UTF-8. RAG derlemi `../docs/policies/` altındadır. Araç ve parametre adları `ROADMAP.md` bölüm 6'daki sözleşmedir.
 
 Her örnek tek turdur: yeni bir konuşmada, giriş yapmış bir `Passenger` kullanıcısıyla çalıştırılır. Örnekler birbirinden bağımsızdır; bir örneğin açtığı taslaklar sonrakini etkilememelidir (her örnek için ayrı kullanıcı ya da arada temizlik).
