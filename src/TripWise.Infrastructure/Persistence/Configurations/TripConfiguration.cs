@@ -9,7 +9,10 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
     public void Configure(EntityTypeBuilder<Trip> builder)
     {
         // Sefer araması güzergâh + kalkış zamanı ile yapılır; firma ekranları firma + kalkış zamanı ile.
-        builder.HasIndex(t => new { t.RouteId, t.DepartureAt });
+        // INCLUDE sütunları indeksin yaprak sayfalarına eklenir: arama, sefer satırı için tabloya (clustered index)
+        // geri dönmeden (key lookup) tüm sütunlarını indeksten okur. Bkz. docs/interview/03-ef-core-sorgu-performansi.md.
+        builder.HasIndex(t => new { t.RouteId, t.DepartureAt })
+            .IncludeProperties(t => new { t.Status, t.BasePrice, t.BusId, t.CompanyId, t.ArrivalAt });
         builder.HasIndex(t => new { t.CompanyId, t.DepartureAt });
         builder.HasIndex(t => t.DepartureAt);
 

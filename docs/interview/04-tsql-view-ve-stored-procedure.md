@@ -166,7 +166,7 @@ oluşturulup SQL Server'ın böyle bir değişikliği reddetmesi sağlanabilir.
 | `RouteOccupancyReportTests.Stored_procedure_result_matches_the_same_report_computed_with_linq` | Aynı veri EF ile ham satır olarak çekilip bellekte LINQ ile gruplanır; 20 satır, tüm alanlar (oran ve gelir dahil) procedure çıktısıyla birebir aynı. Test önce veriyi anlamlı kılar: farklı seferlerde farklı sayıda koltuk satılmış, bazı koltuklar tutulmuş, bir sefer iptal |
 | `...Totals_match_raw_table_counts_and_cancelled_trips_are_excluded` | Toplamlar tablo sayımlarıyla aynı; iptal edilen seferin satılmış koltukları sayılmıyor |
 | `...Date_range_is_inclusive_and_uses_turkey_calendar_days` | Tek günlük aralık o günün seferlerini verir |
-| `...Company_admin_sees_only_their_own_company`, `...cannot_request_another_company` | CompanyAdmin yalnızca kendi firmasını görür; başka firma istenirse 403 |
+| `...Company_admin_sees_only_their_own_company`, `...Company_admin_cannot_request_another_company` | CompanyAdmin yalnızca kendi firmasını görür; başka firma istenirse 403 |
 | `CompanyScopeTests` (birim) | Kapsam kararı veritabanına gitmeden verilir; reddedilen istek procedure'ü hiç çağırmaz |
 | `CatalogMigrationTests.Catalog_migrations_apply_roll_back_and_reapply` | Migration boş veritabanına uygulanır, `Down` nesneleri kaldırır, yeniden uygulanabilir |
 

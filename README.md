@@ -185,3 +185,5 @@ Migration'lar `src/TripWise.Infrastructure/Persistence/Migrations/` altındadır
 
 - [Clean Architecture katman kararları](docs/interview/01-clean-architecture-katmanlari.md)
 - [EF Core yapılandırma ve migration yaklaşımı](docs/interview/02-ef-core-yapilandirma-ve-migration.md)
+- [EF Core sorgu performansı: N+1, projeksiyon, sayfalama, indeks](docs/interview/03-ef-core-sorgu-performansi.md)
+- [T-SQL view ve stored procedure ile doluluk raporu](docs/interview/04-tsql-view-ve-stored-procedure.md)

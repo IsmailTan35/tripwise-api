@@ -1017,6 +1017,8 @@ namespace TripWise.Infrastructure.Persistence.Migrations
 
                     b.HasIndex("RouteId", "DepartureAt");
 
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("RouteId", "DepartureAt"), new[] { "Status", "BasePrice", "BusId", "CompanyId", "ArrivalAt" });
+
                     b.ToTable("Trips");
                 });
 
@@ -1066,6 +1068,8 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("TripId", "Status");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TripId", "Status"), new[] { "SeatId", "HeldUntil", "Price" });
 
                     b.ToTable("TripSeats");
                 });
