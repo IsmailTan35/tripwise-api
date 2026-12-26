@@ -55,6 +55,48 @@ internal sealed class ToolArguments(AIFunctionArguments arguments)
         return false;
     }
 
+    /// <summary>
+    /// Tam sayı listesi: [3, 4], ["3", "4"], "[3,4]", "3, 4" ya da tek sayı 3. Yinelenenler atılır. Değer yoksa ya da
+    /// içinde sayı olmayan bir öğe varsa null (çağıran hatayı modele anlatır).
+    /// </summary>
+    public IReadOnlyList<int>? GetIntegerList(string name)
+    {
+        if (!arguments.TryGetValue(name, out var value) || value is null)
+        {
+            return null;
+        }
+
+        IEnumerable<string?> parts = value switch
+        {
+            JsonElement { ValueKind: JsonValueKind.Array } array => array.EnumerateArray().Select(item => item.ValueKind == JsonValueKind.String ? item.GetString() : item.GetRawText()),
+            JsonElement { ValueKind: JsonValueKind.String } text => Split(text.GetString()),
+            JsonElement element => [element.GetRawText()],
+            string text => Split(text),
+            System.Collections.IEnumerable sequence => sequence.Cast<object?>().Select(item => Convert.ToString(item, CultureInfo.InvariantCulture)),
+            _ => [Convert.ToString(value, CultureInfo.InvariantCulture)],
+        };
+
+        var numbers = new List<int>();
+
+        foreach (var part in parts)
+        {
+            // 14.0 gibi değerler de kabul edilir (bazı modeller tam sayıyı ondalıklı yazar); 14.5 edilmez.
+            if (!decimal.TryParse(part?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number) || number != decimal.Truncate(number) || number is < int.MinValue or > int.MaxValue)
+            {
+                return null;
+            }
+
+            if (!numbers.Contains((int)number))
+            {
+                numbers.Add((int)number);
+            }
+        }
+
+        return numbers;
+
+        static string[] Split(string? text) => (text ?? string.Empty).Trim('[', ']', ' ').Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries);
+    }
+
     /// <summary>Boolean: true, "true", "evet", 1. Değer yoksa ya da tanınmıyorsa false.</summary>
     public bool GetBoolean(string name)
     {

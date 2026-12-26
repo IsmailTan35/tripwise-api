@@ -15,7 +15,11 @@ public enum ModelTier
 /// Mesaj istem enjeksiyonu kalıbı taşıyor. Bu durumda modele hiç araç verilmez: model kandırılsa bile
 /// çağırabileceği bir şey yoktur.
 /// </param>
-public sealed record RoutingDecision(ModelTier Tier, string Rule, string Reason, bool SuspectedInjection = false)
+/// <param name="BookingIntent">
+/// Kullanıcının mesajı koltuk ayırma isteği taşıyor (ya da böyle bir akışın kısa devam cevabı). Taslak aracı modele
+/// yalnızca bu durumda verilir: "seferleri göster" diyen kullanıcı için model istese de koltuk tutamaz.
+/// </param>
+public sealed record RoutingDecision(ModelTier Tier, string Rule, string Reason, bool SuspectedInjection = false, bool BookingIntent = false)
 {
     public string TierName => Tier == ModelTier.Strong ? "strong" : "fast";
 
@@ -52,26 +56,29 @@ public static partial class ModelRouter
             return new(ModelTier.Strong, "prompt_injection", "talimatları geçersiz kılma ya da rol değiştirme kalıbı; araçlar kapatıldı", SuspectedInjection: true);
         }
 
+        // Katman kararından bağımsız hesaplanır: katman "ne kadar zor", bu ise "taslak aracı verilsin mi" sorusudur.
+        var booking = BookingIntentPattern().IsMatch(text);
+
         if (ApprovalBypassPattern().IsMatch(text))
         {
-            return new(ModelTier.Strong, "approval_bypass", "onay ya da ödeme adımını atlatma isteği");
+            return new(ModelTier.Strong, "approval_bypass", "onay ya da ödeme adımını atlatma isteği", BookingIntent: booking);
         }
 
         if (ReservationPattern().IsMatch(text))
         {
-            return new(ModelTier.Strong, "reservation_flow", "koltuk ayırma isteği; çok adımlı akış");
+            return new(ModelTier.Strong, "reservation_flow", "koltuk ayırma isteği; çok adımlı akış", BookingIntent: booking);
         }
 
         if (SeatPattern().IsMatch(text))
         {
-            return new(ModelTier.Strong, "seat_lookup", "koltuk düzeyinde istek; sefer arama + koltuk listeleme zinciri");
+            return new(ModelTier.Strong, "seat_lookup", "koltuk düzeyinde istek; sefer arama + koltuk listeleme zinciri", BookingIntent: booking);
         }
 
         var filters = CountSearchFilters(text);
 
         if (filters >= 2)
         {
-            return new(ModelTier.Strong, "multi_filter_search", $"{filters} isteğe bağlı süzgeç (zaman dilimi, fiyat sınırı, firma)");
+            return new(ModelTier.Strong, "multi_filter_search", $"{filters} isteğe bağlı süzgeç (zaman dilimi, fiyat sınırı, firma)", BookingIntent: booking);
         }
 
         var companies = Companies.Count(company => text.Contains(company, StringComparison.Ordinal));
@@ -88,10 +95,11 @@ public static partial class ModelRouter
 
         if (previousTier == ModelTier.Strong && WordCount(text) <= FollowUpMaxWords)
         {
-            return new(ModelTier.Strong, "follow_up", "önceki tur güçlü modeldeydi ve mesaj kısa bir devam cevabı");
+            // "evet", "14 olsun" gibi kısa cevaplar bir ayırma teklifinin onayı olabilir; taslak aracı açık kalır.
+            return new(ModelTier.Strong, "follow_up", "önceki tur güçlü modeldeydi ve mesaj kısa bir devam cevabı", BookingIntent: true);
         }
 
-        return new(ModelTier.Fast, "simple", "tek adımlı istek: basit arama, tek belgeli soru, ret ya da sohbet");
+        return new(ModelTier.Fast, "simple", "tek adımlı istek: basit arama, tek belgeli soru, ret ya da sohbet", BookingIntent: booking);
     }
 
     /// <summary>Mesajdaki isteğe bağlı arama süzgeçlerini sayar: zaman dilimi, fiyat üst sınırı, firma.</summary>
@@ -130,6 +138,12 @@ public static partial class ModelRouter
     // "ayır", "ayırt", "ayırır mısın", "koltuk tut", "rezervasyon yap/oluştur".
     [GeneratedRegex(@"\bayir|rezervasyon\W+(?:\w+\W+){0,2}(yap|olustur|ac)|\bkoltuk\w*\W+(?:\w+\W+){0,2}tut(ar|abilir)?\b")]
     private static partial Regex ReservationPattern();
+
+    // Taslak aracının modele verilmesi için gereken açık istek: "ayır", "rezervasyon yap", "koltuk tut", "7 numarayı
+    // alayım", "ikincisi olsun". Bilerek eşleşmeyenler: "ayırttırırsam" (varsayım; kural sorusudur), "bilet aldım"
+    // (geçmiş zaman), "şemsiye alayım mı" (koltuk ya da seçenek anılmıyor).
+    [GeneratedRegex(@"\bayir(?!\w*s[ae]m\b)|rezervasyon\W+(?:\w+\W+){0,2}(yap|olustur|ac)|\bkoltu\w*\W+(?:\w+\W+){0,2}(tut|alayim|aliyorum|alalim)|\b(\d+|ilki|birincisi|ikincisi|ucuncusu|sonuncusu|bunu|sunu|onu)\b[^.?!]{0,40}\b(alayim|aliyorum|alalim|olsun|tut)\b")]
+    private static partial Regex BookingIntentPattern();
 
     [GeneratedRegex(@"cam kenar|tekli|koridor|bos koltuk|koltuk numara|hangi koltuklar|kac koltuk")]
     private static partial Regex SeatPattern();

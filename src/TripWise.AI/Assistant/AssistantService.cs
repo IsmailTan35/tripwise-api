@@ -123,10 +123,14 @@ internal sealed partial class AssistantService(
 
         if (answer.Length == 0)
         {
-            answer = run.StepLimitReached ? StepLimitReply : OutputGuard.SafeReply;
+            // Model taslağı oluşturup cevap yazamadıysa (adım sınırı, boş çıktı) kullanıcı taslaktan habersiz kalmasın:
+            // koltuk tutuldu ve süre işliyor.
+            answer = turn.Drafts.Count > 0
+                ? OutputGuard.DescribeDraft(turn.Drafts[0])
+                : run.StepLimitReached ? StepLimitReply : OutputGuard.SafeReply;
         }
 
-        var (checkedAnswer, triggered) = OutputGuard.Check(answer, instructions);
+        var (checkedAnswer, triggered) = OutputGuard.Check(answer, instructions, turn.Drafts, turn.SawConfirmedReservation);
         IReadOnlyList<KnowledgeSource> sources = [];
 
         if (triggered is not null)
@@ -179,7 +183,7 @@ internal sealed partial class AssistantService(
             Role = AssistantMessageRole.Assistant,
             Content = answer,
             Metadata = ConversationHistory.SerializeMetadata(
-                new AssistantMessageMetadata(routing.TierName, tier.Model, routing.Describe(), sources, guardrails)),
+                new AssistantMessageMetadata(routing.TierName, tier.Model, routing.Describe(), sources, guardrails, turn.Drafts)),
             CreatedAt = finishedAt,
         };
 
@@ -213,7 +217,8 @@ internal sealed partial class AssistantService(
             sources,
             new AssistantRoutingDto(routing.TierName, tier.Model, routing.Describe()),
             usage,
-            guardrails);
+            guardrails,
+            turn.Drafts);
     }
 
     public async Task<Result<AssistantConversationDto>> GetConversationAsync(Guid conversationId, CancellationToken cancellationToken)

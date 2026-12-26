@@ -23,10 +23,12 @@ internal sealed class AssistantInstaller : IServiceInstaller
         services.AddScoped<AssistantAgent>();
         services.AddScoped<IAssistantService, AssistantService>();
 
-        // Araç kümesi. Ödeme yapan ya da rezervasyonu kesinleştiren bir araç bilerek yoktur. İkinci aşamada
-        // create_reservation_draft ve get_my_reservations buraya eklenecek.
+        // Araç kümesi. Ödeme yapan ya da rezervasyonu kesinleştiren bir araç bilerek yoktur: yazma yetkisi olan tek
+        // araç taslak oluşturur, onay ve ödeme kullanıcının kendi isteğiyle (ayrı uç noktalar) yapılır.
         services.AddScoped<AssistantTool, SearchTripsTool>();
         services.AddScoped<AssistantTool, ListSeatsTool>();
         services.AddScoped<AssistantTool, SearchPoliciesTool>();
+        services.AddScoped<AssistantTool, GetMyReservationsTool>();
+        services.AddScoped<AssistantTool, CreateReservationDraftTool>();
     }
 }
