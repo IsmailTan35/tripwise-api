@@ -1,0 +1,51 @@
+using TripWise.AI.Assistant.Routing;
+using TripWise.AI.Assistant.Tools;
+using TripWise.Application.Features.Knowledge;
+
+namespace TripWise.AI.Assistant;
+
+/// <summary>
+/// Tek bir kullanıcı mesajının işlenmesi sırasında biriken durum: yapılan model çağrıları, araç çağrıları ve
+/// araçların modele verdiği politika parçaları. DI'da "scoped"tır (istek başına bir örnek); araçlar ve ara
+/// katmanlar aynı örneğe yazar, <see cref="AssistantService"/> sonunda okuyup kaydeder.
+/// </summary>
+internal sealed class AssistantTurn
+{
+    private readonly List<ModelCall> _modelCalls = [];
+    private readonly List<ToolCall> _toolCalls = [];
+    private readonly List<PolicyChunkHit> _passages = [];
+
+    public RoutingDecision? Routing { get; set; }
+
+    public IReadOnlyList<ModelCall> ModelCalls => _modelCalls;
+
+    public IReadOnlyList<ToolCall> ToolCalls => _toolCalls;
+
+    /// <summary>Modele verilen parçalar; dizideki sıra + 1, parçanın modele gösterilen numarasıdır.</summary>
+    public IReadOnlyList<PolicyChunkHit> Passages => _passages;
+
+    public void Add(ModelCall call) => _modelCalls.Add(call);
+
+    public void Add(ToolCall call) => _toolCalls.Add(call);
+
+    /// <summary>Parçayı kaydeder ve numarasını döner; aynı parça ikinci kez gelirse aynı numarayı alır.</summary>
+    public int RegisterPassage(PolicyChunkHit hit)
+    {
+        var index = _passages.FindIndex(p => p.FileName == hit.FileName && p.Section == hit.Section && p.Content == hit.Content);
+
+        if (index >= 0)
+        {
+            return index + 1;
+        }
+
+        _passages.Add(hit);
+        return _passages.Count;
+    }
+}
+
+/// <summary>Modele yapılan tek çağrı (araç döngüsünün bir turu); <c>AiCallLog</c> satırına dönüşür.</summary>
+internal sealed record ModelCall(string Model, int PromptTokens, int CompletionTokens, int LatencyMs, bool Succeeded, string? Error);
+
+/// <param name="CallId">Modelin çağrıya verdiği kimlik; sonucu çağrıyla eşleştirir.</param>
+/// <param name="ArgumentsJson">Modelin gönderdiği parametreler (JSON nesnesi).</param>
+internal sealed record ToolCall(string CallId, string Name, string ArgumentsJson, ToolOutput Output);

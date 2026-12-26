@@ -7,6 +7,10 @@
     <ProjectReference Include="..\..\src\TripWise.Api\TripWise.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <!-- Sahte sohbet modeli birim testleriyle ortaktır; tek kopya iki projede derlenir. -->
+    <Compile Include="..\TripWise.UnitTests\Assistant\ScriptedChatClient.cs" Link="Assistant\ScriptedChatClient.cs" />
+  </ItemGroup>
+  <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" />
     <PackageReference Include="Respawn" />
     <PackageReference Include="Testcontainers.MsSql" />
