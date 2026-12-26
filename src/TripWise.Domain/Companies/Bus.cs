@@ -68,6 +68,13 @@ public sealed class Bus : Entity
         return bus;
     }
 
+    /// <summary>Plaka ve modeli günceller. Düzen ve sıra sayısı değişmez: koltuklar ve geçmiş seferler onlara bağlıdır.</summary>
+    public void UpdateDetails(string plateNumber, string model)
+    {
+        PlateNumber = Guard.NotBlank(plateNumber, nameof(plateNumber)).ToUpperInvariant();
+        Model = Guard.NotBlank(model, nameof(model));
+    }
+
     public void AddAmenity(Amenity amenity)
     {
         ArgumentNullException.ThrowIfNull(amenity);

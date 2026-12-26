@@ -96,6 +96,18 @@ public sealed class Route : Entity
         return route;
     }
 
+    /// <summary>Ad ve mesafeyi günceller. Duraklar değişmez: planlanmış seferlerin varış saatleri onlara bağlıdır.</summary>
+    public void UpdateDetails(string name, int distanceKm)
+    {
+        if (distanceKm <= 0)
+        {
+            throw new DomainException("route_distance_invalid", "Mesafe pozitif olmalıdır.");
+        }
+
+        Name = Guard.NotBlank(name, nameof(name));
+        DistanceKm = distanceKm;
+    }
+
     public void Deactivate() => IsActive = false;
 
     public void Activate() => IsActive = true;
