@@ -2,7 +2,7 @@ using TripWise.Domain.Common;
 
 namespace TripWise.Domain.Routes;
 
-/// <summary>Güzergâh üzerindeki durak: sırası ve kalkıştan itibaren geçen dakika.</summary>
+/// <summary>A stop on the route: its order and the minutes elapsed since departure.</summary>
 public sealed class RouteStop : Entity
 {
     private RouteStop()
@@ -23,7 +23,7 @@ public sealed class RouteStop : Entity
 
     public Station? Station { get; private set; }
 
-    /// <summary>1'den başlayan sıra; 1 kalkış durağıdır.</summary>
+    /// <summary>Order starting at 1; 1 is the departure stop.</summary>
     public int Sequence { get; private set; }
 
     public int MinutesFromStart { get; private set; }

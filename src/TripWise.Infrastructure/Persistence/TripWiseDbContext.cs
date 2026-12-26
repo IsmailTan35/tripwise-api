@@ -17,8 +17,8 @@ using TripWise.Infrastructure.Persistence.Converters;
 namespace TripWise.Infrastructure.Persistence;
 
 /// <summary>
-/// Uygulamanın tek veritabanı bağlamı: alan tabloları ve Identity tabloları (AspNetUsers, AspNetRoles...) aynı
-/// veritabanında ve aynı transaction sınırında durur.
+/// The application's single database context: the domain tables and the Identity tables (AspNetUsers, AspNetRoles...)
+/// live in the same database and within the same transaction boundary.
 /// </summary>
 public sealed class TripWiseDbContext(DbContextOptions<TripWiseDbContext> options)
     : IdentityDbContext<ApplicationUser, IdentityRole<Guid>, Guid>(options), IApplicationDbContext
@@ -67,22 +67,22 @@ public sealed class TripWiseDbContext(DbContextOptions<TripWiseDbContext> option
 
     protected override void OnModelCreating(ModelBuilder builder)
     {
-        // Önce Identity kendi tablolarını tanımlar, sonra bu derlemedeki tüm IEntityTypeConfiguration sınıfları
-        // uygulanır. Yeni varlık yapılandırması eklemek için bu dosyaya dokunmak gerekmez.
+        // Identity defines its own tables first, then all IEntityTypeConfiguration classes in this assembly are
+        // applied. Adding a new entity configuration does not require touching this file.
         base.OnModelCreating(builder);
         builder.ApplyConfigurationsFromAssembly(InfrastructureAssembly.Instance);
     }
 
-    /// <summary>Tür bazında kurallar: her varlıkta tek tek yazmak yerine bir kez burada tanımlanır.</summary>
+    /// <summary>Per-type conventions: defined once here instead of being written on every entity.</summary>
     protected override void ConfigureConventions(ModelConfigurationBuilder configurationBuilder)
     {
-        // Para: decimal(10,2). Farklı hassasiyet isteyen sütun kendi yapılandırmasında ezer.
+        // Money: decimal(10,2). A column that needs a different precision overrides it in its own configuration.
         configurationBuilder.Properties<decimal>().HavePrecision(10, 2);
 
-        // Zaman: UTC saklanır, UTC okunur.
+        // Time: stored as UTC, read as UTC.
         configurationBuilder.Properties<DateTime>().HaveConversion<UtcDateTimeConverter>();
 
-        // Enum'lar sayı yerine ad olarak saklanır: veritabanı okunaklı olur, enum'a araya değer eklemek güvenlidir.
+        // Enums are stored by name instead of number: the database is readable and inserting a value in the middle of an enum is safe.
         configurationBuilder.Properties<BusLayout>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<TripStatus>().HaveConversion<string>().HaveMaxLength(20);
         configurationBuilder.Properties<TripSeatStatus>().HaveConversion<string>().HaveMaxLength(20);

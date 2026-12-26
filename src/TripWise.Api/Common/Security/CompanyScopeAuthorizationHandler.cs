@@ -3,25 +3,25 @@ using TripWise.Application.Common.Security;
 
 namespace TripWise.Api.Common.Security;
 
-/// <summary>"Kullanıcı bu firmayı yönetebilmeli" koşulu. Hangi firma olduğu, denetlenen kaynaktan okunur.</summary>
+/// <summary>The "user must be able to manage this company" requirement. Which company it is, is read from the resource being checked.</summary>
 internal sealed class CompanyScopeRequirement : IAuthorizationRequirement;
 
 /// <summary>
-/// Kaynak tabanlı yetkilendirme (resource-based authorization): rol politikaları yalnızca kullanıcıya bakar,
-/// bu işleyici ise kullanıcı ile <b>kaynağı</b> (firma kimliği) birlikte değerlendirir. İki biçimde çalışır:
+/// Resource-based authorization: role policies look only at the user, whereas this handler evaluates
+/// the user together with the <b>resource</b> (the company id). It works in two ways:
 /// <list type="bullet">
-/// <item><c>[Authorize(Policy = CompanyScope.PolicyName)]</c>: kaynak HTTP isteğidir; firma yoldaki
-/// <c>{companyId}</c> değerinden okunur.</item>
-/// <item><c>IAuthorizationService.AuthorizeAsync(User, companyId, CompanyScope.PolicyName)</c>: kaynak doğrudan
-/// firma kimliğidir (ör. kayıt veritabanından yüklendikten sonra).</item>
+/// <item><c>[Authorize(Policy = CompanyScope.PolicyName)]</c>: the resource is the HTTP request; the company is read
+/// from the <c>{companyId}</c> value in the route.</item>
+/// <item><c>IAuthorizationService.AuthorizeAsync(User, companyId, CompanyScope.PolicyName)</c>: the resource is the
+/// company id itself (e.g. after the record has been loaded from the database).</item>
 /// </list>
-/// Koşul sağlanmazsa hiçbir şey yapılmaz; ASP.NET bunu ret sayar (giriş yoksa 401, varsa 403).
+/// If the requirement is not met nothing is done; ASP.NET treats that as a denial (401 if not signed in, 403 otherwise).
 /// </summary>
 internal sealed class CompanyScopeAuthorizationHandler(ICurrentUser currentUser) : AuthorizationHandler<CompanyScopeRequirement>
 {
     protected override Task HandleRequirementAsync(AuthorizationHandlerContext context, CompanyScopeRequirement requirement)
     {
-        // "switch ifadesi" + desen eşleme: kaynağın türüne göre firma kimliği çıkarılır.
+        // "switch expression" + pattern matching: the company id is extracted according to the resource's type.
         Guid? companyId = context.Resource switch
         {
             Guid id => id,
@@ -29,7 +29,7 @@ internal sealed class CompanyScopeAuthorizationHandler(ICurrentUser currentUser)
             _ => null,
         };
 
-        // Kural tek yerde durur: Admin her firmayı, CompanyAdmin yalnızca kendi firmasını yönetir.
+        // The rule lives in one place: Admin manages every company, CompanyAdmin only its own.
         if (companyId is { } value && currentUser.CanManageCompany(value))
         {
             context.Succeed(requirement);

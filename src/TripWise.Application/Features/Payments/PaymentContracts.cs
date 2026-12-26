@@ -4,10 +4,10 @@ using TripWise.Domain.Payments;
 
 namespace TripWise.Application.Features.Payments;
 
-/// <summary><c>POST /api/reservations/{id}/payments</c> gövdesi.</summary>
+/// <summary>Body of <c>POST /api/reservations/{id}/payments</c>.</summary>
 public sealed record PayReservationRequest(string? CardNumber, string? CardHolderName, int ExpiryMonth, int ExpiryYear, string? Cvv);
 
-/// <summary>Başarılı ödemenin yanıtı: ödeme ve kesinleşmiş rezervasyon (bilet numaralarıyla).</summary>
+/// <summary>Response of a successful payment: the payment and the confirmed reservation (with ticket numbers).</summary>
 public sealed record PaymentDto(
     Guid PaymentId,
     PaymentStatus Status,
@@ -18,24 +18,24 @@ public sealed record PaymentDto(
     DateTime? CompletedAt,
     ReservationDto Reservation);
 
-/// <param name="Replayed">Yanıt yeni üretilmedi; aynı <c>Idempotency-Key</c> ile daha önce saklanan yanıt döndü.</param>
+/// <param name="Replayed">The response was not newly produced; the response stored earlier for the same <c>Idempotency-Key</c> was returned.</param>
 public sealed record PaymentOutcome(Result<PaymentDto> Result, bool Replayed);
 
 public sealed class PaymentOptions
 {
     public const string SectionName = "Payments";
 
-    /// <summary>Sağlayıcı bu sürede yanıt vermezse istek zaman aşımına uğramış sayılır.</summary>
+    /// <summary>If the provider does not respond within this time the request is considered timed out.</summary>
     public int GatewayTimeoutMilliseconds { get; init; } = 10_000;
 
     /// <summary>
-    /// "İşlem sürüyor" görünen bir kayıt bu süreden eskiyse sahibinin öldüğü (süreç çöktü) varsayılır ve yeni istek
-    /// işlemi devralır. Sağlayıcı zaman aşımından belirgin biçimde uzun olmalıdır.
+    /// If a record that looks "in progress" is older than this, its owner is assumed dead (the process crashed) and the new
+    /// request takes the operation over. Must be clearly longer than the provider timeout.
     /// </summary>
     public int ProcessingTimeoutSeconds { get; init; } = 60;
 }
 
-/// <summary>Outbox'a yazılan "bilet kesildi" mesajı. E-postayı gönderen iş bu tiple okur.</summary>
+/// <summary>The "ticket issued" message written to the outbox. The job that sends the e-mail reads it with this type.</summary>
 public sealed record TicketIssuedMessage(
     Guid ReservationId,
     string Pnr,
@@ -46,15 +46,15 @@ public sealed record TicketIssuedMessage(
     string Currency,
     DateTime ConfirmedAt)
 {
-    /// <summary><c>OutboxMessage.Type</c> değeri.</summary>
+    /// <summary>The <c>OutboxMessage.Type</c> value.</summary>
     public const string MessageType = "ticket.issued";
 }
 
 public interface IPaymentService
 {
     /// <summary>
-    /// Ödeme bekleyen rezervasyonu tahsil eder ve kesinleştirir. <paramref name="idempotencyKey"/> zorunludur.
-    /// Hatalar: <c>validation.failed</c> (400, anahtar yok/geçersiz), <c>payment.declined</c> (402),
+    /// Charges and confirms a reservation that is awaiting payment. <paramref name="idempotencyKey"/> is required.
+    /// Errors: <c>validation.failed</c> (400, key missing/invalid), <c>payment.declined</c> (402),
     /// <c>reservation.not_found</c> (404), <c>reservation.expired</c>, <c>payment.reservation_not_payable</c>,
     /// <c>payment.in_progress</c>, <c>payment.reservation_changed</c> (409), <c>idempotency.key_reused</c> (422),
     /// <c>payment.gateway_timeout</c> (503).

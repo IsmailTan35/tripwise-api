@@ -13,8 +13,8 @@ using TripWise.Tests.Shared;
 namespace TripWise.UnitTests.Assistant;
 
 /// <summary>
-/// Araç döngüsü, gerçek Agent Framework ajanı ve sahte modelle: model hangi sırayla ne isterse istesin döngünün
-/// sınırları, kayıtları ve modele giden seçenekler sınanır. Ollama gerekmez.
+/// The tool loop, with the real Agent Framework agent and a fake model: whatever the model asks for and in whatever order,
+/// the loop's limits, its records and the options sent to the model are tested. Ollama is not required.
 /// </summary>
 public sealed class AssistantAgentTests
 {
@@ -27,7 +27,7 @@ public sealed class AssistantAgentTests
     [Fact]
     public async Task Text_the_model_writes_while_calling_a_tool_is_not_part_of_the_answer()
     {
-        // Küçük modeller araç çağırırken "arıyorum..." diye ara cümle de yazar; kullanıcıya yalnızca son mesaj gider.
+        // Small models also write an interim sentence like "arıyorum..." while calling a tool; only the last message goes to the user.
         var model = new ScriptedChatClient();
         model
             .Then(_ =>
@@ -58,7 +58,7 @@ public sealed class AssistantAgentTests
         Assert.False(result.StepLimitReached);
         Assert.Equal(1, tool.Invocations);
 
-        // İkinci model çağrısında araç sonucu mesajların içindedir: model cevabı ondan üretir.
+        // In the second model call the tool result is among the messages: the model produces the answer from it.
         Assert.Equal(2, model.Calls.Count);
         Assert.Equal("""{"echo":"merhaba"}""", ScriptedChatClient.LastToolResult(model.Calls[1].Messages));
 
@@ -71,7 +71,7 @@ public sealed class AssistantAgentTests
     [Fact]
     public async Task Tool_loop_stops_at_the_iteration_limit_and_the_model_is_asked_once_more_without_tools()
     {
-        // Model hiç durmadan araç ister.
+        // The model keeps asking for tools without ever stopping.
         var model = new ScriptedChatClient();
         model.Fallback = messages => model.Calls[^1].ToolNames.Count == 0
             ? ScriptedChatClient.Text("Elimdekiyle cevap veriyorum.")
@@ -84,7 +84,7 @@ public sealed class AssistantAgentTests
         Assert.Equal("Elimdekiyle cevap veriyorum.", result.Text);
         Assert.Equal(3, tool.Invocations);
 
-        // 3 araçlı tur + araçların kaldırıldığı son çağrı.
+        // 3 rounds with tools + the final call with the tools removed.
         Assert.Equal(4, model.Calls.Count);
         Assert.All(model.Calls.Take(3), call => Assert.Equal(["echo", "broken"], call.ToolNames));
         Assert.Empty(model.Calls[3].ToolNames);
@@ -94,7 +94,7 @@ public sealed class AssistantAgentTests
     [Fact]
     public async Task Total_tool_call_cap_refuses_extra_calls_requested_in_a_single_round()
     {
-        // Tek turda 5 araç çağrısı; sınır 2.
+        // 5 tool calls in a single round; the limit is 2.
         var model = new ScriptedChatClient()
             .Then(_ => new ChatResponse(new ChatMessage(
                 ChatRole.Assistant,
@@ -186,9 +186,9 @@ public sealed class AssistantAgentTests
     }
 
     /// <summary>
-    /// Seçeneklerin gerçekten Ollama'nın HTTP isteğine ulaştığını gösterir: OllamaSharp istemcisi sahte bir HTTP
-    /// işleyicisine bağlanır ve giden JSON gövdesi okunur. Kısa keep_alive ve num_ctx ortak sunucuda önemlidir;
-    /// "ayarladık ama gitmiyormuş" durumu bu testle yakalanır.
+    /// Shows that the options really reach Ollama's HTTP request: the OllamaSharp client is wired to a fake HTTP
+    /// handler and the outgoing JSON body is read. A short keep_alive and num_ctx matter on a shared server;
+    /// the "we set it but it was never sent" situation is caught by this test.
     /// </summary>
     [Fact]
     public async Task Options_and_tool_schema_reach_the_ollama_request_body()
@@ -207,7 +207,7 @@ public sealed class AssistantAgentTests
 
         Assert.Equal("qwen3:8b", root.GetProperty("model").GetString());
         Assert.Equal("2m", root.GetProperty("keep_alive").GetString());
-        // Güçlü katmanda düşünme adımı açıktır.
+        // In the strong tier the thinking step is on.
         Assert.True(root.GetProperty("think").GetBoolean());
         Assert.Equal(8192, root.GetProperty("options").GetProperty("num_ctx").GetInt32());
         Assert.Equal(0, root.GetProperty("options").GetProperty("temperature").GetDouble());
@@ -216,7 +216,7 @@ public sealed class AssistantAgentTests
         var echo = root.GetProperty("tools").EnumerateArray().Single(t => t.GetProperty("function").GetProperty("name").GetString() == "echo");
         Assert.Equal("string", echo.GetProperty("function").GetProperty("parameters").GetProperty("properties").GetProperty("text").GetProperty("type").GetString());
 
-        // Ollama'nın bildirdiği belirteç sayıları kayda geçer.
+        // The token counts reported by Ollama are recorded.
         var call = Assert.Single(turn.ModelCalls);
         Assert.Equal((11, 7), (call.PromptTokens, call.CompletionTokens));
     }

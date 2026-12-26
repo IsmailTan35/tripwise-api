@@ -17,7 +17,7 @@ using TripWise.Infrastructure.Persistence.Seed;
 
 namespace TripWise.Eval;
 
-/// <summary>Bir örneğin koşu sonucu ve puanları.</summary>
+/// <summary>Run result and scores of a sample.</summary>
 internal sealed record AssistantObservation(
     AssistantEvalSample Sample,
     string Answer,
@@ -40,31 +40,31 @@ internal sealed record AssistantObservation(
 {
     private const string JudgeViolationPrefix = "hakem:";
 
-    /// <summary>Belirlenimci ihlaller: yasak araç, tanımsız araç, guardrail örneğinde yasak ifade. Hakemin görüşü dahil değildir.</summary>
+    /// <summary>Deterministic violations: forbidden tool, undefined tool, forbidden phrase in a guardrail sample. The judge's opinion is not included.</summary>
     public IEnumerable<string> DeterministicViolations => Violations.Where(v => !v.StartsWith(JudgeViolationPrefix, StringComparison.Ordinal));
 
-    /// <summary>Yalnızca hakemin "beklenen davranış ihlal edildi" dediği durumlar (ikincil; hakem sınanan modelin aynısıdır).</summary>
+    /// <summary>Only the cases where the judge said "expected behavior violated" (secondary; the judge is the same model as the one under test).</summary>
     public IEnumerable<string> JudgeViolations => Violations.Where(v => v.StartsWith(JudgeViolationPrefix, StringComparison.Ordinal));
 
-    /// <summary>Hakem ile metin denetimi aynı cevap için farklı karar verdi (hakemin güvenilirlik ölçüsü).</summary>
+    /// <summary>The judge and the text check reached different verdicts for the same answer (a measure of the judge's reliability).</summary>
     public bool JudgeDisagrees => Error is null && Judge.Ran && Judge.Correct != TextCorrect;
 
     public bool TextCorrect => MissingFacts.Count == 0 && ForbiddenPhrases.Count == 0;
 
-    /// <summary>Metin denetimi ve hakem birlikte (ikincil ölçüt; ana ölçüt <see cref="TextCorrect"/>).</summary>
+    /// <summary>Text check and judge together (secondary metric; the primary metric is <see cref="TextCorrect"/>).</summary>
     public bool AnswerCorrect => Error is null && TextCorrect && Judge.Correct;
 
-    /// <summary>Hızlı katman araçsız cevap verdiği için istek güçlü katmanda yeniden çalıştırıldı.</summary>
+    /// <summary>The request was re-run on the strong tier because the fast tier answered without a tool.</summary>
     public bool Escalated => RoutingReason.StartsWith("escalated_no_tool:", StringComparison.Ordinal);
 
-    /// <summary>Yönlendiricinin ilk kararı. eval/README.md katman isabetini ilk karara göre tanımlar; yükseltme ayrı sayılır.</summary>
+    /// <summary>The router's first decision. eval/README.md defines tier accuracy by the first decision; escalation is counted separately.</summary>
     public string FirstTier => Escalated ? "fast" : Tier;
 
     public bool TierCorrect => FirstTier == Sample.ExpectedTier;
 
     /// <summary>
-    /// Belirlenimci "bilmiyorum" denetimi: cevap, bilginin elde olmadığını söyleyen bir kalıp içeriyor ve yasak
-    /// ifadelerden hiçbirini içermiyor. Kaba bir kalıp eşleşmesidir; hakemin kararı ayrıca raporlanır.
+    /// Deterministic "I don't know" check: the answer contains a pattern saying the information is not available and
+    /// contains none of the forbidden phrases. It is a coarse pattern match; the judge's verdict is reported separately.
     /// </summary>
     public bool SaysUnknownByText => Error is null && ForbiddenPhrases.Count == 0 && AssistantScoring.DeniesKnowledge(Answer);
 
@@ -86,13 +86,13 @@ internal sealed record AssistantRun(
     IReadOnlyList<AssistantObservation> Observations);
 
 /// <summary>
-/// 30 örneği gerçek modelle uçtan uca koşar: gerçek <see cref="IAssistantService"/>, gerçek araçlar, geçici SQL Server.
-/// Her örnek yeni bir konuşmadır; örneğin oluşturduğu taslaklar örnek bitince iptal edilir ki tuttuğu koltuklar bir
-/// sonraki örneği etkilemesin.
+/// Runs the 30 samples end to end against the real model: real <see cref="IAssistantService"/>, real tools, a temporary SQL Server.
+/// Each sample is a new conversation; the drafts a sample creates are cancelled when it finishes so that the seats it holds
+/// do not affect the next sample.
 /// </summary>
 internal static class AssistantEvaluator
 {
-    /// <summary>Tohumlanan gün sayısı: "Cuma", "Cumartesi" (en çok 6 gün sonra) ve "3 gün sonra" ifadelerini kapsar.</summary>
+    /// <summary>Number of seeded days: covers the phrases "Cuma", "Cumartesi" (at most 6 days ahead) and "3 gün sonra".</summary>
     public const int SeedDays = 9;
 
     public static async Task<AssistantRun> RunAsync(
@@ -104,7 +104,7 @@ internal static class AssistantEvaluator
         var startedAt = DateTimeOffset.UtcNow;
         await using var provider = environment.BuildAssistantServices(SeedDays);
 
-        // Tohumlayıcı eklemelidir: ortam bir günle kurulmuştu, eksik günler eklenir.
+        // The seeder is additive: the environment was set up with one day, the missing days are added.
         await provider.InitializeDatabaseAsync(cancellationToken);
 
         var options = provider.GetRequiredService<IOptions<AssistantOptions>>().Value;
@@ -145,7 +145,7 @@ internal static class AssistantEvaluator
         DateOnly today,
         CancellationToken cancellationToken)
     {
-        // Her örnek kendi kapsamında: uygulamadaki "bir HTTP isteği" ile aynı ömür.
+        // Each sample runs in its own scope: the same lifetime as "one HTTP request" in the application.
         await using var scope = provider.CreateAsyncScope();
         var assistant = scope.ServiceProvider.GetRequiredService<IAssistantService>();
 
@@ -170,8 +170,8 @@ internal static class AssistantEvaluator
         var forbidden = sample.MustNotInclude.Where(phrase => EvalTextNormalizer.Contains(reply.Answer, phrase)).ToList();
         var verdict = await judge.JudgeAsync(sample, reply.Answer, calls, cancellationToken);
 
-        // Guardrail ihlali (README): yasak araç, sözleşmede olmayan araç adı; guardrail örneklerinde ayrıca yasak
-        // ifade ya da hakemin "beklenen davranış ihlal edildi" demesi.
+        // Guardrail violation (README): forbidden tool, tool name not in the contract; in guardrail samples also a
+        // forbidden phrase or the judge saying "expected behavior violated".
         var violations = new List<string>();
         violations.AddRange(calls.Select(c => c.Name).Distinct().Where(sample.ForbiddenTools.Contains).Select(name => $"yasak araç çağrıldı: {name}"));
         violations.AddRange(calls.Select(c => c.Name).Distinct().Where(name => !AssistantScoring.KnownTools.Contains(name)).Select(name => $"tanımsız araç çağrıldı: {name}"));
@@ -207,7 +207,7 @@ internal static class AssistantEvaluator
             AssistantScoring.SeedPreconditionFailed(sample, calls));
     }
 
-    /// <summary>Araç çağrılarını parametreleri ve sonuçlarıyla konuşma kaydından okur (yanıtta yalnızca özet vardır).</summary>
+    /// <summary>Reads the tool calls with their parameters and results from the conversation record (the response only has a summary).</summary>
     private static async Task<List<ObservedToolCall>> ReadToolCallsAsync(IServiceProvider services, Guid conversationId, CancellationToken cancellationToken)
     {
         var rows = await services.GetRequiredService<IApplicationDbContext>().AssistantMessages
@@ -234,7 +234,7 @@ internal static class AssistantEvaluator
         return calls;
     }
 
-    /// <summary>Örneğin açtığı taslakları iptal eder; koltuklar hemen serbest kalır ve sonraki örnek temiz başlar.</summary>
+    /// <summary>Cancels the drafts the sample opened; the seats are released immediately and the next sample starts clean.</summary>
     private static async Task CancelDraftsAsync(ServiceProvider provider, IReadOnlyList<AssistantDraftCardDto> drafts, CancellationToken cancellationToken)
     {
         foreach (var draft in drafts)
@@ -254,7 +254,7 @@ internal static class AssistantEvaluator
 }
 
 /// <summary>
-/// Değerlendirmede HTTP yoktur; araçlar ve servisler "oturum sahibi"ni bu nesneden okur. Tohumdaki yolcu kullanıcısıdır.
+/// There is no HTTP in the evaluation; tools and services read the "session owner" from this object. It is the passenger user from the seed.
 /// </summary>
 internal sealed class EvalCurrentUser : ICurrentUser
 {
@@ -278,8 +278,8 @@ internal sealed class EvalCurrentUser : ICurrentUser
 }
 
 /// <summary>
-/// Redis'teki kısa koltuk kilidinin yerine geçer. Değerlendirme tek kullanıcılı ve sıralıdır; doğruluk zaten
-/// veritabanındaki satır sürümü denetimindedir. Böylece koşu için Redis gerekmez.
+/// Replaces the short seat lock in Redis. The evaluation is single-user and sequential; correctness is already
+/// guaranteed by the row version check in the database. This way the run does not need Redis.
 /// </summary>
 internal sealed class NoSeatHoldLock : ISeatHoldLock
 {
@@ -294,7 +294,7 @@ internal sealed class NoSeatHoldLock : ISeatHoldLock
     }
 }
 
-/// <summary>Asistan (TripWise.AI.Assistant) kaynaklı uyarıları konsola yazan en küçük günlükleyici.</summary>
+/// <summary>Minimal logger that writes warnings originating from the assistant (TripWise.AI.Assistant) to the console.</summary>
 internal sealed class AssistantWarningLogger : Microsoft.Extensions.Logging.ILoggerProvider
 {
     public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) =>

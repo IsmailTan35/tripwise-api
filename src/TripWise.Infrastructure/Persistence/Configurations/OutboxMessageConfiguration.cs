@@ -11,11 +11,11 @@ internal sealed class OutboxMessageConfiguration : IEntityTypeConfiguration<Outb
         builder.Property(m => m.Type).HasMaxLength(200);
         builder.Property(m => m.LastError).HasMaxLength(2000);
 
-        // W3C traceparent 55 karakterdir: "00-<32 hex>-<16 hex>-<2 hex>".
+        // A W3C traceparent is 55 characters: "00-<32 hex>-<16 hex>-<2 hex>".
         builder.Property(m => m.TraceParent).HasMaxLength(55).IsUnicode(false);
 
-        // Bekleyen mesajları sırayla çeken iş için filtreli indeks; gönderilen ve kalıcı olarak başarısız olan
-        // satırlar indekste yer tutmaz, kuyruk ne kadar eski olursa olsun indeks küçük kalır.
+        // Filtered index for the job that pulls pending messages in order; sent and permanently failed rows
+        // take no space in the index, so it stays small no matter how old the queue gets.
         builder.HasIndex(m => m.OccurredAt).HasFilter("[ProcessedAt] IS NULL AND [FailedAt] IS NULL");
     }
 }

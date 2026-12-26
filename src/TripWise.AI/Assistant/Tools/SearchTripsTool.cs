@@ -9,8 +9,8 @@ using TripWise.Application.Features.Trips;
 namespace TripWise.AI.Assistant.Tools;
 
 /// <summary>
-/// <c>search_trips</c>: sefer arar. HTTP üzerinden kendi API'mizi çağırmaz; <c>GET /api/trips/search</c> ile aynı
-/// uygulama servisini (<see cref="ITripSearchService"/>) doğrudan kullanır. Salt okunurdur.
+/// <c>search_trips</c>: searches trips. It does not call our own API over HTTP; it directly uses the same application
+/// service (<see cref="ITripSearchService"/>) as <c>GET /api/trips/search</c>. Read-only.
 /// </summary>
 internal sealed class SearchTripsTool(
     ITripSearchService trips,
@@ -64,8 +64,8 @@ internal sealed class SearchTripsTool(
 
         var today = TurkeyTime.Today(timeProvider);
 
-        // Tarih: yalnızca yyyy-MM-dd. Geçmiş ya da ufuk dışı tarih serviste boş sonuç verir; modele nedenini söylemek
-        // gerekir, yoksa yanlış yıla çevrilmiş bir tarihte "sefer yok" diye cevap verir.
+        // Date: yyyy-MM-dd only. A past or out-of-horizon date yields an empty result in the service; the model must be told
+        // why, otherwise it answers "sefer yok" for a date converted to the wrong year.
         if (!IsoDate.TryParse(dateText, out var date))
         {
             return ToolOutput.Error($"date yyyy-MM-dd biçiminde olmalıdır (ör. {IsoDate.ToText(today)}). Gönderilen: '{dateText}'. Bugün {IsoDate.ToText(today)}.");
@@ -131,7 +131,7 @@ internal sealed class SearchTripsTool(
             PageSize = options.Value.MaxTripsPerSearch,
         };
 
-        // HTTP isteğinde bu doğrulayıcıyı FluentValidationFilter çalıştırır; araç HTTP'den geçmediği için burada çağrılır.
+        // On an HTTP request FluentValidationFilter runs this validator; since the tool does not go through HTTP it is called here.
         var validation = await validator.ValidateAsync(query, cancellationToken);
 
         if (!validation.IsValid)
@@ -184,7 +184,7 @@ internal sealed class SearchTripsTool(
         return ToolOutput.Ok(payload, page.TotalCount == 0 ? $"{route}: sefer bulunamadı" : $"{route}: {page.TotalCount} sefer bulundu");
     }
 
-    /// <summary>İngilizce sözleşme değerleri ve modelin kaçırabildiği Türkçe karşılıkları kabul edilir.</summary>
+    /// <summary>The English contract values and the Turkish equivalents the model may slip in are accepted.</summary>
     internal static bool TryParseTimeWindow(string? text, out TimeWindow? window)
     {
         window = text is null
@@ -201,6 +201,6 @@ internal sealed class SearchTripsTool(
         return window is null || Enum.IsDefined(window.Value);
     }
 
-    // Zamanlar UTC saklanır; modele ve kullanıcıya Türkiye saatiyle verilir.
+    // Times are stored in UTC; they are given to the model and the user in Turkey time.
     private static string Local(DateTime utc) => TurkeyTime.ToLocal(utc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 }

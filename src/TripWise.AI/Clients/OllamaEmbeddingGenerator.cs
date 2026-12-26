@@ -3,10 +3,10 @@ using Microsoft.Extensions.AI;
 namespace TripWise.AI.Clients;
 
 /// <summary>
-/// Ollama gömme istemcisinin önündeki ince katman: altyapı hatalarını <c>AiUnavailableException</c>'a çevirir,
-/// yapılandırılmışsa <c>keep_alive</c> ekler ve model adını <see cref="EmbeddingGeneratorMetadata"/> ile duyurur.
+/// Thin layer in front of the Ollama embedding client: converts infrastructure errors to <c>AiUnavailableException</c>,
+/// adds <c>keep_alive</c> if configured and exposes the model name through <see cref="EmbeddingGeneratorMetadata"/>.
 /// </summary>
-// DelegatingEmbeddingGenerator: Microsoft.Extensions.AI'ın "ara katman" taban sınıfı; çağrıyı içteki üreticiye iletir.
+// DelegatingEmbeddingGenerator: the "middleware" base class of Microsoft.Extensions.AI; forwards the call to the inner generator.
 internal sealed class OllamaEmbeddingGenerator(
     IEmbeddingGenerator<string, Embedding<float>> inner,
     Uri endpoint,

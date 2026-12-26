@@ -15,9 +15,9 @@ using TripWise.Infrastructure.Identity;
 namespace TripWise.Infrastructure.Persistence.Seed;
 
 /// <summary>
-/// Örnek veriyi ekler. Yeniden çalıştırılabilir (idempotent): her kayıt doğal anahtarıyla aranır
-/// (firma → slug, durak → şehir+ad, otobüs → plaka, güzergâh → firma+kod, sefer → otobüs+kalkış) ve yalnızca
-/// eksik olanlar eklenir. Yığın her açıldığında çalışır; ertesi gün açılınca yalnızca yeni günün seferleri eklenir.
+/// Adds the sample data. Re-runnable (idempotent): each record is looked up by its natural key
+/// (company → slug, station → city+name, bus → plate, route → company+code, trip → bus+departure) and only
+/// the missing ones are added. Runs every time the stack starts; when started the next day, only the new day's trips are added.
 /// </summary>
 public sealed partial class DatabaseSeeder(
     TripWiseDbContext db,
@@ -78,7 +78,7 @@ public sealed partial class DatabaseSeeder(
         return existing;
     }
 
-    /// <returns>Durak kodu → durak.</returns>
+    /// <returns>Station code → station.</returns>
     private async Task<Dictionary<string, Station>> SeedStationsAsync(CancellationToken cancellationToken)
     {
         var existing = await db.Stations.ToListAsync(cancellationToken);
@@ -101,13 +101,13 @@ public sealed partial class DatabaseSeeder(
         return byCode;
     }
 
-    /// <returns>Plaka → otobüs (koltuklarıyla).</returns>
+    /// <returns>Plate → bus (with its seats).</returns>
     private async Task<Dictionary<string, Bus>> SeedBusesAsync(
         Dictionary<string, Company> companies,
         Dictionary<string, Amenity> amenities,
         CancellationToken cancellationToken)
     {
-        // Include: otobüsle birlikte koltuklarını da tek sorguda yükler (sefer üretirken gerekli).
+        // Include: loads the seats together with the bus in a single query (needed when generating trips).
         var existing = await db.Buses.Include(b => b.Seats).ToDictionaryAsync(b => b.PlateNumber, cancellationToken);
 
         foreach (var seed in SeedCatalog.Buses)
@@ -132,7 +132,7 @@ public sealed partial class DatabaseSeeder(
         return existing;
     }
 
-    /// <returns>(firma slug, güzergâh kodu) → güzergâh.</returns>
+    /// <returns>(company slug, route code) → route.</returns>
     private async Task<Dictionary<(string Company, string Code), Route>> SeedRoutesAsync(
         Dictionary<string, Company> companies,
         Dictionary<string, Station> stations,
@@ -143,7 +143,7 @@ public sealed partial class DatabaseSeeder(
             .Where(r => slugByCompanyId.ContainsKey(r.CompanyId))
             .ToDictionary(r => (slugByCompanyId[r.CompanyId], r.Code));
 
-        // Her tanım iki güzergâh üretir: gidiş ve dönüş.
+        // Each definition produces two routes: outbound and return.
         foreach (var seed in SeedCatalog.Routes.SelectMany(r => new[] { r, r.Reverse() }))
         {
             if (existing.ContainsKey((seed.CompanySlug, seed.Code)))
@@ -177,7 +177,7 @@ public sealed partial class DatabaseSeeder(
         var today = TurkeyTime.Today(timeProvider);
         var windowStart = TurkeyTime.ToUtc(today, TimeOnly.MinValue);
 
-        // Var olan seferlerin doğal anahtarı: (otobüs, kalkış). Bu küme sayesinde ikinci çalıştırma kopya üretmez.
+        // Natural key of the existing trips: (bus, departure). Thanks to this set a second run produces no duplicates.
         var existingKeys = (await db.Trips
                 .Where(t => t.DepartureAt >= windowStart)
                 .Select(t => new { t.BusId, t.DepartureAt })
@@ -207,7 +207,7 @@ public sealed partial class DatabaseSeeder(
                 added++;
             }
 
-            // Gün gün kaydet: tek dev transaction yerine küçük partiler; bellekte izlenen nesne sayısı sınırlı kalır.
+            // Save day by day: small batches instead of one huge transaction; the number of tracked objects in memory stays bounded.
             await db.SaveChangesAsync(cancellationToken);
             DetachTrips();
         }
@@ -216,26 +216,26 @@ public sealed partial class DatabaseSeeder(
     }
 
     /// <summary>
-    /// Fiyat, tarifedeki taban fiyatın güne göre oynatılmış hâlidir: cuma ve pazar %8 pahalı, ayrıca ±%5 oynama.
-    /// Oynama rastgele değil, (sefer, tarih) anahtarının özetinden türetilir: aynı gün aynı sefer hep aynı fiyatı alır.
+    /// The price is the timetable's base price varied by day: 8% more expensive on Friday and Sunday, plus a ±5% variation.
+    /// The variation is not random; it is derived from the hash of the (trip, date) key: the same trip on the same day always gets the same price.
     /// </summary>
     internal static decimal PriceFor(ScheduleSeed schedule, DateOnly date)
     {
         var key = string.Create(CultureInfo.InvariantCulture, $"{schedule.CompanySlug}|{schedule.RouteCode}|{schedule.DepartureLocal:HHmm}|{date:yyyyMMdd}");
         var hash = SHA256.HashData(Encoding.UTF8.GetBytes(key));
 
-        // İlk bayt 0..255 → -0.05..+0.05
+        // First byte 0..255 → -0.05..+0.05
         var jitter = ((hash[0] / 255m) - 0.5m) * 0.10m;
         var weekend = date.DayOfWeek is DayOfWeek.Friday or DayOfWeek.Sunday ? 1.08m : 1.00m;
         var price = schedule.BasePrice * weekend * (1 + jitter);
 
-        // 5 TL'nin katına aşağı yuvarla: fiyatlar derli toplu görünür ve üst sınır aşılmaz.
+        // Round down to a multiple of 5 TL: prices look tidy and the upper limit is not exceeded.
         return Math.Floor(price / 5m) * 5m;
     }
 
     private void DetachTrips()
     {
-        // Kaydedilen seferleri ve koltuklarını izlemeyi bırak; otobüs ve güzergâhlar izlenmeye devam eder.
+        // Stop tracking the saved trips and their seats; buses and routes keep being tracked.
         foreach (var entry in db.ChangeTracker.Entries().Where(e => e.Entity is Trip or TripSeat).ToList())
         {
             entry.State = EntityState.Detached;
@@ -290,7 +290,7 @@ public sealed partial class DatabaseSeeder(
             CompanyId = companyId,
         };
 
-        // CreateAsync parolayı özetleyerek (hash) saklar; düz parola veritabanına yazılmaz.
+        // CreateAsync stores the password hashed; the plain password is not written to the database.
         EnsureSucceeded(await userManager.CreateAsync(user, password), $"kullanıcı {email}");
         EnsureSucceeded(await userManager.AddToRoleAsync(user, role), $"rol ataması {email}");
     }

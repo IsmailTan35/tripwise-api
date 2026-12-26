@@ -11,7 +11,7 @@ namespace TripWise.Application.Features.Routes;
 
 internal sealed class RouteService(IApplicationDbContext db, ICurrentUser currentUser) : IRouteService
 {
-    // Route'ta Company gezinmesi yoktur; firma adı aynı SQL ifadesinde alt sorguyla okunur.
+    // Route has no Company navigation; the company name is read with a subquery in the same SQL statement.
     private Expression<Func<Route, RouteDto>> ToDto => r => new RouteDto(
         r.Id,
         r.CompanyId,
@@ -101,7 +101,7 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
             return RouteErrors.CodeTaken(code);
         }
 
-        // Tüm durakların şehirleri tek sorguda (durak başına sorgu yok).
+        // The cities of all stops in a single query (no query per stop).
         var stops = request.Stops!;
         var stationIds = stops.Select(s => s.StationId).ToList();
         var cities = await db.Stations
@@ -120,7 +120,7 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
             ? $"{cities[stationIds[0]]} - {cities[stationIds[^1]]}"
             : request.Name.Trim();
 
-        // Route.Create alan kurallarını (en az iki durak, artan dakikalar...) uygular ve RouteStop'ları üretir.
+        // Route.Create applies the domain rules (at least two stops, increasing minutes...) and produces the RouteStops.
         var route = Route.Create(request.CompanyId, code, name, request.DistanceKm, [.. stops.Select(s => (s.StationId, s.MinutesFromStart))]);
 
         db.Routes.Add(route);
@@ -179,7 +179,7 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
             return forbidden.Error;
         }
 
-        // Koşullu tek DELETE; duraklar (RouteStops) ON DELETE CASCADE ile birlikte silinir.
+        // A single conditional DELETE; the stops (RouteStops) are deleted along with it via ON DELETE CASCADE.
         var deleted = await db.Routes
             .Where(r => r.Id == id && !db.Trips.Any(t => t.RouteId == id))
             .ExecuteDeleteAsync(cancellationToken);

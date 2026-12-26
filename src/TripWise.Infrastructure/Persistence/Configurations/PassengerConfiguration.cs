@@ -13,7 +13,7 @@ internal sealed class PassengerConfiguration : IEntityTypeConfiguration<Passenge
         builder.Property(p => p.LastName).HasMaxLength(100);
         builder.Property(p => p.IdentityNumber).HasMaxLength(20);
 
-        // FullName hesaplanan bir özelliktir, sütunu yoktur.
+        // FullName is a computed property; it has no column.
         builder.Ignore(p => p.FullName);
 
         builder.HasOne<ApplicationUser>()

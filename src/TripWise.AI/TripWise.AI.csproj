@@ -1,16 +1,16 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- AI katmanı: asistan, araçlar, RAG, model yönlendirme, guardrail. Application'daki arayüzleri uygular;
-       Infrastructure'a başvurmaz (veriye IApplicationDbContext ve Application arayüzleri üzerinden erişir). -->
+  <!-- AI layer: assistant, tools, RAG, model routing, guardrails. Implements the interfaces in Application;
+       does not reference Infrastructure (it reaches data through IApplicationDbContext and Application interfaces). -->
   <ItemGroup>
     <ProjectReference Include="..\TripWise.Application\TripWise.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Options bağlama (BindConfiguration), günlük ve barındırma soyutlamaları paylaşılan çatıdan gelir. -->
+    <!-- Options binding (BindConfiguration), logging and hosting abstractions come from the shared framework. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Microsoft.Extensions.AI: sağlayıcıdan bağımsız IChatClient / IEmbeddingGenerator ve ara katmanları.
-         OllamaSharp: bu arayüzleri Ollama'nın HTTP API'si üzerinde uygulayan istemci. -->
+    <!-- Microsoft.Extensions.AI: provider-independent IChatClient / IEmbeddingGenerator and their middleware.
+         OllamaSharp: the client that implements these interfaces on top of Ollama's HTTP API. -->
     <PackageReference Include="Microsoft.Agents.AI" />
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="OllamaSharp" />

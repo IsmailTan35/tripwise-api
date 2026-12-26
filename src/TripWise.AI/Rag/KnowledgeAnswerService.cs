@@ -10,9 +10,9 @@ using TripWise.Application.Features.Knowledge;
 namespace TripWise.AI.Rag;
 
 /// <summary>
-/// RAG'in "üretme" yarısı: arama servisinin bulduğu parçaları modele verir, yapılandırılmış cevabı çözer ve
-/// kullanılan kaynakları döner. "Bilmiyorum" iki kapıyla sağlanır: (1) benzerlik eşiği geçilmezse model hiç
-/// çağrılmaz, (2) model parçalarda cevap bulamazsa <c>answerable=false</c> döner; ikisinde de kaynak listesi boştur.
+/// The "generation" half of RAG: gives the chunks found by the search service to the model, parses the structured answer and
+/// returns the sources used. "I don't know" is ensured by two gates: (1) if the similarity threshold is not met the model is never
+/// called, (2) if the model finds no answer in the chunks it returns <c>answerable=false</c>; in both cases the source list is empty.
 /// </summary>
 internal sealed partial class KnowledgeAnswerService(
     IPolicySearch search,
@@ -20,7 +20,7 @@ internal sealed partial class KnowledgeAnswerService(
     IOptions<KnowledgeOptions> options,
     ILogger<KnowledgeAnswerService> logger) : IKnowledgeAnswerService
 {
-    /// <summary>Model, kaynak numarası vermeden cevapladıysa kaynak olarak gösterilecek en iyi parça sayısı.</summary>
+    /// <summary>Number of top chunks to show as sources when the model answered without giving source numbers.</summary>
     private const int FallbackSourceCount = 2;
 
     private static readonly ChatResponseFormat ReplyFormat = ChatResponseFormat.ForJsonSchema(
@@ -45,7 +45,7 @@ internal sealed partial class KnowledgeAnswerService(
 
         var retrieval = found.Value;
 
-        // 1. kapı: en iyi parça bile soruya yeterince benzemiyorsa derlemde cevap yoktur.
+        // Gate 1: if even the best chunk is not similar enough to the question, the corpus has no answer.
         if (!retrieval.IsAnswerable || retrieval.Hits.Count == 0)
         {
             return Refusal(RefusalMessages.For(question), retrieval, model: null, generationMs: 0, refusedBy: "threshold");
@@ -60,7 +60,7 @@ internal sealed partial class KnowledgeAnswerService(
                 RagPrompt.Build(question, retrieval.Hits),
                 new ChatOptions
                 {
-                    // Sıcaklık 0: aynı soruya aynı cevap; olgu aktarımında yaratıcılık istenmez.
+                    // Temperature 0: same answer to the same question; creativity is not wanted when relaying facts.
                     Temperature = 0,
                     MaxOutputTokens = 400,
                     ResponseFormat = ReplyFormat,
@@ -82,11 +82,11 @@ internal sealed partial class KnowledgeAnswerService(
             return KnowledgeErrors.InvalidModelReply();
         }
 
-        // 2. kapı: model, parçalarda cevap bulamadığını söyledi.
+        // Gate 2: the model said it could not find an answer in the chunks.
         if (!reply.Answerable)
         {
-            // Modelin kendi reddetme cümlesi kullanılmaz: ölçümde "answerable" gibi anlamsız metinler ve kaynaktan
-            // alıntı içeren yarım cevaplar görüldü. Sabit metin, reddedilen cevabın hiçbir olgu taşımamasını sağlar.
+            // The model's own refusal sentence is not used: the measurement showed meaningless texts such as "answerable" and
+            // half answers quoting the source. The fixed text ensures that a refused answer carries no facts.
             return Refusal(RefusalMessages.For(question), retrieval, response.ModelId, generationMs, refusedBy: "model");
         }
 
@@ -105,9 +105,9 @@ internal sealed partial class KnowledgeAnswerService(
     }
 
     /// <summary>
-    /// Modelin verdiği kaynak numaralarını (1'den başlar) bölümlere çevirir. Geçersiz numaralar atılır, aynı bölümün
-    /// iki parçası tek kaynak olur. Model hiç geçerli numara vermediyse en iyi parçalar kaynak sayılır: cevap o
-    /// parçalardan üretildi ve kaynaksız cevap göstermek, yanlış kaynak göstermekten daha kötü.
+    /// Maps the source numbers given by the model (starting at 1) to sections. Invalid numbers are dropped, two chunks of
+    /// the same section become one source. If the model gave no valid number at all, the top chunks count as sources: the answer was
+    /// generated from those chunks, and showing an answer without sources is worse than showing a wrong source.
     /// </summary>
     internal static IReadOnlyList<KnowledgeSource> SelectSources(IReadOnlyList<int>? cited, IReadOnlyList<PolicyChunkHit> hits)
     {
@@ -128,8 +128,8 @@ internal sealed partial class KnowledgeAnswerService(
     }
 
     /// <summary>
-    /// Küçük model, istenmese de cevap metnine "[1]" ya da "sources: [1]" yazabiliyor. Kaynaklar yapısal alanda
-    /// döndüğü için bu işaretler metinden ayıklanır.
+    /// The small model may write "[1]" or "sources: [1]" into the answer text even when not asked to. Since the sources are
+    /// returned in the structured field, these markers are stripped from the text.
     /// </summary>
     internal static string StripCitationMarkers(string answer)
     {

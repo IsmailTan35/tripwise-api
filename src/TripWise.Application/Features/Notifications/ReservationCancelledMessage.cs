@@ -1,8 +1,8 @@
 namespace TripWise.Application.Features.Notifications;
 
 /// <summary>
-/// Outbox'a yazılan "kesinleşmiş rezervasyon iptal edildi" mesajı. İade tutarları iptal anında hesaplanan
-/// değerlerdir; e-posta gönderilirken yeniden hesaplanmaz (kalkışa kalan süre o arada değişmiş olabilir).
+/// The "confirmed reservation was cancelled" message written to the outbox. The refund amounts are the values computed at
+/// cancellation time; they are not recomputed when the e-mail is sent (the time left to departure may have changed meanwhile).
 /// </summary>
 public sealed record ReservationCancelledMessage(
     Guid ReservationId,
@@ -16,6 +16,6 @@ public sealed record ReservationCancelledMessage(
     string Currency,
     DateTime CancelledAt)
 {
-    /// <summary><c>OutboxMessage.Type</c> değeri.</summary>
+    /// <summary>The <c>OutboxMessage.Type</c> value.</summary>
     public const string MessageType = "reservation.cancelled";
 }

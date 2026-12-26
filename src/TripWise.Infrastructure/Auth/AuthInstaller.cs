@@ -12,7 +12,7 @@ internal sealed class AuthInstaller : IServiceInstaller
         services.AddScoped<IAuthService, AuthService>();
         services.AddScoped<RefreshTokenStore>();
 
-        // Durum tutmaz (yalnızca ayarları ve saati okur); tek örnek yeter.
+        // Stateless (only reads the options and the clock); a single instance is enough.
         services.AddSingleton<IAccessTokenGenerator, JwtAccessTokenGenerator>();
     }
 }

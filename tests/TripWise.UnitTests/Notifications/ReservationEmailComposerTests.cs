@@ -5,7 +5,7 @@ using TripWise.Domain.Reservations;
 
 namespace TripWise.UnitTests.Notifications;
 
-/// <summary>Bilet ve iptal e-postalarının metni: saf fonksiyon, veritabanı ve SMTP gerekmez.</summary>
+/// <summary>The text of the ticket and cancellation e-mails: a pure function, no database or SMTP needed.</summary>
 public sealed class ReservationEmailComposerTests
 {
     private static readonly Guid OutboxId = Guid.Parse("0198f3a0-0000-7000-8000-000000000001");
@@ -22,7 +22,7 @@ public sealed class ReservationEmailComposerTests
         Assert.Contains("Firma: Poyraz Turizm", email.TextBody, StringComparison.Ordinal);
         Assert.Contains("Sefer: İzmir → Ankara", email.TextBody, StringComparison.Ordinal);
 
-        // Kalkış UTC 18:30; e-postada Türkiye saatiyle 21:30 yazar.
+        // Departure is 18:30 UTC; the e-mail shows 21:30 in Türkiye time.
         Assert.Contains("Kalkış: 27 Aralık 2026 Pazar 21:30 (İzmir Otogarı)", email.TextBody, StringComparison.Ordinal);
         Assert.Contains("Varış: 28 Aralık 2026 Pazartesi 05:30 (AŞTİ)", email.TextBody, StringComparison.Ordinal);
 

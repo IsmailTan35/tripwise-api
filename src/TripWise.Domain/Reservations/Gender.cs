@@ -1,6 +1,6 @@
 namespace TripWise.Domain.Reservations;
 
-/// <summary>Otobüs biletinde yan yana koltuk kuralı için tutulur.</summary>
+/// <summary>Kept for the adjacent-seat rule on bus tickets.</summary>
 public enum Gender
 {
     Unspecified = 0,

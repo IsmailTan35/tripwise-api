@@ -5,9 +5,9 @@ using TripWise.Domain.Knowledge;
 namespace TripWise.IntegrationTests.Knowledge;
 
 /// <summary>
-/// Ollama gerektirmeyen, deterministik gömme üreticisi: metnin terimlerini 1024 boyutlu bir "kelime torbası"
-/// vektörüne dağıtır. Ortak kelimesi çok olan iki metnin kosinüs benzerliği yüksek, hiç ortak kelimesi olmayanların
-/// sıfırdır; böylece arama ve eşik davranışı gerçek modele ihtiyaç duymadan (CI'da da) sınanabilir.
+/// Deterministic embedding generator that does not need Ollama: it spreads the text's terms over a 1024-dimensional
+/// "bag of words" vector. Two texts with many common words have a high cosine similarity, texts with no common words
+/// have zero; so search and threshold behavior can be tested without the real model (in CI too).
 /// </summary>
 internal sealed class FakeEmbeddingGenerator : IEmbeddingGenerator<string, Embedding<float>>
 {
@@ -15,7 +15,7 @@ internal sealed class FakeEmbeddingGenerator : IEmbeddingGenerator<string, Embed
 
     private readonly List<string> _texts = [];
 
-    /// <summary>Şimdiye kadar gömülen tüm metinler (içe aktarmanın neyi yeniden gömdüğünü saymak için).</summary>
+    /// <summary>All texts embedded so far (to count what the ingestion re-embedded).</summary>
     public IReadOnlyList<string> EmbeddedTexts => _texts;
 
     public Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
@@ -50,7 +50,7 @@ internal sealed class FakeEmbeddingGenerator : IEmbeddingGenerator<string, Embed
             vector[StableHash(token) % (KnowledgeChunk.EmbeddingDimensions - 1)] += 1f;
         }
 
-        // Hiç terim yoksa sıfır vektör çıkmasın (kosinüs uzaklığı tanımsız olurdu): son boyut ayrılmıştır.
+        // Avoid a zero vector when there are no terms (cosine distance would be undefined): the last dimension is reserved.
         if (!vector.Any(component => component != 0f))
         {
             vector[^1] = 1f;
@@ -59,7 +59,7 @@ internal sealed class FakeEmbeddingGenerator : IEmbeddingGenerator<string, Embed
         return vector;
     }
 
-    /// <summary>FNV-1a: string.GetHashCode her süreçte farklı sonuç verir, bu ise her zaman aynıdır.</summary>
+    /// <summary>FNV-1a: string.GetHashCode gives a different result in every process, whereas this is always the same.</summary>
     private static uint StableHash(string token)
     {
         var hash = 2166136261u;

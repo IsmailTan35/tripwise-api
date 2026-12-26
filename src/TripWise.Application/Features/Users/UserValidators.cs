@@ -39,7 +39,7 @@ internal sealed class AssignCompanyRequestValidator : AbstractValidator<AssignCo
 {
     public AssignCompanyRequestValidator()
     {
-        // NotEmpty, "Guid?" için yalnızca null'ı yakalar; sıfır Guid (0000...) ayrıca reddedilir.
+        // For "Guid?" NotEmpty only catches null; the zero Guid (0000...) is rejected separately.
         RuleFor(x => x.CompanyId)
             .Must(companyId => companyId is not null && companyId != Guid.Empty)
             .WithMessage("Firma kimliği zorunludur.");

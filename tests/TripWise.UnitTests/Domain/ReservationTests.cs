@@ -41,7 +41,7 @@ public sealed class ReservationTests
 
         Assert.Equal("reservation_empty", Assert.Throws<DomainException>(() => reservation.SubmitForPayment(Now, Now.AddMinutes(10))).Code);
 
-        // Asistan taslağı koltuğu yolcu bilgisi olmadan ayırır; ödemeye geçmeden önce yolcu atanmalıdır.
+        // The assistant draft reserves the seat without passenger details; a passenger must be assigned before moving on to payment.
         var item = reservation.AddItem(Guid.NewGuid(), 450m);
         Assert.Equal("reservation_missing_passenger", Assert.Throws<DomainException>(() => reservation.SubmitForPayment(Now, Now.AddMinutes(10))).Code);
 

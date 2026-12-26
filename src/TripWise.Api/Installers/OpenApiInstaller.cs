@@ -5,8 +5,8 @@ using TripWise.Application.Common.DependencyInjection;
 namespace TripWise.Api.Installers;
 
 /// <summary>
-/// OpenAPI belgesi ASP.NET Core'un yerleşik üreticisiyle (Microsoft.AspNetCore.OpenApi) çıkarılır;
-/// Swashbuckle yalnızca belgeyi gösteren Swagger arayüzü için kullanılır.
+/// The OpenAPI document is produced by ASP.NET Core's built-in generator (Microsoft.AspNetCore.OpenApi);
+/// Swashbuckle is used only for the Swagger UI that displays the document.
 /// </summary>
 internal sealed class OpenApiInstaller : IServiceInstaller
 {
@@ -22,11 +22,11 @@ internal sealed class OpenApiInstaller : IServiceInstaller
             options.AddSchemaTransformer<StringEnumSchemaTransformer>();
         });
 
-        // ASP.NET Core iki ayrı JSON ayarı tutar: controller yanıtları Mvc.JsonOptions ile yazılır (WebApiInstaller
-        // orada enum adlarını açar), OpenAPI üreticisi ise şemaları Http.Json.JsonOptions ayarından çıkarır. İkincisine
-        // dokunulmadığı için enumlar belgede "integer" görünüyor, yanıtta ise adlarıyla ("Confirmed") gidiyordu.
-        // Aynı dönüştürücü buraya da eklenir; belge gerçeği söyler: { "enum": ["Draft", "PendingPayment", ...] }.
-        // Controller yanıtlarının biçimi değişmez (onlar zaten adla gidiyordu).
+        // ASP.NET Core keeps two separate JSON settings: controller responses are written with Mvc.JsonOptions (WebApiInstaller
+        // enables enum names there), while the OpenAPI generator derives schemas from the Http.Json.JsonOptions setting. Because
+        // the latter was untouched, enums showed up as "integer" in the document but were sent by name ("Confirmed") in responses.
+        // The same converter is added here too; the document tells the truth: { "enum": ["Draft", "PendingPayment", ...] }.
+        // The format of controller responses does not change (they were already sent by name).
         services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
     }
 }

@@ -10,7 +10,7 @@ using TripWise.Infrastructure.Persistence.Seed;
 
 namespace TripWise.IntegrationTests.Users;
 
-/// <summary>Admin'in kullanıcı yönetimi: <c>/api/admin/users</c>.</summary>
+/// <summary>Admin's user management: <c>/api/admin/users</c>.</summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class UserAdminTests(TripWiseApiFactory factory) : IAsyncLifetime
 {
@@ -115,7 +115,7 @@ public sealed class UserAdminTests(TripWiseApiFactory factory) : IAsyncLifetime
         Assert.Equal("Ege Yıldızı", updated.CompanyName);
         Assert.Equal([Roles.CompanyAdmin, Roles.Passenger], updated.Roles);
 
-        // Kayıt sırasında alınan belirteç eski rolleri taşır; yeni yetki bir sonraki yenilemede/girişte gelir.
+        // The token obtained at registration carries the old roles; the new permission arrives on the next refresh/login.
         var refreshed = await _anonymous.RefreshAsync(registered.RefreshToken);
         Assert.Equal(company, refreshed.User.CompanyId);
         Assert.Contains(Roles.CompanyAdmin, refreshed.User.Roles);
@@ -153,7 +153,7 @@ public sealed class UserAdminTests(TripWiseApiFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Null(updated!.CompanyId);
 
-        // Tek rolü CompanyAdmin'di; rolsüz kalmasın diye yolcu oldu.
+        // Their only role was CompanyAdmin; they became a passenger so as not to be left without a role.
         Assert.Equal([Roles.Passenger], updated.Roles);
     }
 
@@ -168,7 +168,7 @@ public sealed class UserAdminTests(TripWiseApiFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
         Assert.Equal([Roles.Admin], updated!.Roles);
 
-        // Yeni rol gerçek girişte belirtece yansır ve Admin uç noktasını açar.
+        // The new role is reflected in the token on a real login and opens the Admin endpoint.
         var promoted = await factory.LoginAsSeedUserAsync(SeedUsers.PassengerEmail);
         Assert.Equal(HttpStatusCode.OK, (await promoted.GetAsync("/api/admin/users", Ct)).StatusCode);
     }
@@ -217,7 +217,7 @@ public sealed class UserAdminTests(TripWiseApiFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.OK, disabled.StatusCode);
         Assert.True((await disabled.Content.ReadFromJsonAsync<AdminUserDto>(Ct))!.IsDisabled);
 
-        // Doğru parola: hesap devre dışı (403). Yanlış parola: her zamanki 401, hesabın durumu sızmaz.
+        // Correct password: account disabled (403). Wrong password: the usual 401, the account's status does not leak.
         var login = await _anonymous.PostLoginAsync(email, password);
         Assert.Equal(HttpStatusCode.Forbidden, login.StatusCode);
         Assert.Equal("auth.account_disabled", (await login.ReadProblemAsync()).GetProperty("code").GetString());
@@ -226,7 +226,7 @@ public sealed class UserAdminTests(TripWiseApiFactory factory) : IAsyncLifetime
         Assert.Equal(HttpStatusCode.Unauthorized, wrongPassword.StatusCode);
         Assert.Equal("auth.invalid_credentials", (await wrongPassword.ReadProblemAsync()).GetProperty("code").GetString());
 
-        // Açık oturum kapanmıştır: yenileme reddedilir, me 401 döner.
+        // The open session has been closed: refresh is rejected, me returns 401.
         Assert.Equal(HttpStatusCode.Unauthorized, (await _anonymous.PostRefreshAsync(session.RefreshToken)).StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, (await factory.CreateClientWithToken(session.AccessToken).GetAsync("/api/auth/me", Ct)).StatusCode);
 
@@ -236,7 +236,7 @@ public sealed class UserAdminTests(TripWiseApiFactory factory) : IAsyncLifetime
         var active = await _admin.GetFromJsonAsync<PagedResult<AdminUserDto>>("/api/admin/users?isDisabled=false", Ct);
         Assert.DoesNotContain(active!.Items, u => u.Email == email);
 
-        // Hatalı denemeler süresiz kilidi geçici kilide çevirmemeli.
+        // Failed attempts must not turn the indefinite lock into a temporary lock.
         for (var i = 0; i < 6; i++)
         {
             await _anonymous.PostLoginAsync(email, AuthApi.NewPassword());
@@ -289,7 +289,7 @@ public sealed class UserAdminTests(TripWiseApiFactory factory) : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Forbidden, (await companyAdmin.SendAsync(request, Ct)).StatusCode);
         }
 
-        // Hiçbiri etkili olmadı.
+        // None of them took effect.
         var user = await _admin.GetFromJsonAsync<AdminUserDto>($"/api/admin/users/{id}", Ct);
         Assert.Equal([Roles.Passenger], user!.Roles);
         Assert.False(user.IsDisabled);

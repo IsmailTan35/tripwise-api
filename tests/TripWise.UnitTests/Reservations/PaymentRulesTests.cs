@@ -59,10 +59,10 @@ public sealed class PaymentRulesTests
 
         Assert.Equal(64, hash.Length);
 
-        // Aynı istek: ayraçlar, baştaki/sondaki boşluk ve ad yazımındaki büyük/küçük harf fark yaratmaz.
+        // Same request: separators, leading/trailing whitespace and letter case in the name make no difference.
         Assert.Equal(hash, PaymentRequestHash.Compute(reservationId, ValidRequest with { CardNumber = "4242-4242-4242-4242", CardHolderName = "  ayşe yolcu " }));
 
-        // Farklı istek.
+        // A different request.
         Assert.NotEqual(hash, PaymentRequestHash.Compute(Guid.NewGuid(), ValidRequest));
         Assert.NotEqual(hash, PaymentRequestHash.Compute(reservationId, ValidRequest with { CardNumber = FakeCards.Slow }));
         Assert.NotEqual(hash, PaymentRequestHash.Compute(reservationId, ValidRequest with { ExpiryMonth = 11 }));
@@ -86,7 +86,7 @@ public sealed class PaymentRulesTests
         Assert.NotEqual(first.Reference, other.Reference);
         Assert.Equal(2, gateway.Charges.Count);
 
-        // İade de anahtarla tekildir; toplam iade tahsilatı aşamaz.
+        // A refund is also unique per key; the total refund cannot exceed the charge.
         var refund = await gateway.RefundAsync(new RefundRequest("iade-1", first.Reference!, 400m), ct);
         var sameRefund = await gateway.RefundAsync(new RefundRequest("iade-1", first.Reference!, 400m), ct);
         var tooMuch = await gateway.RefundAsync(new RefundRequest("iade-2", first.Reference!, 101m), ct);
@@ -113,7 +113,7 @@ public sealed class PaymentRulesTests
         Assert.Equal("expired_card", (await gateway.ChargeAsync(Request(FakeCards.Success, 2020), ct)).DeclineCode);
         Assert.Empty(gateway.Charges);
 
-        // Zaman aşımı kartı: çağıranın token'ı iptal edilene kadar dönmez.
+        // Timeout card: it does not return until the caller's token is cancelled.
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
         timeout.CancelAfter(TimeSpan.FromMilliseconds(100));
 

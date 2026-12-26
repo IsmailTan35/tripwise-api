@@ -1,8 +1,8 @@
 namespace TripWise.Application.Common.Paging;
 
 /// <summary>
-/// Sayfalı liste isteklerinin ortak tabanı. Liste sorgu sınıfları bundan türer
-/// (ör. <c>StationListQuery</c>) ve sorgu dizgesinden <c>?page=2&amp;pageSize=50</c> olarak bağlanır.
+/// Common base of paged list requests. List query classes derive from it
+/// (e.g. <c>StationListQuery</c>) and are bound from the query string as <c>?page=2&amp;pageSize=50</c>.
 /// </summary>
 public class PageRequest
 {

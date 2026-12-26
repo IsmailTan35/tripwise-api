@@ -3,7 +3,7 @@ using FluentValidation;
 namespace TripWise.Application.Common.Paging;
 
 /// <summary>
-/// Sayfalama kuralları. Liste sorgusu doğrulayıcıları bundan türeyerek kuralları devralır:
+/// Paging rules. List query validators derive from this and inherit the rules:
 /// <c>class StationListQueryValidator : PageRequestValidator&lt;StationListQuery&gt;</c>.
 /// </summary>
 public abstract class PageRequestValidator<T> : AbstractValidator<T>

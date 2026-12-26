@@ -1,5 +1,5 @@
 <Project>
-  <!-- Tüm projelere uygulanan ortak derleme ayarları. Proje dosyaları yalnızca kendine özgü olanı içerir. -->
+  <!-- Build settings applied to all projects. Project files contain only what is specific to them. -->
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
     <Nullable>enable</Nullable>
@@ -8,8 +8,8 @@
     <EnableNETAnalyzers>true</EnableNETAnalyzers>
     <AnalysisLevel>latest-recommended</AnalysisLevel>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
-    <!-- NuGet güvenlik duyuruları (NU190x) uyarı olarak görünür ama derlemeyi kırmaz:
-         yeni yayımlanan bir duyuru, kod değişmeden herkesin derlemesini durdurmasın. -->
+    <!-- NuGet security advisories (NU190x) show up as warnings but do not break the build:
+         a newly published advisory should not stop everyone's build when the code has not changed. -->
     <WarningsNotAsErrors>$(WarningsNotAsErrors);NU1901;NU1902;NU1903;NU1904</WarningsNotAsErrors>
   </PropertyGroup>
 </Project>

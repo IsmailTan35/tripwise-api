@@ -3,8 +3,8 @@ using TripWise.Application.Common.Paging;
 
 namespace TripWise.Application.Features.Trips;
 
-// HTTP isteklerinde FluentValidationFilter bu sınıfı kendiliğinden çalıştırır. Asistan aracı HTTP'den geçmediği
-// için IValidator<TripSearchQuery> isteyip kendisi çağırır (model parametreleri sunucuda doğrulanmalıdır).
+// For HTTP requests FluentValidationFilter runs this class automatically. Because the assistant tool does not go through
+// HTTP, it asks for IValidator<TripSearchQuery> and calls it itself (model parameters must be validated on the server).
 internal sealed class TripSearchQueryValidator : PageRequestValidator<TripSearchQuery>
 {
     public const int MaxCityLength = 100;

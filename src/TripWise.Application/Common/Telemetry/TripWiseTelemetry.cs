@@ -4,9 +4,9 @@ using System.Diagnostics.Metrics;
 namespace TripWise.Application.Common.Telemetry;
 
 /// <summary>
-/// OpenTelemetry için ortak kaynaklar. Kendi izini (span) açmak isteyen kod
-/// <c>TripWiseTelemetry.ActivitySource.StartActivity("ad")</c> çağırır; sayaç ve histogramlar
-/// <see cref="Meter"/> üzerinden üretilir. İkisi de Api katmanında OpenTelemetry'ye kayıtlıdır.
+/// Shared sources for OpenTelemetry. Code that wants to open its own span calls
+/// <c>TripWiseTelemetry.ActivitySource.StartActivity("name")</c>; counters and histograms
+/// are created through <see cref="Meter"/>. Both are registered with OpenTelemetry in the Api layer.
 /// </summary>
 public static class TripWiseTelemetry
 {

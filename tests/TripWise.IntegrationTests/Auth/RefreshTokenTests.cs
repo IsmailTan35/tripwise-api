@@ -8,7 +8,7 @@ using TripWise.Infrastructure.Persistence;
 
 namespace TripWise.IntegrationTests.Auth;
 
-/// <summary>Yenileme belirteci: döndürme (rotation), yeniden kullanımın saptanması (reuse detection), çıkış.</summary>
+/// <summary>Refresh token: rotation, reuse detection, logout.</summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class RefreshTokenTests(TripWiseApiFactory factory) : IAsyncLifetime
 {
@@ -45,7 +45,7 @@ public sealed class RefreshTokenTests(TripWiseApiFactory factory) : IAsyncLifeti
             current = await _client.RefreshAsync(current.RefreshToken);
         }
 
-        // Zincir veritabanında izlenebilir: her eski belirteç iptal edilmiş ve yerine geçeni gösteriyor.
+        // The chain can be traced in the database: every old token is revoked and points to its replacement.
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
         var tokens = await db.RefreshTokens.AsNoTracking().Where(t => t.UserId == current.User.Id).ToListAsync(Ct);
@@ -64,13 +64,13 @@ public sealed class RefreshTokenTests(TripWiseApiFactory factory) : IAsyncLifeti
         var login = await _client.RegisterAsync(AuthApi.NewEmail(), AuthApi.NewPassword());
         var rotated = await _client.RefreshAsync(login.RefreshToken);
 
-        // Eski belirteç ikinci kez geliyor: çalınmış olabilir.
+        // The old token arrives a second time: it may have been stolen.
         var reuse = await _client.PostRefreshAsync(login.RefreshToken);
 
         Assert.Equal(HttpStatusCode.Unauthorized, reuse.StatusCode);
         Assert.Equal("auth.invalid_refresh_token", (await reuse.ReadProblemAsync()).GetProperty("code").GetString());
 
-        // Zincirin en yeni, o ana dek geçerli belirteci de artık çalışmaz: kullanıcı yeniden giriş yapmalı.
+        // The newest token of the chain, valid until that moment, no longer works either: the user must log in again.
         var afterReuse = await _client.PostRefreshAsync(rotated.RefreshToken);
         Assert.Equal(HttpStatusCode.Unauthorized, afterReuse.StatusCode);
 
@@ -101,7 +101,7 @@ public sealed class RefreshTokenTests(TripWiseApiFactory factory) : IAsyncLifeti
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => _client.PostRefreshAsync(login.RefreshToken)));
 
-        // Belirteç tek kullanımlıktır: eşzamanlı isteklerden yalnızca biri onu tüketebilir.
+        // The token is single-use: only one of the concurrent requests can consume it.
         Assert.Single(responses, r => r.StatusCode == HttpStatusCode.OK);
         Assert.Equal(7, responses.Count(r => r.StatusCode == HttpStatusCode.Unauthorized));
 
@@ -121,7 +121,7 @@ public sealed class RefreshTokenTests(TripWiseApiFactory factory) : IAsyncLifeti
         Assert.Equal(HttpStatusCode.Unauthorized, refresh.StatusCode);
         Assert.Equal("auth.invalid_refresh_token", (await refresh.ReadProblemAsync()).GetProperty("code").GetString());
 
-        // İkinci çıkış ve bilinmeyen belirteçle çıkış da 204 döner.
+        // A second logout and a logout with an unknown token also return 204.
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PostLogoutAsync(login.RefreshToken)).StatusCode);
         Assert.Equal(HttpStatusCode.NoContent, (await _client.PostLogoutAsync(RefreshTokenValue.Generate())).StatusCode);
     }
@@ -135,7 +135,7 @@ public sealed class RefreshTokenTests(TripWiseApiFactory factory) : IAsyncLifeti
 
         await _client.PostLogoutAsync(phone.RefreshToken);
 
-        // Çıkışla iptal edilen belirteci yeniden göndermek "yeniden kullanım" sayılmaz; diğer oturum açık kalır.
+        // Resending a token revoked by logout does not count as "reuse"; the other session stays open.
         Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostRefreshAsync(phone.RefreshToken)).StatusCode);
         await _client.RefreshAsync(laptop.RefreshToken);
     }

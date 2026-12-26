@@ -7,13 +7,13 @@ using TripWise.Application.Features.Trips;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Sefer yönetimi. CompanyAdmin yalnızca kendi firmasının seferlerini yönetir.</summary>
+/// <summary>Trip management. A CompanyAdmin manages only the trips of their own company.</summary>
 [Route("api/admin/trips")]
 [Tags("Admin: Trips")]
 [Authorize(Policy = Policies.CompanyStaff)]
 public sealed class AdminTripsController(IAdminTripService trips) : ApiControllerBase
 {
-    /// <summary>Seferleri kalkışa göre sıralı listeler; firma, güzergâh, otobüs, tarih aralığı ve duruma göre süzülür.</summary>
+    /// <summary>Lists trips ordered by departure; filtered by company, route, bus, date range and status.</summary>
     [HttpGet]
     [ProducesResponseType<PagedResult<AdminTripDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
@@ -28,8 +28,8 @@ public sealed class AdminTripsController(IAdminTripService trips) : ApiControlle
         FromResult(await trips.GetByIdAsync(id, cancellationToken));
 
     /// <summary>
-    /// Sefer planlar; otobüsün her koltuğu için sefer koltuğu üretilir. Aynı otobüsün çakışan saatte başka seferi
-    /// varsa 409 (<c>trip.bus_overlap</c>).
+    /// Schedules a trip; a trip seat is generated for every seat of the bus. 409 (<c>trip.bus_overlap</c>) if the
+    /// same bus has another trip at an overlapping time.
     /// </summary>
     [HttpPost]
     [ProducesResponseType<AdminTripDto>(StatusCodes.Status201Created)]
@@ -43,7 +43,7 @@ public sealed class AdminTripsController(IAdminTripService trips) : ApiControlle
         return result.IsSuccess ? CreatedAtAction(nameof(GetById), new { id = result.Value.Id }, result.Value) : ToProblem(result.Error);
     }
 
-    /// <summary>Kalkış zamanını ve taban fiyatı günceller. Eşzamanlı bir koltuk işlemiyle çakışırsa 409.</summary>
+    /// <summary>Updates the departure time and the base price. 409 if it collides with a concurrent seat operation.</summary>
     [HttpPut("{id:guid}")]
     [ProducesResponseType<AdminTripDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -54,7 +54,7 @@ public sealed class AdminTripsController(IAdminTripService trips) : ApiControlle
     public async Task<ActionResult<AdminTripDto>> Update(Guid id, UpdateTripRequest request, CancellationToken cancellationToken) =>
         FromResult(await trips.UpdateAsync(id, request, cancellationToken));
 
-    /// <summary>Seferi iptal eder. Satışı olan sefer silinmez, iptal edilir.</summary>
+    /// <summary>Cancels the trip. A trip with sales is not deleted, it is cancelled.</summary>
     [HttpPost("{id:guid}/cancel")]
     [ProducesResponseType<AdminTripDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
@@ -64,8 +64,8 @@ public sealed class AdminTripsController(IAdminTripService trips) : ApiControlle
         FromResult(await trips.CancelAsync(id, cancellationToken));
 
     /// <summary>
-    /// Seferi siler. Satılmış ya da tutulan koltuğu veya rezervasyonu varsa 409 (<c>trip.has_sold_seats</c>);
-    /// böyle bir sefer <c>POST {id}/cancel</c> ile iptal edilir.
+    /// Deletes the trip. 409 (<c>trip.has_sold_seats</c>) if it has a sold or held seat or a reservation;
+    /// such a trip is cancelled with <c>POST {id}/cancel</c>.
     /// </summary>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

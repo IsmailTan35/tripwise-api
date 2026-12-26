@@ -4,13 +4,13 @@ using Microsoft.Extensions.DependencyInjection;
 namespace TripWise.Application.Common.DependencyInjection;
 
 /// <summary>
-/// Bir özelliğin servis kayıtlarını yapan sınıf. Uygulama açılırken tüm TripWise derlemeleri taranır ve
-/// bu arayüzü uygulayan her sınıf çalıştırılır; yeni özellik eklemek için <c>Program.cs</c>'e dokunulmaz.
+/// A class that performs a feature's service registrations. At startup all TripWise assemblies are scanned and
+/// every class implementing this interface is run; adding a feature does not require touching <c>Program.cs</c>.
 /// </summary>
 /// <remarks>
-/// Kurallar: sınıfın parametresiz kurucusu olmalı; installer'lar birbirinin sırasına güvenmemeli;
-/// yapılandırma değerleri mümkünse kayıt anında değil, servis çözülürken okunmalı (options deseni),
-/// böylece testler değerleri sonradan değiştirebilir.
+/// Rules: the class must have a parameterless constructor; installers must not rely on each other's order;
+/// configuration values should, where possible, be read when the service is resolved rather than at registration
+/// (options pattern), so tests can change the values afterwards.
 /// </remarks>
 public interface IServiceInstaller
 {

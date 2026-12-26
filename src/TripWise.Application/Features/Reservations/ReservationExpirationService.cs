@@ -19,7 +19,7 @@ internal sealed partial class ReservationExpirationService(
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
-        // (Status, ExpiresAt) indeksini kullanır. En eski süre dolumu önce.
+        // Uses the (Status, ExpiresAt) index. Oldest expiry first.
         var due = await db.Reservations
             .Include(r => r.Items).ThenInclude(i => i.TripSeat)
             .Where(r => (r.Status == ReservationStatus.Draft || r.Status == ReservationStatus.PendingPayment) && r.ExpiresAt <= now)
@@ -38,9 +38,9 @@ internal sealed partial class ReservationExpirationService(
             {
                 var seat = item.TripSeat!;
 
-                // Koltuk yalnızca hâlâ BU rezervasyonun süresi dolmuş tutmasındaysa bırakılır. Süre dolduktan sonra
-                // başkası (ya da aynı kullanıcı yeni bir taslakla) koltuğu yeniden tutmuş olabilir; o tutmanın
-                // HeldUntil değeri gelecektedir ve dokunulmaz.
+                // The seat is released only if it is still in THIS reservation's expired hold. After the expiry
+                // someone else (or the same user with a new draft) may have held the seat again; that hold's
+                // HeldUntil value is in the future and is left alone.
                 if (seat.Status == TripSeatStatus.Held && seat.HeldByUserId == reservation.UserId && seat.HeldUntil <= now)
                 {
                     seat.Release();
@@ -50,19 +50,19 @@ internal sealed partial class ReservationExpirationService(
 
             try
             {
-                // Rezervasyon başına ayrı SaveChanges: biri çakışırsa diğerleri etkilenmez.
+                // A separate SaveChanges per reservation: if one conflicts the others are unaffected.
                 await db.SaveChangesAsync(cancellationToken);
                 expired++;
 
-                // Sayaçlar yalnızca yazım başarılı olduktan sonra artar: aynı rezervasyonu iki iş örneği birden
-                // kapatmaya çalışırsa kaybeden aşağıdaki catch bloğuna düşer ve hiçbir şey saymaz.
+                // The counters increase only after the write succeeds: if two job instances try to close the same
+                // reservation at once, the loser falls into the catch block below and counts nothing.
                 BookingMetrics.ReservationExpired();
                 BookingMetrics.SeatsReleased(released, BookingMetrics.Reasons.Expired);
             }
             catch (Exception exception) when (exception is DbUpdateConcurrencyException || dbErrors.IsDeadlockVictim(exception))
             {
-                // Aynı anda başka bir işlem (ödeme, iptal, yeni tutma, başka bir iş örneği) satırı değiştirdi ya da
-                // onunla kilitlenip kurban seçildik. Atlanır; hâlâ gerekiyorsa bir sonraki turda yeniden ele alınır.
+                // Another operation (payment, cancellation, new hold, another job instance) changed the row at the same time,
+                // or we deadlocked with it and were chosen as the victim. Skipped; if still needed it is picked up again on the next pass.
                 db.DetachGraph(reservation);
                 LogSkipped(logger, reservation.Id);
             }

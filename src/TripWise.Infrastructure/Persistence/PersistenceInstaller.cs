@@ -9,7 +9,7 @@ namespace TripWise.Infrastructure.Persistence;
 
 internal sealed class PersistenceInstaller : IServiceInstaller
 {
-    /// <summary>SQL Server 2025'in uyumluluk düzeyi; EF Core bu düzeyin SQL özelliklerini (vector, json) kullanabilir.</summary>
+    /// <summary>SQL Server 2025's compatibility level; EF Core can use this level's SQL features (vector, json).</summary>
     public const int SqlServer2025CompatibilityLevel = 170;
 
     public void Install(IServiceCollection services, IConfiguration configuration)
@@ -17,8 +17,8 @@ internal sealed class PersistenceInstaller : IServiceInstaller
         services.AddOptions<DatabaseOptions>().BindConfiguration(DatabaseOptions.SectionName);
         services.AddOptions<SeedOptions>().BindConfiguration(SeedOptions.SectionName);
 
-        // Bağlantı dizesi kayıt anında değil, DbContext ilk oluşturulurken okunur;
-        // entegrasyon testleri dizeyi konteyner ayağa kalktıktan sonra verebilir.
+        // The connection string is read when the DbContext is first created, not at registration time;
+        // integration tests can supply it after the container has started.
         services.AddDbContext<TripWiseDbContext>((provider, options) =>
         {
             var connectionString = provider.GetRequiredService<IConfiguration>()
@@ -32,7 +32,7 @@ internal sealed class PersistenceInstaller : IServiceInstaller
             options.UseSqlServer(connectionString, sql => sql.UseCompatibilityLevel(SqlServer2025CompatibilityLevel));
         });
 
-        // Application katmanı DbContext'i yalnızca arayüzüyle tanır; ikisi aynı (scoped) örnektir.
+        // The Application layer knows the DbContext only through its interface; both are the same (scoped) instance.
         services.AddScoped<IApplicationDbContext>(provider => provider.GetRequiredService<TripWiseDbContext>());
 
         services.AddScoped<DatabaseSeeder>();

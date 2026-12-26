@@ -10,8 +10,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Reservations;
 
 /// <summary>
-/// İptal ve iade. Oranların her eşiği <c>RefundPolicyTests</c> birim testlerinde tek tek sınanır; buradaki testler
-/// uçtan uca akışı (sağlayıcıya iade, koltuğun boşalması, kayıtların durumu) doğrular.
+/// Cancellation and refund. Every threshold of the rates is tested one by one in the <c>RefundPolicyTests</c> unit tests; the tests here
+/// verify the end-to-end flow (refund to the provider, the seat being freed, the state of the records).
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class CancellationAndRefundTests(TripWiseApiFactory factory) : BookingTestBase(factory)
@@ -40,17 +40,17 @@ public sealed class CancellationAndRefundTests(TripWiseApiFactory factory) : Boo
         Assert.All(SeatsOneToThree, n => Assert.Equal(TripSeatStatus.Available, seats[n].Status));
         Assert.Equal(refundsBefore, Gateway.Refunds.Count);
 
-        // Koltuk hemen yeniden alınabilir.
+        // The seat can be taken again immediately.
         var other = await NewTravellerAsync();
         await HoldAsync(other.Client, tripId, 1, 2, 3);
 
-        // İkinci iptal ve başkasının iptali.
+        // A second cancellation and a cancellation by someone else.
         await AssertProblemAsync(await PostCancelAsync(traveller.Client, draft.Id), HttpStatusCode.Conflict, "reservation.not_cancellable");
         await AssertProblemAsync(await PostCancelAsync(other.Client, pending.Id), HttpStatusCode.NotFound, "reservation.not_found");
     }
 
     [Theory]
-    // Firma, kalkışa kalan saat, beklenen kesinti yüzdesi (docs/policies/*-iade-iptal.md).
+    // Company, hours left until departure, expected deduction percentage (docs/policies/*-iade-iptal.md).
     [InlineData("poyraz", 30, 0)]
     [InlineData("poyraz", 5, 20)]
     [InlineData("poyraz", 1, 100)]
@@ -68,13 +68,13 @@ public sealed class CancellationAndRefundTests(TripWiseApiFactory factory) : Boo
         var payment = await PayAsync(traveller.Client, reservation.Id);
         var refundsBefore = Gateway.Refunds.Count;
 
-        // Bilet alındıktan sonra kalkışa kalan süre istenen dilime getirilir (yarım saat pay: test süresi sınırı aşmasın).
+        // After the ticket is bought, the time left until departure is moved into the desired band (half an hour of slack so the test duration does not cross the boundary).
         await SetDepartureAsync(tripId, hoursBeforeDeparture + 0.5);
 
         var expectedDeduction = Math.Round(reservation.TotalAmount * deductionPercent / 100m, 2, MidpointRounding.AwayFromZero);
         var expectedRefund = reservation.TotalAmount - expectedDeduction;
 
-        // Önizleme hiçbir şeyi değiştirmez.
+        // The preview changes nothing.
         var quote = (await traveller.Client.GetFromJsonAsync<RefundQuoteDto>($"/api/reservations/{reservation.Id}/cancellation-quote", Json, Ct))!;
         Assert.Equal(deductionPercent, quote.DeductionPercent);
         Assert.Equal(expectedRefund, quote.RefundAmount);
@@ -90,7 +90,7 @@ public sealed class CancellationAndRefundTests(TripWiseApiFactory factory) : Boo
         Assert.Equal(expectedRefund, cancelled.Refund.RefundAmount);
         Assert.Equal(expectedRefund, cancelled.Reservation.RefundedAmount);
 
-        // Sağlayıcı: iade varsa tam bir iade, doğru tutarla ve doğru tahsilata; iade yoksa hiç çağrı yok.
+        // Provider: if there is a refund, exactly one refund, with the right amount and against the right charge; if there is none, no call at all.
         var refunds = Gateway.Refunds.Skip(refundsBefore).ToList();
         var stored = await QueryDbAsync(db => db.Payments.AsNoTracking().SingleAsync(p => p.Id == payment.PaymentId, Ct));
 
@@ -108,11 +108,11 @@ public sealed class CancellationAndRefundTests(TripWiseApiFactory factory) : Boo
             Assert.Equal(PaymentStatus.Succeeded, stored.Status);
         }
 
-        // Koltuklar yeniden satışta.
+        // The seats are on sale again.
         var seats = await SeatRowsAsync(tripId);
         Assert.All(PaidSeats, n => Assert.Equal(TripSeatStatus.Available, seats[n].Status));
 
-        // İkinci iptal: yeniden iade yok.
+        // Second cancellation: no refund again.
         await AssertProblemAsync(await PostCancelAsync(traveller.Client, reservation.Id), HttpStatusCode.Conflict, "reservation.not_cancellable");
         Assert.Equal(refunds.Count, Gateway.Refunds.Count - refundsBefore);
     }
@@ -143,7 +143,7 @@ public sealed class CancellationAndRefundTests(TripWiseApiFactory factory) : Boo
 
         var responses = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => Task.Run(() => PostCancelAsync(traveller.Client, reservation.Id))));
 
-        // En az biri başarılı; diğerleri çakışma. Sağlayıcıda tam bir iade (anahtar ödeme kimliğine bağlı).
+        // At least one succeeds; the others conflict. Exactly one refund at the provider (the key is tied to the payment id).
         Assert.Contains(responses, r => r.StatusCode == HttpStatusCode.OK);
         Assert.All(responses.Where(r => r.StatusCode != HttpStatusCode.OK), r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
 

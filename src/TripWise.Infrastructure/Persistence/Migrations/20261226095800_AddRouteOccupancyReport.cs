@@ -1,22 +1,22 @@
-using Microsoft.EntityFrameworkCore.Migrations;
+﻿using Microsoft.EntityFrameworkCore.Migrations;
 
 #nullable disable
 
 namespace TripWise.Infrastructure.Persistence.Migrations
 {
     /// <summary>
-    /// Doluluk raporunun T-SQL nesneleri: <c>vw_TripOccupancy</c> (sefer başına koltuk ve gelir özeti) ve onu
-    /// kullanan <c>usp_GetRouteOccupancyReport</c> (güzergâh bazında toplam). EF modeli değişmez; bu yüzden
-    /// Up/Down elle yazılmış ham SQL'dir. Nesnelerden biri değişecekse eski migration düzenlenmez: yeni bir
-    /// migration eklenir, Up yeni tanımı (CREATE OR ALTER), Down bir önceki tanımı yazar.
+    /// T-SQL objects of the occupancy report: <c>vw_TripOccupancy</c> (seat and revenue summary per trip) and
+    /// <c>usp_GetRouteOccupancyReport</c>, which builds on it (totals per route). The EF model does not change, so
+    /// Up/Down are hand-written raw SQL. When one of the objects has to change, the old migration is not edited: a new
+    /// migration is added whose Up writes the new definition (CREATE OR ALTER) and whose Down writes the previous one.
     /// </summary>
     public partial class AddRouteOccupancyReport : Migration
     {
         /// <inheritdoc />
         protected override void Up(MigrationBuilder migrationBuilder)
         {
-            // CREATE VIEW / CREATE PROCEDURE kendi batch'inin ilk ifadesi olmak zorundadır;
-            // her migrationBuilder.Sql çağrısı ayrı bir batch olarak çalışır.
+            // CREATE VIEW / CREATE PROCEDURE must be the first statement of its own batch;
+            // each migrationBuilder.Sql call runs as a separate batch.
             migrationBuilder.Sql(
                 """
                 CREATE OR ALTER VIEW dbo.vw_TripOccupancy
@@ -71,8 +71,8 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                       AND (@CompanyId IS NULL OR v.CompanyId = @CompanyId)
                     GROUP BY r.Id, r.Code, r.Name, o.City, d.City, c.Id, c.Name
                     ORDER BY c.Name, r.Code
-                    -- "@CompanyId IS NULL OR ..." kalıbında tek bir önbelleklenmiş plan her iki durum için iyi olamaz
-                    -- (parameter sniffing). Rapor seyrek çalıştığı için her çağrıda yeniden derlemek ucuzdur.
+                    -- With the "@CompanyId IS NULL OR ..." pattern a single cached plan cannot be good for both cases
+                    -- (parameter sniffing). The report runs rarely, so recompiling on every call is cheap.
                     OPTION (RECOMPILE);
                 END
                 """);
@@ -81,7 +81,7 @@ namespace TripWise.Infrastructure.Persistence.Migrations
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
-            // Bağımlılık sırasının tersi: önce procedure, sonra kullandığı view.
+            // Reverse dependency order: the procedure first, then the view it uses.
             migrationBuilder.Sql("DROP PROCEDURE IF EXISTS dbo.usp_GetRouteOccupancyReport;");
             migrationBuilder.Sql("DROP VIEW IF EXISTS dbo.vw_TripOccupancy;");
         }

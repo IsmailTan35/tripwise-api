@@ -7,17 +7,17 @@ using TripWise.Application.Features.Reservations;
 namespace TripWise.Infrastructure.Reservations;
 
 /// <summary>
-/// Redis ile kısa ömürlü koltuk kilidi. Tek koltuk için yapılan iş <c>SET anahtar jeton NX PX süre</c> komutudur:
-/// <c>NX</c> "yalnızca anahtar yoksa yaz" (atomik sına-ve-yaz), <c>PX</c> "şu kadar ms sonra kendiliğinden sil".
-/// Birden çok koltukta ya hepsi ya hiçbiri alınmalıdır; bu yüzden komutlar bir Lua betiği içinde çalışır
-/// (Redis betiği tek parça, araya başka komut girmeden yürütür).
+/// Short-lived seat lock with Redis. For a single seat the work is the <c>SET key token NX PX duration</c> command:
+/// <c>NX</c> "write only if the key does not exist" (atomic test-and-set), <c>PX</c> "delete automatically after this many ms".
+/// With several seats either all or none must be taken; that is why the commands run inside a Lua script
+/// (Redis executes a script as one unit, with no other command in between).
 /// </summary>
 internal sealed partial class RedisSeatHoldLock(
     IConnectionMultiplexer redis,
     IOptions<SeatLockOptions> options,
     ILogger<RedisSeatHoldLock> logger) : ISeatHoldLock
 {
-    // Önce hepsine bakılır, biri bile doluysa hiçbiri yazılmaz. KEYS: koltuk anahtarları, ARGV[1]: jeton, ARGV[2]: ms.
+    // All are checked first; if even one is taken, none is written. KEYS: seat keys, ARGV[1]: token, ARGV[2]: ms.
     private const string AcquireScript =
         """
         for i = 1, #KEYS do
@@ -31,8 +31,8 @@ internal sealed partial class RedisSeatHoldLock(
         return 1
         """;
 
-    // Güvenli bırakma: anahtar yalnızca değeri BİZİM jetonumuzsa silinir. Düz DEL kullanılsaydı, süresi dolup
-    // başkasına geçmiş bir kilidi yanlışlıkla silebilirdik. "Oku, karşılaştır, sil" atomik olsun diye betiktir.
+    // Safe release: the key is deleted only if its value is OUR token. With a plain DEL we could accidentally delete
+    // a lock that expired and passed to someone else. It is a script so that "read, compare, delete" is atomic.
     private const string ReleaseScript =
         """
         local released = 0
@@ -51,17 +51,17 @@ internal sealed partial class RedisSeatHoldLock(
     {
         ArgumentNullException.ThrowIfNull(seatNumbers);
 
-        // Bağlantı yoksa komut kuyruğa girip zaman aşımını beklemesin; hemen "ulaşılamıyor" denir.
+        // Without a connection the command should not be queued and wait for the timeout; "unavailable" is reported right away.
         if (!redis.IsConnected)
         {
             return Unavailable;
         }
 
-        // Anahtardaki {…}: Redis Cluster'da aynı seferin tüm koltuk anahtarları aynı düğüme düşer (hash tag);
-        // çok anahtarlı betik ancak böyle çalışır. Tek düğümde etkisi yoktur.
+        // The {…} in the key: in Redis Cluster all seat keys of the same trip land on the same node (hash tag);
+        // a multi-key script only works this way. It has no effect on a single node.
         var keys = seatNumbers.Select(number => (RedisKey)$"tripwise:seat-lock:{{{tripId:N}}}:{number}").ToArray();
 
-        // Jeton kilidin sahibini tanımlar; tahmin edilemez olmalıdır.
+        // The token identifies the lock's owner; it must be unguessable.
         var token = Convert.ToHexStringLower(RandomNumberGenerator.GetBytes(16));
         var ttlMilliseconds = (long)TimeSpan.FromSeconds(options.Value.TtlSeconds).TotalMilliseconds;
         var timeout = TimeSpan.FromMilliseconds(options.Value.CommandTimeoutMilliseconds);
@@ -91,7 +91,7 @@ internal sealed partial class RedisSeatHoldLock(
         }
         catch (Exception exception) when (exception is RedisException or TimeoutException)
         {
-            // Bırakılamayan kilit sorun değildir: süresi dolunca kendiliğinden düşer.
+            // A lock that could not be released is not a problem: it drops by itself when it expires.
             LogReleaseFailed(logger, exception);
         }
     }
@@ -102,8 +102,8 @@ internal sealed partial class RedisSeatHoldLock(
 
         public SeatLockStatus Status => SeatLockStatus.Acquired;
 
-        // Interlocked.Exchange: "eski değeri al, yenisini yaz" atomik işlemi; DisposeAsync iki kez çağrılsa da
-        // bırakma komutu bir kez gider.
+        // Interlocked.Exchange: the atomic "take the old value, write the new one" operation; even if DisposeAsync
+        // is called twice, the release command is sent once.
         public ValueTask DisposeAsync() =>
             Interlocked.Exchange(ref _released, 1) == 0 ? owner.ReleaseAsync(keys, token) : ValueTask.CompletedTask;
     }

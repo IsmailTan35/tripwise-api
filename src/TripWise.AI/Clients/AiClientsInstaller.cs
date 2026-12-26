@@ -8,13 +8,13 @@ using TripWise.Application.Common.DependencyInjection;
 namespace TripWise.AI.Clients;
 
 /// <summary>
-/// Model istemcilerinin kaydı. Uygulamanın geri kalanı yalnızca <c>Microsoft.Extensions.AI</c> arayüzlerini görür:
-/// <see cref="IEmbeddingGenerator{TInput,TEmbedding}"/> ve <see cref="IChatClient"/>. Sağlayıcı (Ollama) yalnızca
-/// bu dosyada bilinir; değiştirmek ya da testte sahtesini vermek için bu iki kaydı değiştirmek yeterlidir.
+/// Registration of the model clients. The rest of the application sees only the <c>Microsoft.Extensions.AI</c> interfaces:
+/// <see cref="IEmbeddingGenerator{TInput,TEmbedding}"/> and <see cref="IChatClient"/>. The provider (Ollama) is known only
+/// in this file; to swap it or supply a fake in tests, changing these two registrations is enough.
 /// </summary>
 /// <remarks>
-/// İstemciler tembel (lazy) kurulur ve kurulurken ağa çıkmaz: Ollama kapalıyken de API açılır, hata ancak ilk
-/// model çağrısında <c>AiUnavailableException</c> olarak görünür.
+/// The clients are built lazily and do not touch the network while being built: the API starts even when Ollama is down, and the error
+/// only shows up on the first model call as <c>AiUnavailableException</c>.
 /// </remarks>
 internal sealed class AiClientsInstaller : IServiceInstaller
 {
@@ -24,7 +24,7 @@ internal sealed class AiClientsInstaller : IServiceInstaller
             .BindConfiguration(AiOptions.SectionName)
             .Configure<IConfiguration>((options, config) =>
             {
-                // OLLAMA_BASE_URL ortam değişkeni verilmişse bölümdeki değerin önüne geçer.
+                // If the OLLAMA_BASE_URL environment variable is set it takes precedence over the value in the section.
                 var fromEnvironment = config[AiOptions.OllamaBaseUrlKey];
 
                 if (!string.IsNullOrWhiteSpace(fromEnvironment))
@@ -42,7 +42,7 @@ internal sealed class AiClientsInstaller : IServiceInstaller
             var endpoint = new Uri(options.OllamaBaseUrl);
             var http = CreateHttpClient(endpoint, options.ConnectTimeoutSeconds, options.EmbeddingTimeoutSeconds);
 
-            // OllamaApiClient hem IChatClient hem IEmbeddingGenerator uygular; ikinci parametre varsayılan modeldir.
+            // OllamaApiClient implements both IChatClient and IEmbeddingGenerator; the second parameter is the default model.
             return new OllamaEmbeddingGenerator(new OllamaApiClient(http, options.EmbeddingModel), endpoint, options.EmbeddingModel, options.KeepAlive);
         });
 
@@ -58,8 +58,8 @@ internal sealed class AiClientsInstaller : IServiceInstaller
 
     private static HttpClient CreateHttpClient(Uri endpoint, int connectTimeoutSeconds, int timeoutSeconds)
     {
-        // Uygulama ömrü boyunca yaşayan tek istemci; bağlantı havuzu DNS değişikliklerini görsün diye
-        // bağlantılar belirli aralıkla yenilenir (IHttpClientFactory'nin yaptığı iş).
+        // A single client that lives for the application's lifetime; so that the connection pool sees DNS changes,
+        // connections are refreshed at a fixed interval (the job IHttpClientFactory does).
         var handler = new SocketsHttpHandler
         {
             ConnectTimeout = TimeSpan.FromSeconds(connectTimeoutSeconds),

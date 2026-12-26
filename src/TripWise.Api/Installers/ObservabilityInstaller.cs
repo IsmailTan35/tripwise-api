@@ -11,7 +11,7 @@ using TripWise.Application.Common.Telemetry;
 
 namespace TripWise.Api.Installers;
 
-/// <summary>Günlükleme (Serilog) ve OpenTelemetry (iz + metrik).</summary>
+/// <summary>Logging (Serilog) and OpenTelemetry (traces + metrics).</summary>
 internal sealed class ObservabilityInstaller : IServiceInstaller
 {
     public const string LogFormatKey = "Log:Format";
@@ -19,8 +19,8 @@ internal sealed class ObservabilityInstaller : IServiceInstaller
 
     public void Install(IServiceCollection services, IConfiguration configuration)
     {
-        // Serilog, .NET'in ILogger altyapısının arkasına geçer; kod ILogger<T> kullanmaya devam eder.
-        // Yapılandırılmış günlük: mesaj şablonundaki {Alan} değerleri ayrı alanlar olarak saklanır, metne gömülmez.
+        // Serilog sits behind .NET's ILogger infrastructure; the code keeps using ILogger<T>.
+        // Structured logging: the {Field} values in the message template are stored as separate fields, not embedded in the text.
         services.AddSerilog((provider, logger) =>
         {
             var config = provider.GetRequiredService<IConfiguration>();
@@ -33,42 +33,42 @@ internal sealed class ObservabilityInstaller : IServiceInstaller
 
             if (string.Equals(config[LogFormatKey], "text", StringComparison.OrdinalIgnoreCase))
             {
-                // Geliştirirken göze okunaklı tek satır. {TraceId}: satır bir iz içinde yazıldıysa iz kimliği.
+                // A human-readable single line during development. {TraceId}: the trace id, if the line was written inside a trace.
                 logger.WriteTo.Console(
                     outputTemplate: "[{Timestamp:HH:mm:ss} {Level:u3}] {Message:lj} {Properties:j} {TraceId}{NewLine}{Exception}",
                     formatProvider: CultureInfo.InvariantCulture);
             }
             else
             {
-                // Konteynerde satır başına bir JSON nesnesi; günlük toplayıcılar doğrudan ayrıştırır. Serilog, satır
-                // yazılırken etkin olan izin (Activity.Current) kimliklerini olaya kendisi ekler; bu biçimleyici onları
-                // "@tr" (iz kimliği) ve "@sp" (span kimliği) alanları olarak yazar. Bir izin kimliğiyle günlük aranır,
-                // günlükteki kimlikle de iz açılır.
+                // In a container, one JSON object per line; log collectors parse it directly. Serilog itself adds the ids
+                // of the trace active when the line is written (Activity.Current) to the event; this formatter writes them
+                // as the "@tr" (trace id) and "@sp" (span id) fields. Logs can be searched by a trace's id,
+                // and a trace can be opened from the id in a log.
                 logger.WriteTo.Console(new RenderedCompactJsonFormatter());
             }
         });
 
-        // OpenTelemetry her zaman bağlıdır. İzler: gelen HTTP istekleri (ASP.NET Core), giden HTTP çağrıları
-        // (HttpClient; Ollama), SQL komutları (SqlClient), Redis komutları ve "TripWise" kaynağından açılan kendi
-        // izlerimiz (outbox işleme, SMTP gönderimi). Metrikler: ASP.NET Core, HttpClient, çalışma zamanı ve "TripWise"
-        // ölçeri (rezervasyon, ödeme, outbox). Dışa aktarım yalnızca OTLP adresi verilmişse açılır; adres yoksa
-        // toplanan veri hiçbir yere gönderilmez ve uygulama sessizce çalışır.
+        // OpenTelemetry is always wired up. Traces: incoming HTTP requests (ASP.NET Core), outgoing HTTP calls
+        // (HttpClient; Ollama), SQL commands (SqlClient), Redis commands and our own spans started from the "TripWise"
+        // source (outbox processing, SMTP sending). Metrics: ASP.NET Core, HttpClient, the runtime and the "TripWise"
+        // meter (reservation, payment, outbox). Export is enabled only if an OTLP endpoint is given; without one
+        // the collected data is sent nowhere and the application runs silently.
         var telemetry = services.AddOpenTelemetry()
             .ConfigureResource(resource => resource.AddService(TripWiseTelemetry.ServiceName))
             .WithTracing(tracing => tracing
                 .SetSampler(new ParentBasedSampler(new OrphanClientSpanSampler()))
                 .AddSource(TripWiseTelemetry.SourceName)
 
-                // Sağlık denetimleri 10 saniyede bir çağrılır; izlenmezler.
+                // Health checks are called every 10 seconds; they are not traced.
                 .AddAspNetCoreInstrumentation(options =>
                     options.Filter = context => !context.Request.Path.StartsWithSegments("/health", StringComparison.OrdinalIgnoreCase))
                 .AddHttpClientInstrumentation()
 
-                // EF Core değil SqlClient izlenir: EF'in ürettiği komutlar da ham SQL de (outbox sahiplenme, vektör
-                // araması) aynı sürücüden geçer. İkisi birden açılsaydı her sorgu iki kez görünürdü.
+                // SqlClient is instrumented, not EF Core: both the commands EF generates and raw SQL (outbox claiming,
+                // vector search) go through the same driver. If both were enabled, every query would show up twice.
                 .AddSqlClientInstrumentation()
 
-                // Kayıtlı IConnectionMultiplexer örneğini DI'dan bulur.
+                // Finds the registered IConnectionMultiplexer instance from DI.
                 .AddRedisInstrumentation())
             .WithMetrics(metrics => metrics
                 .AddMeter(TripWiseTelemetry.SourceName)

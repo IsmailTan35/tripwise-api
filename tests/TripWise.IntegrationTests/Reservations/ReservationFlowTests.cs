@@ -12,7 +12,7 @@ using TripWise.IntegrationTests.Infrastructure;
 
 namespace TripWise.IntegrationTests.Reservations;
 
-/// <summary>Taslak, onay, okuma, yetki ve süre dolumu: tek kullanıcılı (yarışsız) akışlar ve hata yolları.</summary>
+/// <summary>Draft, confirmation, read, authorization and expiration: single-user (race-free) flows and error paths.</summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTestBase(factory)
 {
@@ -36,7 +36,7 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         Assert.Equal(tripId, draft.Trip.Id);
         Assert.Equal("poyraz", draft.Trip.Company.Slug);
 
-        // Kalemler koltuk numarasına göre sıralı; yolcu ve bilet numarası yok.
+        // The items are sorted by seat number; no passenger and no ticket number.
         Assert.Equal([11, 12], draft.Items.Select(i => i.SeatNumber));
         Assert.All(draft.Items, item =>
         {
@@ -45,17 +45,17 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         });
         Assert.Equal(draft.Items.Sum(i => i.Price), draft.TotalAmount);
 
-        // 10 dakika.
+        // 10 minutes.
         Assert.InRange(draft.ExpiresAt!.Value, before.AddMinutes(10).AddSeconds(-1), DateTime.UtcNow.AddMinutes(10).AddSeconds(1));
 
-        // Koltuk haritası koltukları tutulu gösterir; diğer yolcu aynı koltuğu alamaz.
+        // The seat map shows the seats as held; the other passenger cannot take the same seat.
         var seats = (await traveller.Client.GetFromJsonAsync<List<TripSeatDto>>($"/api/trips/{tripId}/seats", Json, Ct))!;
         Assert.All(seats.Where(s => s.Number is 11 or 12), s => Assert.Equal(TripSeatStatus.Held, s.Status));
 
         var other = await NewTravellerAsync();
         await AssertProblemAsync(await PostHoldAsync(other.Client, tripId, 12, 13), HttpStatusCode.Conflict, "reservation.seats_unavailable");
 
-        // Çakışan istek 13 numarayı da tutmadı.
+        // The conflicting request did not hold number 13 either.
         Assert.Equal(TripSeatStatus.Available, (await SeatRowsAsync(tripId))[13].Status);
     }
 
@@ -65,19 +65,19 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         var tripId = await FindTripAsync();
         var traveller = await NewTravellerAsync();
 
-        // En fazla 5 koltuk (politika belgesi): 6. koltuk 422.
+        // At most 5 seats (policy document): the 6th seat is 422.
         await AssertProblemAsync(await PostHoldAsync(traveller.Client, tripId, 1, 2, 3, 4, 5, 6), HttpStatusCode.UnprocessableEntity, "reservation.too_many_seats");
 
-        // Tam 5 koltuk geçerli.
+        // Exactly 5 seats is valid.
         Assert.Equal(5, (await HoldAsync(traveller.Client, tripId, 1, 2, 3, 4, 5)).Items.Count);
 
-        // Otobüste olmayan koltuk numarası.
+        // A seat number that does not exist on the bus.
         await AssertProblemAsync(await PostHoldAsync(traveller.Client, tripId, 999), HttpStatusCode.UnprocessableEntity, "reservation.seat_not_found");
 
-        // Olmayan sefer.
+        // Non-existent trip.
         await AssertProblemAsync(await PostHoldAsync(traveller.Client, Guid.NewGuid(), 1), HttpStatusCode.NotFound, "trip.not_found");
 
-        // Biçim hataları 400 ve alan bazında.
+        // Format errors are 400 and per field.
         foreach (var seats in new[] { Array.Empty<int>(), [8, 8], [0], [-3] })
         {
             var invalid = await PostHoldAsync(traveller.Client, tripId, seats);
@@ -85,10 +85,10 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
             Assert.True((await invalid.ReadProblemAsync()).GetProperty("errors").TryGetProperty("seatNumbers", out _));
         }
 
-        // Giriş yapılmamış.
+        // Not signed in.
         Assert.Equal(HttpStatusCode.Unauthorized, (await PostHoldAsync(Factory.CreateAnonymousClient(), tripId, 9)).StatusCode);
 
-        // Hiçbir hatalı istek koltuk tutmadı.
+        // None of the invalid requests held a seat.
         var held = (await SeatRowsAsync(tripId)).Values.Where(s => s.Status == TripSeatStatus.Held).Select(s => s.Number).Order();
         Assert.Equal([1, 2, 3, 4, 5], held);
     }
@@ -98,17 +98,17 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
     {
         var traveller = await NewTravellerAsync();
 
-        // Kalkmış sefer.
+        // A trip that has departed.
         var departed = await FindTripAsync();
         await SetDepartureAsync(departed, hoursFromNow: -1);
         await AssertProblemAsync(await PostHoldAsync(traveller.Client, departed, 1), HttpStatusCode.UnprocessableEntity, "reservation.trip_not_on_sale");
 
-        // 30 günlük satış ufkunun ötesi.
+        // Beyond the 30-day sales horizon.
         var farAway = await FindTripAsync("bozkir");
         await SetDepartureAsync(farAway, hoursFromNow: 24 * 32);
         await AssertProblemAsync(await PostHoldAsync(traveller.Client, farAway, 1), HttpStatusCode.UnprocessableEntity, "reservation.trip_not_on_sale");
 
-        // İptal edilmiş sefer.
+        // A cancelled trip.
         var cancelled = await FindTripAsync("ege-yildizi");
         await QueryDbAsync(db => db.Trips.Where(t => t.Id == cancelled).ExecuteUpdateAsync(s => s.SetProperty(t => t.Status, TripStatus.Cancelled), Ct));
         await AssertProblemAsync(await PostHoldAsync(traveller.Client, cancelled, 1), HttpStatusCode.UnprocessableEntity, "reservation.trip_not_on_sale");
@@ -121,19 +121,19 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         var traveller = await NewTravellerAsync();
         var draft = await HoldAsync(traveller.Client, tripId, 5, 6);
 
-        // Eksik yolcu, fazla yolcu, yanlış koltuk: hepsi 422.
+        // Missing passenger, extra passenger, wrong seat: all 422.
         await AssertProblemAsync(await PostConfirmAsync(traveller.Client, draft.Id, 5), HttpStatusCode.UnprocessableEntity, "reservation.passengers_mismatch");
         await AssertProblemAsync(await PostConfirmAsync(traveller.Client, draft.Id, 5, 6, 7), HttpStatusCode.UnprocessableEntity, "reservation.passengers_mismatch");
         await AssertProblemAsync(await PostConfirmAsync(traveller.Client, draft.Id, 5, 9), HttpStatusCode.UnprocessableEntity, "reservation.passengers_mismatch");
 
-        // Biçim hatası: ad boş → 400.
+        // Format error: empty first name → 400.
         var invalid = await traveller.Client.PostAsJsonAsync(
             $"/api/reservations/{draft.Id}/confirm",
             new { passengers = new[] { new { seatNumber = 5, firstName = "", lastName = "Yolcu" }, new { seatNumber = 6, firstName = "Ali", lastName = "Yolcu" } } },
             Ct);
         Assert.Equal(HttpStatusCode.BadRequest, invalid.StatusCode);
 
-        // Başkası onaylayamaz (404: rezervasyonun varlığı da sızdırılmaz).
+        // Someone else cannot confirm (404: the reservation's existence is not leaked either).
         var other = await NewTravellerAsync();
         await AssertProblemAsync(await PostConfirmAsync(other.Client, draft.Id, 5, 6), HttpStatusCode.NotFound, "reservation.not_found");
 
@@ -144,10 +144,10 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         Assert.All(confirmed.Items, item => Assert.Equal("Ayşe", item.Passenger!.FirstName));
         Assert.Equal(["Yolcu5", "Yolcu6"], confirmed.Items.Select(i => i.Passenger!.LastName));
 
-        // İletişim e-postası verilmediyse hesabın e-postası yazılır.
+        // If no contact e-mail is given, the account's e-mail is used.
         Assert.False(string.IsNullOrWhiteSpace(confirmed.ContactEmail));
 
-        // İkinci onay: artık taslak değil.
+        // Second confirmation: no longer a draft.
         await AssertProblemAsync(await PostConfirmAsync(traveller.Client, draft.Id, 5, 6), HttpStatusCode.Conflict, "reservation.not_draft");
     }
 
@@ -161,10 +161,10 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         var draft = await HoldAsync(first.Client, tripId, 20, 21);
         await ExpireHoldAsync(draft);
 
-        // Veritabanında satırlar hâlâ "Held" / "Draft" yazıyor: temizleyen iş çalışmadı.
+        // In the database the rows still say "Held" / "Draft": the cleanup job has not run.
         Assert.Equal(TripSeatStatus.Held, (await SeatRowsAsync(tripId))[20].Status);
 
-        // Okuma: koltuk boş, rezervasyon süresi dolmuş görünür.
+        // Read: the seat appears free, the reservation appears expired.
         var seats = (await second.Client.GetFromJsonAsync<List<TripSeatDto>>($"/api/trips/{tripId}/seats", Json, Ct))!;
         Assert.All(seats.Where(s => s.Number is 20 or 21), s => Assert.Equal(TripSeatStatus.Available, s.Status));
         Assert.Equal(ReservationStatus.Expired, (await GetReservationAsync(first.Client, draft.Id)).Status);
@@ -174,12 +174,12 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         Assert.Equal(draft.Id, Assert.Single(expiredList!.Items).Id);
         Assert.Empty(draftList!.Items);
 
-        // Yazma: eski sahibi onaylayamaz, ödeyemez, iptal edemez.
+        // Write: the old owner cannot confirm, pay or cancel.
         await AssertProblemAsync(await PostConfirmAsync(first.Client, draft.Id, 20, 21), HttpStatusCode.Conflict, "reservation.expired");
         await AssertProblemAsync(await PostPaymentAsync(first.Client, draft.Id, NewKey()), HttpStatusCode.Conflict, "reservation.expired");
         await AssertProblemAsync(await first.Client.PostAsync($"/api/reservations/{draft.Id}/cancel", null, Ct), HttpStatusCode.Conflict, "reservation.expired");
 
-        // Yeni tutma: başka yolcu aynı koltukları alabilir.
+        // New hold: another passenger can take the same seats.
         var taken = await HoldAsync(second.Client, tripId, 20, 21);
         var seat = (await SeatRowsAsync(tripId))[20];
 
@@ -199,7 +199,7 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         var bozkirReservation = await HoldAsync(owner.Client, bozkirTrip, 1);
         await HoldAsync(stranger.Client, poyrazTrip, 2);
 
-        // Liste yalnızca kendi rezervasyonlarını içerir, yeniden eskiye.
+        // The list contains only their own reservations, newest to oldest.
         var mine = (await owner.Client.GetFromJsonAsync<PagedResult<ReservationDto>>("/api/reservations", Json, Ct))!;
         Assert.Equal(2, mine.TotalCount);
         Assert.Equal([bozkirReservation.Id, poyrazReservation.Id], mine.Items.Select(r => r.Id));
@@ -209,10 +209,10 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         Assert.Equal(poyrazReservation.Id, Assert.Single(paged.Items).Id);
         Assert.Equal(2, paged.TotalCount);
 
-        // Başka yolcu: 404.
+        // Another passenger: 404.
         await AssertProblemAsync(await stranger.Client.GetAsync($"/api/reservations/{poyrazReservation.Id}", Ct), HttpStatusCode.NotFound, "reservation.not_found");
 
-        // Poyraz'ın yöneticisi kendi firmasının rezervasyonunu görür, Bozkır'ınkini görmez.
+        // Poyraz's admin sees their own company's reservation, not Bozkır's.
         var poyrazId = await Factory.GetCompanyIdAsync("poyraz");
         var bozkirId = await Factory.GetCompanyIdAsync("bozkir");
         var poyrazAdmin = Factory.CreateClientAs(Roles.CompanyAdmin, companyId: poyrazId);
@@ -222,7 +222,7 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         await AssertProblemAsync(await poyrazAdmin.GetAsync($"/api/reservations/{bozkirReservation.Id}", Ct), HttpStatusCode.NotFound, "reservation.not_found");
         Assert.Equal(HttpStatusCode.OK, (await admin.GetAsync($"/api/reservations/{bozkirReservation.Id}", Ct)).StatusCode);
 
-        // Yönetim listesi: firma yöneticisi kendi firmasına sabitlenir.
+        // Admin list: the company admin is pinned to their own company.
         var poyrazList = (await poyrazAdmin.GetFromJsonAsync<PagedResult<ReservationDto>>("/api/admin/reservations", Json, Ct))!;
         Assert.Equal(2, poyrazList.TotalCount);
         Assert.All(poyrazList.Items, r => Assert.Equal(poyrazId, r.Trip.Company.Id));
@@ -236,7 +236,7 @@ public sealed class ReservationFlowTests(TripWiseApiFactory factory) : BookingTe
         Assert.Equal(bozkirReservation.Id, Assert.Single(bozkirOnly.Items).Id);
         Assert.Equal(2, byTrip.TotalCount);
 
-        // Yolcu yönetim listesine giremez.
+        // A passenger cannot access the admin list.
         Assert.Equal(HttpStatusCode.Forbidden, (await owner.Client.GetAsync("/api/admin/reservations", Ct)).StatusCode);
     }
 }

@@ -4,23 +4,23 @@ using TripWise.Application.Features.Payments;
 namespace TripWise.Infrastructure.Payments;
 
 /// <summary>
-/// Bellekte çalışan sahte ödeme sağlayıcısı. Davranış karta göre belirlenir (<see cref="FakeCards"/>), rastgelelik
-/// yoktur. Gerçek sağlayıcılar gibi idempotency anahtarını tanır: aynı anahtarla gelen ikinci tahsilat isteği yeni
-/// tahsilat yapmaz, ilkini döner. Tek örnektir (singleton) ve iş parçacığı güvenlidir.
+/// In-memory fake payment provider. Behaviour is determined by the card (<see cref="FakeCards"/>); there is no
+/// randomness. Like real providers it honours the idempotency key: a second charge request with the same key does not
+/// charge again, it returns the first one. It is a singleton and is thread-safe.
 /// </summary>
 internal sealed class FakePaymentGateway(IOptions<FakePaymentOptions> options, TimeProvider timeProvider) : IPaymentGateway
 {
     public const string ProviderName = "fake";
 
-    // "lock" ile korunan düz sözlükler: "anahtar var mı, yoksa ekle" adımı tek parça olmalı ve ekleyenin kim
-    // olduğu bilinmelidir (ConcurrentDictionary.GetOrAdd bunu söylemez).
+    // Plain dictionaries guarded by "lock": the "does the key exist, add it if not" step must be one unit and it must
+    // be known who added it (ConcurrentDictionary.GetOrAdd does not tell that).
     private readonly Lock _gate = new();
     private readonly Dictionary<string, FakeCharge> _chargesByKey = new(StringComparer.Ordinal);
     private readonly Dictionary<string, FakeRefund> _refundsByKey = new(StringComparer.Ordinal);
 
     public string Name => ProviderName;
 
-    /// <summary>Yapılmış tahsilatlar (testlerin "tam bir tahsilat" doğrulaması için).</summary>
+    /// <summary>Completed charges (for the tests' "exactly one charge" assertion).</summary>
     public IReadOnlyList<FakeCharge> Charges
     {
         get
@@ -52,7 +52,7 @@ internal sealed class FakePaymentGateway(IOptions<FakePaymentOptions> options, T
         switch (card.Number)
         {
             case FakeCards.Timeout:
-                // Hiç dönmez; çağıranın zaman aşımı token'ı iptal edince OperationCanceledException fırlar.
+                // Never returns; OperationCanceledException is thrown when the caller's timeout cancels the token.
                 await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
                 break;
 
@@ -90,7 +90,7 @@ internal sealed class FakePaymentGateway(IOptions<FakePaymentOptions> options, T
 
         if (created && card.Number == FakeCards.LostResponse)
         {
-            // Para çekildi ama yanıt yolda kayboldu.
+            // The money was taken but the response got lost on the way.
             await Task.Delay(Timeout.InfiniteTimeSpan, cancellationToken);
         }
 

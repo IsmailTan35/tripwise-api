@@ -6,29 +6,29 @@ using TripWise.Application.Common.Security;
 namespace TripWise.IntegrationTests.Auth;
 
 /// <summary>
-/// Yalnızca test derlemesinde bulunan uç noktalar: firma kapsamının üç kullanım biçimini (README'deki örnekler)
-/// gerçek bir özelliğe bağımlı olmadan sınamak için.
+/// Endpoints that exist only in the test assembly: for testing the three usage forms of company scope (the examples
+/// in the README) without depending on a real feature.
 /// </summary>
 [Route("_probe/scope")]
 public sealed class CompanyScopeProbeController(ICurrentUser currentUser, IAuthorizationService authorization) : ApiControllerBase
 {
-    /// <summary>1. biçim: firma kimliği yolda, tek satırlık politika.</summary>
+    /// <summary>Form 1: company id in the route, one-line policy.</summary>
     [HttpGet("companies/{companyId:guid}/buses")]
     [Authorize(Policy = CompanyScope.PolicyName)]
     public IActionResult ByRoute(Guid companyId) => Ok(new { companyId });
 
-    /// <summary>Politika, yolunda companyId olmayan bir uç noktaya yazılırsa güvenli tarafta kalıp reddetmeli.</summary>
+    /// <summary>If the policy is put on an endpoint with no companyId in its route, it must stay on the safe side and deny.</summary>
     [HttpGet("no-company-in-route")]
     [Authorize(Policy = CompanyScope.PolicyName)]
     public IActionResult WithoutRouteParameter() => NoContent();
 
-    /// <summary>2. biçim: serviste, kaynak yüklendikten sonra (burada "kaynağın firması" sorgudan gelir).</summary>
+    /// <summary>Form 2: in the service, after the resource is loaded (here the "resource's company" comes from the query).</summary>
     [HttpGet("resource")]
     [Authorize(Policy = Policies.CompanyStaff)]
     public ActionResult ByService([FromQuery] Guid ownerCompanyId) =>
         FromResult(currentUser.EnsureCanManageCompany(ownerCompanyId));
 
-    /// <summary>Liste/rapor süzgeci.</summary>
+    /// <summary>List/report filter.</summary>
     [HttpGet("report")]
     [Authorize(Policy = Policies.Authenticated)]
     public ActionResult<object> Report([FromQuery] Guid? companyId)
@@ -37,7 +37,7 @@ public sealed class CompanyScopeProbeController(ICurrentUser currentUser, IAutho
         return filter.IsSuccess ? Ok(new { companyId = filter.Value }) : ToProblem(filter.Error);
     }
 
-    /// <summary>3. biçim: IAuthorizationService ile buyurgan (imperative) denetim.</summary>
+    /// <summary>Form 3: imperative check with IAuthorizationService.</summary>
     [HttpGet("imperative/{id:guid}")]
     [Authorize(Policy = Policies.Authenticated)]
     public async Task<IActionResult> Imperative(Guid id) =>

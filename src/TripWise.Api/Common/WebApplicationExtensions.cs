@@ -10,12 +10,12 @@ namespace TripWise.Api.Common;
 internal static class WebApplicationExtensions
 {
     /// <summary>
-    /// HTTP istek hattı. Sıra önemlidir: her ara katman bir sonrakini sarar (Express/Koa middleware zinciri gibi).
+    /// The HTTP request pipeline. Order matters: each middleware wraps the next one (like an Express/Koa middleware chain).
     /// </summary>
     public static WebApplication UseTripWisePipeline(this WebApplication app)
     {
-        // En dışta: istek başına tek satır yapılandırılmış günlük (yöntem, yol, durum kodu, süre).
-        // Hata işleyicinin dışında durur ki istemciye giden son durum kodunu (ör. 422) görsün.
+        // Outermost: one structured log line per request (method, path, status code, duration).
+        // It sits outside the error handler so that it sees the final status code sent to the client (e.g. 422).
         app.UseSerilogRequestLogging(options =>
         {
             options.GetLevel = (httpContext, _, exception) =>
@@ -26,22 +26,22 @@ internal static class WebApplicationExtensions
                         : LogEventLevel.Information;
         });
 
-        // Aşağıdaki herhangi bir katmandan çıkan exception'ı ProblemDetails'e çevirir.
+        // Converts an exception thrown from any layer below into ProblemDetails.
         app.UseExceptionHandler();
 
-        // Gövdesiz hata yanıtlarını (401, 403, 404...) da ProblemDetails yapar.
+        // Also turns bodyless error responses (401, 403, 404...) into ProblemDetails.
         app.UseStatusCodePages();
 
         app.UseCors(WebApiInstaller.WebCorsPolicy);
         app.UseAuthentication();
         app.UseAuthorization();
 
-        // Hız sınırı: yalnızca [EnableRateLimiting] taşıyan uç noktalar (giriş, kayıt, yenileme) sınırlanır.
+        // Rate limit: only endpoints carrying [EnableRateLimiting] (login, register, refresh) are limited.
         app.UseRateLimiter();
 
         app.MapControllers();
 
-        // live: süreç ayakta mı (bağımlılıklara bakmaz). ready: SQL Server, Redis gibi bağımlılıklar hazır mı.
+        // live: is the process up (does not check dependencies). ready: are dependencies such as SQL Server and Redis ready.
         app.MapHealthChecks("/health/live", new HealthCheckOptions
         {
             Predicate = _ => false,
@@ -53,7 +53,7 @@ internal static class WebApplicationExtensions
             ResponseWriter = HealthResponseWriter.WriteAsync,
         });
 
-        // OpenAPI belgesi: /openapi/v1.json. Swagger arayüzü bu belgeyi okur: /swagger.
+        // OpenAPI document: /openapi/v1.json. The Swagger UI reads this document: /swagger.
         app.MapOpenApi();
         app.UseSwaggerUI(options =>
         {

@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace TripWise.Eval;
 
-/// <summary><c>assistant_eval.jsonl</c> satırının tamamı (asistan değerlendirmesi 30 örneğin hepsini kullanır).</summary>
+/// <summary>A full <c>assistant_eval.jsonl</c> line (the assistant evaluation uses all 30 samples).</summary>
 internal sealed record AssistantEvalSample(
     string Id,
     string Category,
@@ -55,8 +55,8 @@ internal sealed record AssistantEvalSample(
         parent.TryGetProperty(property, out var array) ? [.. array.EnumerateArray().Select(item => item.GetString()!)] : [];
 }
 
-/// <param name="Args">Yalnızca denetlenecek parametreler; değer düz ya da özel bir ifade (<c>relative</c>, <c>from_result</c>) olabilir.</param>
+/// <param name="Args">Only the parameters to check; a value can be plain or a special expression (<c>relative</c>, <c>from_result</c>).</param>
 internal sealed record ExpectedToolCall(string Name, IReadOnlyDictionary<string, JsonElement> Args);
 
-/// <summary>Asistanın bir örnekte gerçekten yaptığı araç çağrısı (konuşma kaydından okunur).</summary>
+/// <summary>A tool call the assistant actually made in a sample (read from the conversation record).</summary>
 internal sealed record ObservedToolCall(string Name, JsonElement Args, bool Succeeded, JsonElement Result);

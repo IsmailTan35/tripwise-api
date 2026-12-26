@@ -6,8 +6,8 @@ using TripWise.Application.Common.Security;
 namespace TripWise.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// Testler için JWT üretir. Sahte bir kimlik doğrulama şeması kullanılmaz: belirteç, uygulamanın gerçek
-/// doğrulama hattından (imza, issuer, audience, süre) geçer; yalnızca imza anahtarı teste özeldir.
+/// Creates JWTs for the tests. No fake authentication scheme is used: the token goes through the application's real
+/// validation pipeline (signature, issuer, audience, lifetime); only the signing key is test-specific.
 /// </summary>
 public sealed class TestJwt(JwtOptions options)
 {

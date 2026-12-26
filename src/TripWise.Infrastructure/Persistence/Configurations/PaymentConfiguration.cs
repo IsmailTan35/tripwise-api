@@ -14,16 +14,16 @@ internal sealed class PaymentConfiguration : IEntityTypeConfiguration<Payment>
         builder.Property(p => p.ProviderReference).HasMaxLength(100);
         builder.Property(p => p.FailureReason).HasMaxLength(500);
 
-        // Sağlayıcının aynı işlem kimliği iki ödeme satırına yazılamaz.
+        // The same provider transaction id cannot be written to two payment rows.
         builder.HasIndex(p => new { p.Provider, p.ProviderReference })
             .IsUnique()
             .HasFilter("[ProviderReference] IS NOT NULL");
 
-        // Bir rezervasyonun aynı anda en çok BİR bekleyen (Pending) ödemesi olabilir. Tahsilata gitmeden önce
-        // bu satır yazılır; farklı Idempotency-Key ile gelen eşzamanlı ikinci istek benzersizlik ihlali alır ve
-        // sağlayıcıya hiç gitmez (çift tıklamada çift tahsilat olmaz).
-        // Adlı indeks: yabancı anahtarın olağan (benzersiz olmayan) IX_Payments_ReservationId indeksinin yerine
-        // geçmez, ona ek olarak oluşur. Olağan indeks de açıkça yazılır ki kural gereği düşürülmesin.
+        // A reservation can have at most ONE pending (Pending) payment at a time. This row is written before going
+        // to the provider; a concurrent second request with a different Idempotency-Key gets a uniqueness violation
+        // and never reaches the provider (a double click does not cause a double charge).
+        // Named index: it does not replace the foreign key's regular (non-unique) IX_Payments_ReservationId index,
+        // it is created in addition to it. The regular index is also declared explicitly so it is not dropped by convention.
         builder.HasIndex(p => p.ReservationId);
         builder.HasIndex(p => p.ReservationId, "IX_Payments_ReservationId_Pending")
             .IsUnique()

@@ -8,8 +8,8 @@ using TripWise.Application.Common.DependencyInjection;
 namespace TripWise.Api.Installers;
 
 /// <summary>
-/// ASP.NET Core'un yerleşik hız sınırlayıcısı (Microsoft.AspNetCore.RateLimiting). Ara katman istek hattında
-/// <c>UseRateLimiter()</c> ile etkinleşir; yalnızca <c>[EnableRateLimiting]</c> taşıyan uç noktaları sınırlar.
+/// ASP.NET Core's built-in rate limiter (Microsoft.AspNetCore.RateLimiting). The middleware is activated in the request
+/// pipeline with <c>UseRateLimiter()</c>; it limits only endpoints carrying <c>[EnableRateLimiting]</c>.
 /// </summary>
 internal sealed class RateLimitingInstaller : IServiceInstaller
 {
@@ -26,14 +26,14 @@ internal sealed class RateLimitingInstaller : IServiceInstaller
         {
             options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
 
-            // Politika sınıfı DI kabından kurulur; ayarları kayıt anında değil çalışırken okur (options deseni).
+            // The policy class is built from the DI container; it reads its settings at runtime, not at registration (options pattern).
             options.AddPolicy<string, AuthRateLimiterPolicy>(AuthRateLimiterPolicy.Name);
 
             options.OnRejected = async (context, cancellationToken) =>
             {
                 var httpContext = context.HttpContext;
 
-                // Retry-After: istemci kaç saniye sonra yeniden deneyebileceğini öğrenir.
+                // Retry-After: the client learns after how many seconds it may retry.
                 if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
                 {
                     httpContext.Response.Headers.RetryAfter =

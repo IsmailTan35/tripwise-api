@@ -14,9 +14,9 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Knowledge;
 
 /// <summary>
-/// Bilgi (RAG) testlerinin düzeneği. Ortak <see cref="TripWiseApiFactory"/>'nin konteynerlerini kullanır ama
-/// uygulamayı teste özel ayarlarla yeniden kurar: politika klasörü geçici bir kopyadır (test dosyaları değiştirebilir)
-/// ve model istemcileri varsayılan olarak sahtedir.
+/// Harness of the knowledge (RAG) tests. Uses the containers of the shared <see cref="TripWiseApiFactory"/> but
+/// rebuilds the application with test-specific settings: the policy folder is a temporary copy (the test may modify the files)
+/// and the model clients are fake by default.
 /// </summary>
 internal sealed class KnowledgeTestHost : IAsyncDisposable
 {
@@ -27,9 +27,9 @@ internal sealed class KnowledgeTestHost : IAsyncDisposable
 
     private readonly TripWiseApiFactory _factory;
 
-    /// <param name="settings">Ek yapılandırma (ör. <c>Knowledge:HybridSearch</c>).</param>
-    /// <param name="useFakeModels">false ise gerçek Ollama istemcileri kalır (kapalı sunucu ve canlı Ollama testleri).</param>
-    /// <param name="useRealCorpus">true ise geçici kopya yerine depodaki docs/policies klasörü kullanılır.</param>
+    /// <param name="settings">Extra configuration (e.g. <c>Knowledge:HybridSearch</c>).</param>
+    /// <param name="useFakeModels">If false, the real Ollama clients stay (server-down and live Ollama tests).</param>
+    /// <param name="useRealCorpus">If true, the docs/policies folder in the repository is used instead of the temporary copy.</param>
     public KnowledgeTestHost(
         TripWiseApiFactory factory,
         IReadOnlyDictionary<string, string>? settings = null,
@@ -40,7 +40,7 @@ internal sealed class KnowledgeTestHost : IAsyncDisposable
         PoliciesDirectory = useRealCorpus ? RealPoliciesDirectory : CopyCorpusToTemp();
         IsTemporaryCorpus = !useRealCorpus;
 
-        // WithWebHostBuilder: aynı fabrikanın ayarlarının üstüne teste özel ayar ekleyip yeni bir uygulama örneği kurar.
+        // WithWebHostBuilder: adds test-specific settings on top of the same factory's settings and builds a new application instance.
         App = factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Knowledge:PoliciesPath", PoliciesDirectory);
@@ -92,7 +92,7 @@ internal sealed class KnowledgeTestHost : IAsyncDisposable
         return await query(scope.ServiceProvider.GetRequiredService<TripWiseDbContext>());
     }
 
-    /// <summary>Bilgi tablolarını boşaltır; parçalar yabancı anahtardaki cascade ile silinir.</summary>
+    /// <summary>Empties the knowledge tables; the chunks are deleted through the cascade on the foreign key.</summary>
     public static async Task ClearKnowledgeAsync(TripWiseApiFactory factory)
     {
         await using var scope = factory.Services.CreateAsyncScope();

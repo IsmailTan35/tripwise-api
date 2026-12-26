@@ -7,15 +7,15 @@ using TripWise.Application.Features.Reservations;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Rezervasyonların yönetim görünümü (salt okunur).</summary>
+/// <summary>Management view of reservations (read-only).</summary>
 [Route("api/admin/reservations")]
 [Tags("Admin: Reservations")]
 [Authorize(Policy = Policies.CompanyStaff)]
 public sealed class AdminReservationsController(IReservationQueryService queries) : ApiControllerBase
 {
     /// <summary>
-    /// Firma yöneticisi kendi firmasının, Admin tüm firmaların (ya da <c>companyId</c> ile süzdüğü firmanın)
-    /// rezervasyonlarını listeler. Firma yöneticisi başka bir firmayı isterse 403 alır.
+    /// A company admin lists the reservations of their own company, Admin those of all companies (or of the company
+    /// filtered with <c>companyId</c>). A company admin asking for another company gets 403.
     /// </summary>
     [HttpGet]
     [ProducesResponseType<PagedResult<ReservationDto>>(StatusCodes.Status200OK)]

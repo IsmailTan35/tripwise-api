@@ -2,7 +2,7 @@ using TripWise.Infrastructure.Persistence.Seed;
 
 namespace TripWise.UnitTests.Infrastructure;
 
-/// <summary>Seed tarifesinin kendi içinde tutarlı olduğunu veritabanı olmadan doğrular.</summary>
+/// <summary>Verifies without a database that the seed timetable is internally consistent.</summary>
 public sealed class SeedCatalogTests
 {
     private static readonly HashSet<(string Company, string Code)> RouteCodes =
@@ -73,7 +73,7 @@ public sealed class SeedCatalogTests
             {
                 var price = DatabaseSeeder.PriceFor(entry, start.AddDays(day));
 
-                // Alt sınır: -%5 oynama ve 5 TL'nin katına aşağı yuvarlama.
+                // Lower bound: -5% variation and rounding down to a multiple of 5 TL.
                 Assert.InRange(price, (entry.BasePrice * 0.95m) - 5m, entry.BasePrice * SeedCatalog.MaxPriceMultiplier);
                 Assert.Equal(0, price % 5);
             }

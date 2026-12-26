@@ -13,8 +13,8 @@ internal sealed class IdempotencyRecordConfiguration : IEntityTypeConfiguration<
         builder.Property(r => r.RequestHash).HasMaxLength(64);
         builder.Property(r => r.RequestPath).HasMaxLength(300);
 
-        // Idempotency'nin kendisi bu kısıttır: aynı (kullanıcı, anahtar) ikinci kez eklenemez;
-        // yarışan iki istekten biri benzersizlik ihlali alır.
+        // This constraint is the idempotency itself: the same (user, key) cannot be inserted a second time;
+        // one of two racing requests gets a uniqueness violation.
         builder.HasIndex(r => new { r.UserId, r.Key }).IsUnique();
 
         builder.HasOne<ApplicationUser>()

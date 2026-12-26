@@ -5,8 +5,8 @@ using TripWise.Application.Features.Reservations;
 namespace TripWise.Application.Features.Notifications;
 
 /// <summary>
-/// Rezervasyon e-postası gönderen outbox işleyicilerinin ortak tabanı: rezervasyonu okur, alıcıyı belirler, e-postayı
-/// gönderir ve kalıcı SMTP hatasını outbox'ın anladığı hataya çevirir.
+/// Common base of the outbox handlers that send reservation e-mails: reads the reservation, determines the recipient, sends
+/// the e-mail and translates a permanent SMTP error into the error the outbox understands.
 /// </summary>
 internal abstract class ReservationEmailHandler<TPayload>(ReservationReader reader, IEmailSender emailSender) : IOutboxMessageHandler
     where TPayload : class
@@ -19,8 +19,8 @@ internal abstract class ReservationEmailHandler<TPayload>(ReservationReader read
 
         var payload = OutboxMessages.ReadPayload<TPayload>(message);
 
-        // E-postanın içeriği (sefer, koltuk, bilet numarası) gönderim anında veritabanından okunur; gövde yalnızca
-        // "hangi rezervasyon" bilgisini ve o anda sabitlenmesi gereken değerleri (ör. iade tutarı) taşır.
+        // The e-mail's content (trip, seat, ticket number) is read from the database at send time; the payload carries only
+        // "which reservation" and the values that had to be fixed at that moment (e.g. the refund amount).
         var reservation = await reader.FindAsync(ReservationIdOf(payload), cancellationToken)
             ?? throw new OutboxPermanentException($"Rezervasyon bulunamadı: {ReservationIdOf(payload)}");
 
@@ -48,7 +48,7 @@ internal abstract class ReservationEmailHandler<TPayload>(ReservationReader read
     protected abstract EmailMessage Compose(Guid outboxMessageId, string recipient, ReservationDto reservation, TPayload payload);
 }
 
-/// <summary><c>ticket.issued</c>: ödeme başarılı oldu, bilet e-postası gider.</summary>
+/// <summary><c>ticket.issued</c>: the payment succeeded, the ticket e-mail goes out.</summary>
 internal sealed class TicketIssuedEmailHandler(ReservationReader reader, IEmailSender emailSender)
     : ReservationEmailHandler<TicketIssuedMessage>(reader, emailSender)
 {
@@ -62,7 +62,7 @@ internal sealed class TicketIssuedEmailHandler(ReservationReader reader, IEmailS
         ReservationEmailComposer.TicketIssued(outboxMessageId, recipient, reservation);
 }
 
-/// <summary><c>reservation.cancelled</c>: kesinleşmiş rezervasyon iptal edildi, iptal ve iade e-postası gider.</summary>
+/// <summary><c>reservation.cancelled</c>: a confirmed reservation was cancelled, the cancellation and refund e-mail goes out.</summary>
 internal sealed class ReservationCancelledEmailHandler(ReservationReader reader, IEmailSender emailSender)
     : ReservationEmailHandler<ReservationCancelledMessage>(reader, emailSender)
 {

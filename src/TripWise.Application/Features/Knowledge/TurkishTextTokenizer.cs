@@ -5,21 +5,21 @@ using System.Text;
 namespace TripWise.Application.Features.Knowledge;
 
 /// <summary>
-/// Sözcük eşleşmesi (BM25) için Türkçe metni terimlere çevirir. Amaç dilbilgisi değil, "bagajım", "bagaja",
-/// "Bagaj" ve yazım hatalı "açıga" gibi biçimlerin aynı terime düşmesidir.
+/// Turns Turkish text into terms for lexical matching (BM25). The goal is not grammar but that forms such as "bagajım",
+/// "bagaja", "Bagaj" and the misspelled "açıga" fall onto the same term.
 /// </summary>
 public static class TurkishTextTokenizer
 {
     /// <summary>
-    /// Kökü yaklaşık bulmak için terimin ilk kaç harfi tutulur (Türkçe sondan eklemeli: ekler sonda). 4 harf,
-    /// ünsüz yumuşamasını da karşılar: "köpek" ile "köpeği", "çocuk" ile "çocuğum" aynı terime ("kope", "cocu") düşer.
+    /// How many leading letters of a term are kept to approximate the stem (Turkish is agglutinative: suffixes come last). 4 letters
+    /// also covers consonant softening: "köpek" and "köpeği", "çocuk" and "çocuğum" fall onto the same term ("kope", "cocu").
     /// </summary>
     public const int StemLength = 4;
 
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
-    // Neredeyse her parçada geçen, ayırt edici olmayan kelimeler (aksanları kaldırılmış biçimleriyle).
-    // RagLLM dersi: bunlar atılmazsa her parçayla eşleşip sözcük sıralamasını bozuyor.
+    // Non-discriminating words that occur in almost every chunk (in their diacritic-stripped forms).
+    // Lesson from RagLLM: if these are not dropped they match every chunk and distort the lexical ranking.
     private static readonly FrozenSet<string> StopWords = new[]
     {
         "ve", "veya", "ya", "ile", "bir", "bu", "su", "o", "de", "da", "ki", "mi", "mu", "ne", "icin", "gibi", "ama",
@@ -33,7 +33,7 @@ public static class TurkishTextTokenizer
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        // tr-TR kuralıyla küçük harf: "I" → "ı", "İ" → "i". (Kültürsüz ToLower "I"yı "i" yapar.)
+        // Lowercase with the tr-TR rule: "I" → "ı", "İ" → "i". (A culture-less ToLower turns "I" into "i".)
         var lowered = text.ToLower(Turkish);
         var tokens = new List<string>();
         var current = new StringBuilder();
@@ -51,7 +51,7 @@ public static class TurkishTextTokenizer
                 continue;
             }
 
-            // Kesme işaretinden sonraki ek atılır: "Poyraz'da" → "poyraz", "kg'ı" → "kg".
+            // The suffix after an apostrophe is dropped: "Poyraz'da" → "poyraz", "kg'ı" → "kg".
             if (c is '\'' or '’' && current.Length > 0 && !skipSuffix)
             {
                 skipSuffix = true;
@@ -81,7 +81,7 @@ public static class TurkishTextTokenizer
                 return;
             }
 
-            // Sayılar ("12", "30") olduğu gibi kalır; tek harfli kelimeler atılır.
+            // Numbers ("12", "30") stay as they are; single-letter words are dropped.
             if (char.IsDigit(token[0]))
             {
                 tokens.Add(token);
@@ -93,7 +93,7 @@ public static class TurkishTextTokenizer
         }
     }
 
-    /// <summary>Türkçe'ye özgü harfleri ASCII karşılığına indirir; "açığa" ile "aciga" aynı terim olur.</summary>
+    /// <summary>Folds Turkish-specific letters to their ASCII counterparts; "açığa" and "aciga" become the same term.</summary>
     private static char Fold(char c) => c switch
     {
         'ç' => 'c',

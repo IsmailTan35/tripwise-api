@@ -2,7 +2,7 @@ using System.Reflection;
 
 namespace TripWise.Application;
 
-/// <summary>Bu derlemeyi taramalarda (installer, doğrulayıcı) göstermek için kullanılan işaretçi.</summary>
+/// <summary>Marker used to point at this assembly in scans (installers, validators).</summary>
 public static class ApplicationAssembly
 {
     public static readonly Assembly Instance = typeof(ApplicationAssembly).Assembly;

@@ -6,24 +6,24 @@ using TripWise.Application.Common.Results;
 namespace TripWise.Api.Common;
 
 /// <summary>
-/// Tüm controller'ların tabanı. Controller ince kalır: isteği servise iletir, dönen <see cref="Result"/> değerini
-/// HTTP yanıtına çevirir. İş kuralı ve veri erişimi controller'da yazılmaz.
+/// Base of all controllers. A controller stays thin: it forwards the request to a service and converts the returned
+/// <see cref="Result"/> into an HTTP response. Business rules and data access are not written in controllers.
 /// </summary>
 /// <remarks>
-/// [ApiController] şunları açar: gövde/sorgu bağlama hatalarında kendiliğinden 400 (ValidationProblemDetails),
-/// parametre kaynağının (gövde, sorgu, yol) çıkarımı.
+/// [ApiController] enables: an automatic 400 (ValidationProblemDetails) on body/query binding errors, and
+/// inference of the parameter source (body, query, route).
 /// </remarks>
 [ApiController]
 public abstract class ApiControllerBase : ControllerBase
 {
-    /// <summary>Başarıda 200 + değer, başarısızlıkta hata türüne uygun ProblemDetails.</summary>
+    /// <summary>200 + value on success; on failure, a ProblemDetails matching the error type.</summary>
     protected ActionResult<T> FromResult<T>(Result<T> result)
     {
         ArgumentNullException.ThrowIfNull(result);
         return result.IsSuccess ? Ok(result.Value) : ToProblem(result.Error);
     }
 
-    /// <summary>Değer taşımayan işlemler için: başarıda 204, başarısızlıkta ProblemDetails.</summary>
+    /// <summary>For operations that carry no value: 204 on success, ProblemDetails on failure.</summary>
     protected ActionResult FromResult(Result result)
     {
         ArgumentNullException.ThrowIfNull(result);
@@ -31,8 +31,8 @@ public abstract class ApiControllerBase : ControllerBase
     }
 
     /// <summary>
-    /// <see cref="AppError"/> değerini RFC 9457 ProblemDetails yanıtına çevirir. Gövdede standart alanların
-    /// (type, title, status, detail) yanında <c>code</c> ve <c>traceId</c> bulunur.
+    /// Converts an <see cref="AppError"/> into an RFC 9457 ProblemDetails response. Besides the standard fields
+    /// (type, title, status, detail), the body contains <c>code</c> and <c>traceId</c>.
     /// </summary>
     protected ObjectResult ToProblem(AppError error)
     {

@@ -3,7 +3,7 @@
     <ProjectReference Include="..\TripWise.Application\TripWise.Application.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- ASP.NET Core'un paylaşılan çatısı: BackgroundService, sağlık denetimleri, Identity çekirdeği buradan gelir. -->
+    <!-- ASP.NET Core shared framework: BackgroundService, health checks and the Identity core come from here. -->
     <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>

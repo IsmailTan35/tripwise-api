@@ -9,10 +9,10 @@ using TripWise.Domain.Trips;
 namespace TripWise.Application.Features.Trips;
 
 /// <summary>
-/// Sefer arama. Sorgu sayısı sonuç sayısından bağımsızdır; bir arama en çok dört SQL komutu çalıştırır:
-/// (1) toplam sayı, (2) sayfadaki seferler, (3) o seferlerin boş koltuk sayıları (tek GROUP BY),
-/// (4) o seferlerin otobüslerinin olanakları. Sefer başına ayrı sorgu (N+1) yoktur;
-/// bunu <c>TripSearchQueryCountTests</c> komut sayarak kanıtlar.
+/// Trip search. The number of queries is independent of the number of results; a search runs at most four SQL commands:
+/// (1) the total count, (2) the trips on the page, (3) the free seat counts of those trips (a single GROUP BY),
+/// (4) the amenities of those trips' buses. There is no separate query per trip (N+1);
+/// <c>TripSearchQueryCountTests</c> proves this by counting commands.
 /// </summary>
 internal sealed class TripSearchService(IApplicationDbContext db, TimeProvider timeProvider) : ITripSearchService
 {
@@ -27,23 +27,23 @@ internal sealed class TripSearchService(IApplicationDbContext db, TimeProvider t
             return Empty(query);
         }
 
-        // İstenen gün (ve varsa zaman dilimi) UTC aralığına çevrilir, sonra satış penceresiyle kesiştirilir.
+        // The requested day (and the time window, if any) is converted to a UTC range, then intersected with the sales window.
         var (from, to) = query.TimeWindow is { } window ? window.RangeUtc(date) : Common.Time.TurkeyTime.DayRangeUtc(date);
         from = from > salesFrom ? from : salesFrom;
         to = to < salesTo ? to : salesTo;
 
         if (from >= to)
         {
-            // Geçmiş gün ya da 30 günlük ufkun dışı: veritabanına hiç gitmeden boş sonuç.
+            // A past day or one beyond the 30-day horizon: an empty result without going to the database at all.
             return Empty(query);
         }
 
         var origin = query.Origin.Trim();
         var destination = query.Destination.Trim();
 
-        // Şehir karşılaştırması Stations.City sütununun collation'ı (Latin1_General_100_CI_AI) ile yapılır:
-        // "izmir", "IZMIR" ve "İzmir" eşittir. Bu yüzden ToLower/Replace gibi indeksi kullanılamaz kılan
-        // fonksiyonlar yazılmaz.
+        // The city comparison is done with the collation of the Stations.City column (Latin1_General_100_CI_AI):
+        // "izmir", "IZMIR" and "İzmir" are equal. That is why functions such as ToLower/Replace, which make the index
+        // unusable, are not written.
         var trips = db.Trips
             .AsNoTracking()
             .Where(t => t.Status == TripStatus.Scheduled && t.DepartureAt >= from && t.DepartureAt < to)
@@ -60,7 +60,7 @@ internal sealed class TripSearchService(IApplicationDbContext db, TimeProvider t
             trips = trips.Where(t => t.Company!.Slug == slug);
         }
 
-        // 1. komut: toplam sayı.
+        // Command 1: the total count.
         var totalCount = await trips.CountAsync(cancellationToken);
 
         if (totalCount == 0)
@@ -68,8 +68,8 @@ internal sealed class TripSearchService(IApplicationDbContext db, TimeProvider t
             return Empty(query);
         }
 
-        // 2. komut: yalnızca istenen sayfa (OFFSET/FETCH veritabanında). Aynı anda kalkan seferlerin sırası
-        // her çağrıda aynı kalsın diye Id ikinci sıralama anahtarıdır.
+        // Command 2: only the requested page (OFFSET/FETCH in the database). Id is the second sort key so that the order
+        // of trips departing at the same time stays the same on every call.
         var rows = await trips
             .OrderBy(t => t.DepartureAt)
             .ThenBy(t => t.Id)
@@ -127,15 +127,15 @@ internal sealed class TripSearchService(IApplicationDbContext db, TimeProvider t
     }
 
     /// <summary>
-    /// Sayfadaki seferlere koltuk sayılarını ve olanakları ekler: sefer sayısı kaç olursa olsun iki komut.
+    /// Adds the seat counts and the amenities to the trips on the page: two commands however many trips there are.
     /// </summary>
     private async Task<List<TripSummaryDto>> ToSummariesAsync(List<TripRow> rows, DateTime utcNow, CancellationToken cancellationToken)
     {
         var tripIds = rows.Select(r => r.Id).ToList();
         var busIds = rows.Select(r => r.BusId).Distinct().ToList();
 
-        // 3. komut: sayfadaki TÜM seferlerin boş koltuk sayıları tek sorguda. Önce gereken üç sütuna izdüşüm
-        // (Seat'e JOIN), sonra TripId'ye göre gruplama; Count(koşul) SQL'de COUNT(CASE WHEN ... END) olur.
+        // Command 3: the free seat counts of ALL trips on the page in a single query. First a projection to the three needed
+        // columns (JOIN to Seat), then grouping by TripId; Count(condition) becomes COUNT(CASE WHEN ... END) in SQL.
         var seatCounts = await db.TripSeats
             .AsNoTracking()
             .Where(s => tripIds.Contains(s.TripId))
@@ -151,15 +151,15 @@ internal sealed class TripSearchService(IApplicationDbContext db, TimeProvider t
             })
             .ToDictionaryAsync(c => c.TripId, cancellationToken);
 
-        // 4. komut: sayfadaki otobüslerin olanakları (çoka-çok). Ana sorguya JOIN'lenseydi her sefer satırı
-        // olanak sayısı kadar çoğalırdı; ayrı ve küçük bir sorgu daha ucuz.
+        // Command 4: the amenities of the buses on the page (many-to-many). Had it been JOINed to the main query, every trip
+        // row would be multiplied by the number of amenities; a separate, small query is cheaper.
         var amenities = await db.Buses
             .AsNoTracking()
             .Where(b => busIds.Contains(b.Id))
             .SelectMany(b => b.Amenities, (b, a) => new { BusId = b.Id, a.Code, a.Name })
             .ToListAsync(cancellationToken);
 
-        // ToLookup: anahtar → değerler sözlüğü; olmayan anahtar için boş dizi döner (null denetimi gerekmez).
+        // ToLookup: a key → values dictionary; returns an empty sequence for a missing key (no null check needed).
         var amenitiesByBus = amenities
             .OrderBy(a => a.Code, StringComparer.Ordinal)
             .ToLookup(a => a.BusId, a => a.Name);
@@ -190,7 +190,7 @@ internal sealed class TripSearchService(IApplicationDbContext db, TimeProvider t
 
     private static PagedResult<TripSummaryDto> Empty(TripSearchQuery query) => new([], query.Page, query.PageSize, 0);
 
-    /// <summary>Tek SQL sorgusunda çekilen düz satır: sefer + firma + iki durak + otobüs sütunları.</summary>
+    /// <summary>A flat row fetched in a single SQL query: trip + company + two stations + bus columns.</summary>
     private sealed record TripRow(
         Guid Id,
         Guid RouteId,
@@ -209,8 +209,8 @@ internal sealed class TripSearchService(IApplicationDbContext db, TimeProvider t
         BusLayout Layout,
         int SeatCount)
     {
-        // Include ile varlıkları yüklemek yerine izdüşüm: EF gereken JOIN'leri kendisi kurar ve yalnızca bu
-        // sütunları seçer (SELECT *, değişiklik izleme ve kullanılmayan sütunlar yok).
+        // A projection instead of loading entities with Include: EF builds the needed JOINs itself and selects only these
+        // columns (no SELECT *, no change tracking and no unused columns).
         public static readonly System.Linq.Expressions.Expression<Func<Trip, TripRow>> Projection = t => new TripRow(
             t.Id,
             t.RouteId,

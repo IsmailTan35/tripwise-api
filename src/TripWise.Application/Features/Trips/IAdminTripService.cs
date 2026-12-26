@@ -3,7 +3,7 @@ using TripWise.Application.Common.Results;
 
 namespace TripWise.Application.Features.Trips;
 
-/// <summary>Sefer yönetimi. Admin tüm firmaların, CompanyAdmin yalnızca kendi firmasının seferlerini yönetir.</summary>
+/// <summary>Trip management. An Admin manages the trips of all companies, a CompanyAdmin only those of their own company.</summary>
 public interface IAdminTripService
 {
     Task<Result<PagedResult<AdminTripDto>>> ListAsync(AdminTripListQuery query, CancellationToken cancellationToken);
@@ -11,17 +11,17 @@ public interface IAdminTripService
     Task<Result<AdminTripDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 
     /// <summary>
-    /// Seferi planlar ve otobüsün her koltuğu için bir TripSeat satırı üretir. Aynı otobüs çakışan saatlerde
-    /// iki sefere atanamaz (409).
+    /// Schedules the trip and produces a TripSeat row for every seat of the bus. The same bus cannot be assigned to
+    /// two trips at overlapping times (409).
     /// </summary>
     Task<Result<AdminTripDto>> CreateAsync(CreateTripRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Kalkış zamanını ve taban fiyatı günceller.</summary>
+    /// <summary>Updates the departure time and the base price.</summary>
     Task<Result<AdminTripDto>> UpdateAsync(Guid id, UpdateTripRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Seferi iptal eder (durum Cancelled olur; satır ve koltuk kayıtları kalır).</summary>
+    /// <summary>Cancels the trip (the status becomes Cancelled; the row and the seat records remain).</summary>
     Task<Result<AdminTripDto>> CancelAsync(Guid id, CancellationToken cancellationToken);
 
-    /// <summary>Hiç satışı, tutulan koltuğu ve rezervasyonu olmayan seferi siler; aksi hâlde 409 (iptal edilmelidir).</summary>
+    /// <summary>Deletes a trip with no sales, no held seats and no reservations; otherwise 409 (it must be cancelled).</summary>
     Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken);
 }

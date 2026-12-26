@@ -43,11 +43,11 @@ internal sealed class UpdateTripRequestValidator : AbstractValidator<UpdateTripR
 
 internal static class TripRuleExtensions
 {
-    /// <summary>Fiyat sütunu decimal(10,2); iş kuralı olarak makul bir üst sınır.</summary>
+    /// <summary>The price column is decimal(10,2); a reasonable upper bound as a business rule.</summary>
     public const decimal MaxPrice = 100_000m;
 
-    // JSON'daki zaman "Z" ya da "+03:00" taşımıyorsa DateTime.Kind "Unspecified" gelir; hangi saat dilimi
-    // kastedildiği bilinemez. Tahmin etmek yerine reddedilir.
+    // If the time in the JSON carries neither "Z" nor "+03:00", DateTime.Kind arrives as "Unspecified"; which time zone
+    // was meant cannot be known. It is rejected instead of guessing.
     public static IRuleBuilderOptions<T, DateTime> DepartureWithOffset<T>(this IRuleBuilder<T, DateTime> rule) => rule
         .Must(value => value != default && value.Kind != DateTimeKind.Unspecified)
         .WithMessage("Kalkış zamanı zorunludur ve saat dilimi içermelidir (ör. 2026-12-27T17:30:00Z).");

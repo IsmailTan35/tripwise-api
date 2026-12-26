@@ -13,8 +13,8 @@ using static TripWise.IntegrationTests.Trips.CatalogTestSupport;
 namespace TripWise.IntegrationTests.Reports;
 
 /// <summary>
-/// <c>GET /api/reports/route-occupancy</c>: sonuç <c>usp_GetRouteOccupancyReport</c> stored procedure'ünden gelir.
-/// Doğruluk kanıtı: aynı veri EF Core ile belleğe çekilip LINQ ile hesaplanır ve satır satır karşılaştırılır.
+/// <c>GET /api/reports/route-occupancy</c>: the result comes from the <c>usp_GetRouteOccupancyReport</c> stored procedure.
+/// Proof of correctness: the same data is loaded into memory with EF Core, computed with LINQ and compared row by row.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class RouteOccupancyReportTests(TripWiseApiFactory factory) : IAsyncLifetime
@@ -36,8 +36,8 @@ public sealed class RouteOccupancyReportTests(TripWiseApiFactory factory) : IAsy
         var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
         _poyrazId = await db.Companies.Where(c => c.Slug == "poyraz").Select(c => c.Id).SingleAsync(Ct);
 
-        // Seed'de satış yoktur; rapor anlamlı olsun diye seferden sefere değişen sayıda koltuk satılmış yapılır:
-        // ucuz seferlerde her 3. koltuk, pahalılarda ilk 5 koltuk, bazılarında hiç.
+        // The seed has no sales; to make the report meaningful, a number of seats that varies from trip to trip is marked as sold:
+        // every 3rd seat on cheap trips, the first 5 seats on expensive ones, none on some.
         await db.TripSeats
             .Where(s => s.Seat!.Number % 3 == 0 && db.Trips.Any(t => t.Id == s.TripId && t.BasePrice < 480))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, TripSeatStatus.Sold), Ct);
@@ -45,7 +45,7 @@ public sealed class RouteOccupancyReportTests(TripWiseApiFactory factory) : IAsy
             .Where(s => s.Seat!.Number <= 5 && db.Trips.Any(t => t.Id == s.TripId && t.BasePrice >= 650))
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, TripSeatStatus.Sold), Ct);
 
-        // Tutulan koltuk satış değildir; iptal edilen sefer rapora girmez (satılmış koltuğu olsa bile).
+        // A held seat is not a sale; a cancelled trip is not included in the report (even if it has sold seats).
         await db.TripSeats
             .Where(s => s.Seat!.Number == 1 && s.Status == TripSeatStatus.Available)
             .ExecuteUpdateAsync(s => s.SetProperty(x => x.Status, TripSeatStatus.Held).SetProperty(x => x.HeldUntil, DateTime.UtcNow.AddMinutes(10)), Ct);
@@ -66,13 +66,13 @@ public sealed class RouteOccupancyReportTests(TripWiseApiFactory factory) : IAsy
         var actual = await GetAsync(factory.CreateClientAs(Roles.Admin), From, To);
         var expected = await ComputeWithLinqAsync(From, To, companyId: null);
 
-        Assert.Equal(20, expected.Count); // 20 güzergâhın hepsinde sefer var
+        Assert.Equal(20, expected.Count); // all 20 routes have trips
         Assert.Equal(expected.Count, actual.Count);
 
-        // record: iki satır tüm alanları eşitse eşittir; sıra da (firma adı, güzergâh kodu) aynı olmalıdır.
+        // record: two rows are equal if all their fields are equal; the order (company name, route code) must be the same too.
         Assert.Equal(expected, actual);
 
-        // Hazırlığın gerçekten ayırt edici veri ürettiğinden emin ol: oranlar hep aynı değil.
+        // Make sure the setup really produced discriminating data: the rates are not all the same.
         Assert.Contains(actual, r => r.SoldSeats > 0);
         Assert.Contains(actual, r => r.SoldSeats == 0);
         Assert.True(actual.Select(r => r.OccupancyRate).Distinct().Count() >= 3);
@@ -110,7 +110,7 @@ public sealed class RouteOccupancyReportTests(TripWiseApiFactory factory) : IAsy
 
         Assert.Equal(expected, oneDay);
 
-        // Seed tarifesi günde 30 sefer; biri iptal edilmiş olabilir (iptal edilen en erken seferdir).
+        // The seed timetable has 30 trips a day; one may have been cancelled (the cancelled one is the earliest trip).
         Assert.InRange(oneDay.Sum(r => r.TripCount), 29, 30);
     }
 
@@ -176,7 +176,7 @@ public sealed class RouteOccupancyReportTests(TripWiseApiFactory factory) : IAsy
     [InlineData("from=2027-01-01&to=2027-01-05T00:00:00", "to")]
     public async Task Dates_must_be_iso_calendar_dates(string queryString, string invalidField)
     {
-        // Gün/ay sırası belirsiz biçimler yanlış aralığın raporunu sessizce döndürmek yerine reddedilir.
+        // Formats with an ambiguous day/month order are rejected instead of silently returning the report for the wrong range.
         var response = await factory.CreateClientAs(Roles.Admin).GetAsync($"/api/reports/route-occupancy?{queryString}", Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
@@ -208,8 +208,8 @@ public sealed class RouteOccupancyReportTests(TripWiseApiFactory factory) : IAsy
     }
 
     /// <summary>
-    /// Raporun bağımsız hesabı: ham satırlar (sefer + koltuk) EF ile çekilir, gruplama ve toplama bellekte LINQ
-    /// ile yapılır. View ve procedure kullanılmaz; T-SQL'deki bir hata burada tekrarlanmış olamaz.
+    /// Independent computation of the report: the raw rows (trip + seat) are loaded with EF, grouping and aggregation are done
+    /// in memory with LINQ. The view and procedure are not used; a bug in the T-SQL cannot have been repeated here.
     /// </summary>
     private async Task<List<RouteOccupancyRow>> ComputeWithLinqAsync(DateOnly from, DateOnly to, Guid? companyId)
     {

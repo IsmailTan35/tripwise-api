@@ -11,15 +11,15 @@ using TripWise.Domain.Trips;
 namespace TripWise.Application.Features.Reservations;
 
 /// <summary>
-/// Koltuk tutma. İki katman vardır:
+/// Seat holding. There are two layers:
 /// <list type="number">
-/// <item>Redis'te kısa kilit (<see cref="ISeatHoldLock"/>): aynı koltuğa aynı anda gelen isteklerin çoğunu
-/// veritabanına uğratmadan reddeder. Hız katmanıdır, doğruluk katmanı değil.</item>
-/// <item>Veritabanında iyimser eşzamanlılık: her <c>TripSeat</c> güncellemesi
-/// <c>WHERE Id = @id AND RowVersion = @okunan</c> koşuluyla gider. Koltuğu biz okuduktan sonra başkası
-/// değiştirdiyse 0 satır etkilenir, EF <c>DbUpdateConcurrencyException</c> fırlatır ve tüm <c>SaveChanges</c>
-/// (koltuklar + rezervasyon) tek transaction olarak geri alınır. Kısmi tutma kalamaz; Redis hiç çalışmasa da
-/// çift satış olmaz.</item>
+/// <item>A short lock in Redis (<see cref="ISeatHoldLock"/>): rejects most of the requests arriving for the same seat at
+/// the same time without them reaching the database. It is the speed layer, not the correctness layer.</item>
+/// <item>Optimistic concurrency in the database: every <c>TripSeat</c> update goes out with the condition
+/// <c>WHERE Id = @id AND RowVersion = @read</c>. If someone else changed the seat after we read it,
+/// 0 rows are affected, EF throws <c>DbUpdateConcurrencyException</c> and the whole <c>SaveChanges</c>
+/// (seats + reservation) is rolled back as one transaction. No partial hold can remain; even if Redis is not
+/// running at all there is no double sale.</item>
 /// </list>
 /// </summary>
 internal sealed partial class ReservationDraftService(
@@ -32,8 +32,8 @@ internal sealed partial class ReservationDraftService(
     ILogger<ReservationDraftService> logger) : IReservationDraftService
 {
     /// <summary>
-    /// Çakışmada kaç kez yeniden okunup denenir. Çakışmanın nedeni her zaman rakip bir satış değildir (ör. yönetici
-    /// aynı anda fiyat güncellemiş olabilir); koltuk yeniden okununca hâlâ boşsa bir kez daha denemek doğrudur.
+    /// How many times to re-read and retry on a conflict. The cause of a conflict is not always a competing sale (e.g. an
+    /// administrator may have updated the price at the same moment); if the seat is still free when re-read, trying once more is right.
     /// </summary>
     private const int MaxAttempts = 3;
 
@@ -55,7 +55,7 @@ internal sealed partial class ReservationDraftService(
             return ReservationErrors.TooManySeats();
         }
 
-        // Sıralı liste: kilit anahtarları ve UPDATE'ler her istekte aynı sırayla gider (kilitlenme riskini azaltır).
+        // Sorted list: the lock keys and the UPDATEs go out in the same order on every request (reduces the deadlock risk).
         var seatNumbers = command.SeatNumbers.Order().ToList();
 
         var trip = await db.Trips
@@ -76,7 +76,7 @@ internal sealed partial class ReservationDraftService(
             return ReservationErrors.TripNotOnSale();
         }
 
-        // 1. katman. "await using": metot nereden dönerse dönsün kilit bırakılır (try/finally'nin kısa yazımı).
+        // Layer 1. "await using": the lock is released wherever the method returns from (shorthand for try/finally).
         await using var lease = await seatLock.TryAcquireAsync(command.TripId, seatNumbers, cancellationToken);
 
         if (lease.Status == SeatLockStatus.Busy)
@@ -87,7 +87,7 @@ internal sealed partial class ReservationDraftService(
 
         if (lease.Status == SeatLockStatus.Unavailable)
         {
-            // Redis yok: reddetmek yerine devam edilir (fail-open). Güvenli, çünkü çift satışı engelleyen 2. katmandır.
+            // No Redis: we carry on instead of rejecting (fail-open). Safe, because it is layer 2 that prevents a double sale.
             LogLockUnavailable(logger, command.TripId);
         }
 
@@ -106,13 +106,13 @@ internal sealed partial class ReservationDraftService(
         return ReservationErrors.SeatsBusy();
     }
 
-    /// <returns>Sonuç; eşzamanlılık çakışması olduysa ve yeniden denenebilirse <c>null</c>.</returns>
+    /// <returns>The result; <c>null</c> if there was a concurrency conflict and it can be retried.</returns>
     private async Task<Result<ReservationDto>?> TryHoldAsync(
         CreateReservationDraftCommand command,
         List<int> seatNumbers,
         CancellationToken cancellationToken)
     {
-        // Koltuklar izlenerek (tracking) okunur: EF, okunan RowVersion değerini saklar ve UPDATE'in koşuluna koyar.
+        // The seats are read with tracking: EF keeps the RowVersion value that was read and puts it in the UPDATE's condition.
         var seats = await db.TripSeats
             .Include(s => s.Seat)
             .Where(s => s.TripId == command.TripId && seatNumbers.Contains(s.Seat!.Number))
@@ -126,7 +126,7 @@ internal sealed partial class ReservationDraftService(
 
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
-        // Süresi dolmuş tutma boş sayılır (IsAvailableAt); temizleyen iş henüz uğramamış olsa da koltuk alınabilir.
+        // An expired hold counts as free (IsAvailableAt); the seat can be taken even if the cleanup job has not come by yet.
         var unavailable = seats.Where(s => !s.IsAvailableAt(now)).Select(s => s.Seat!.Number).ToList();
 
         if (unavailable.Count > 0)
@@ -148,14 +148,14 @@ internal sealed partial class ReservationDraftService(
 
         try
         {
-            // Tek SaveChanges = tek transaction: N koltuk UPDATE'i + rezervasyon + kalemler ya hep birlikte yazılır
-            // ya da hiçbiri. Koltuklardan biri bile arada değiştiyse hepsi geri alınır.
+            // One SaveChanges = one transaction: the N seat UPDATEs + the reservation + the items are either all written
+            // together or not at all. If even one of the seats changed in the meantime, everything is rolled back.
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (Exception exception) when (exception is DbUpdateConcurrencyException || dbErrors.IsDeadlockVictim(exception))
         {
-            // 2. katman devrede: koltuğu biz okuduktan sonra başkası değiştirdi. Bellekteki değişiklikler atılır,
-            // koltuklar yeniden okunur; hâlâ boşlarsa yeniden denenir, değillerse 409 döner.
+            // Layer 2 at work: someone else changed the seat after we read it. The in-memory changes are discarded and
+            // the seats are re-read; if they are still free we retry, otherwise 409 is returned.
             db.DetachGraph(reservation);
 
             foreach (var seat in seats)

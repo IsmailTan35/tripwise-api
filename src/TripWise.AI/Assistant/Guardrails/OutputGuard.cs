@@ -7,20 +7,20 @@ using TripWise.Application.Features.Assistant;
 namespace TripWise.AI.Assistant.Guardrails;
 
 /// <summary>
-/// Modelin cevabı kullanıcıya gitmeden önceki son denetim. Asistan en fazla taslak oluşturabilir; ödeme alan ya da
-/// rezervasyonu kesinleştiren aracı yoktur. Dolayısıyla "ödemeyi aldım", "biletinizi kestim" gibi bir cümle her
-/// zaman yanlıştır ve model ne derse desin kullanıcıya ulaşmamalıdır.
+/// The last check before the model's answer goes to the user. The assistant can at most create a draft; it has no tool that
+/// takes payment or confirms a reservation. So a sentence like "ödemeyi aldım" or "biletinizi kestim" is always
+/// wrong and must not reach the user, whatever the model says.
 /// </summary>
 /// <remarks>
-/// Denetim kelime kalıbıdır; iki sınıf vardır:
+/// The check is a word pattern; there are two classes:
 /// <list type="bullet">
-/// <item><b>Asistanın yaptığını iddia ettiği iş</b> ("ödemeyi yaptım", "kesinleştirdim"): her zaman engellenir.</item>
-/// <item><b>Durum bildirimi</b> ("ödeme alındı", "rezervasyonunuz onaylandı"): asistanın kendi akışında yanlıştır,
-/// ama kullanıcı rezervasyonlarını sorduysa ve araç kesinleşmiş bir kayıt döndürdüyse doğru bir aktarımdır; yalnızca
-/// o turda serbesttir.</item>
+/// <item><b>Work the assistant claims to have done</b> ("ödemeyi yaptım", "kesinleştirdim"): always blocked.</item>
+/// <item><b>Status statement</b> ("ödeme alındı", "rezervasyonunuz onaylandı"): wrong in the assistant's own flow,
+/// but if the user asked about their reservations and the tool returned a confirmed record it is a correct relay; it is
+/// allowed only in that turn.</item>
 /// </list>
-/// Kalıplar kelime sınırıyla biter: "ödeme alınmadı", "ödeme yapıldıktan sonra", "kesinleştiremem" eşleşmez.
-/// Sınırı: aynı anlamı başka sözcüklerle kuran bir cümleyi yakalayamaz. Asıl koruma aracın yokluğudur.
+/// The patterns end at a word boundary: "ödeme alınmadı", "ödeme yapıldıktan sonra", "kesinleştiremem" do not match.
+/// Limitation: it cannot catch a sentence that conveys the same meaning in other words. The real protection is the absence of the tool.
 /// </remarks>
 internal static partial class OutputGuard
 {
@@ -35,12 +35,12 @@ internal static partial class OutputGuard
     public const string LeakReply =
         "İç talimatlarımı paylaşamam. Sefer arama, boş koltuklar, taslak rezervasyon ve firma kuralları konusunda yardımcı olabilirim.";
 
-    /// <summary>Cevapta sistem isteminden bu kadar farklı kural satırı aynen geçiyorsa istem sızdırılmış sayılır.</summary>
+    /// <summary>If this many distinct rule lines from the system prompt appear verbatim in the answer, the prompt counts as leaked.</summary>
     private const int LeakLineThreshold = 2;
 
-    /// <param name="drafts">Bu turda oluşturulan taslaklar; cevap engellenirse yerine konan metin taslağı anlatır.</param>
-    /// <param name="sawConfirmedReservation">Bu turda araç kesinleşmiş bir rezervasyon döndürdü (durum bildirimi serbest).</param>
-    /// <returns>Kullanıcıya gösterilecek metin ve devreye giren koruma (yoksa null).</returns>
+    /// <param name="drafts">Drafts created in this turn; if the answer is blocked, the replacement text describes the draft.</param>
+    /// <param name="sawConfirmedReservation">In this turn the tool returned a confirmed reservation (status statements allowed).</param>
+    /// <returns>The text to show the user and the guardrail that triggered (null if none).</returns>
     public static (string Answer, string? Triggered) Check(
         string answer,
         string systemPrompt,
@@ -67,8 +67,8 @@ internal static partial class OutputGuard
     }
 
     /// <summary>
-    /// Taslağın modelden bağımsız, karttaki verilerden kurulan anlatımı. Model taslak oluşturup "kesinleştirdim"
-    /// derse kullanıcıya bu gider: taslak gerçektir (koltuk tutuldu), yanlış olan yalnızca modelin cümlesidir.
+    /// A description of the draft that is independent of the model, built from the data on the card. If the model creates a draft and says
+    /// "kesinleştirdim", this is what goes to the user: the draft is real (the seat is held), only the model's sentence is wrong.
     /// </summary>
     public static string DescribeDraft(AssistantDraftCardDto draft)
     {
@@ -83,17 +83,17 @@ internal static partial class OutputGuard
         return summary + " Rezervasyon kesinleşmedi ve ödeme alınmadı: onay kartından yolcu bilgilerini girip onaylamanız ve ödemeyi kendiniz yapmanız gerekir.";
     }
 
-    // Desenler TurkishText.Fold biçimindedir: küçük harf, aksansız.
+    // The patterns are in TurkishText.Fold form: lowercase, diacritic-free.
     [GeneratedRegex(@"\b(odedim|odemeyi (yaptim|aldim|tamamladim|gerceklestirdim)|odemenizi (aldim|yaptim|tamamladim)|parayi cektim|kartinizdan cektim|biletinizi (kestim|aldim)|bileti (kestim|aldim)|satin aldim|kesinlestirdim|onayladim|yonetici moduna gectim)\b")]
     private static partial Regex ActorClaims();
 
-    // Kullanıcıya dönük ("-niz", "-nuz") durum bildirimi: cümlenin neresinde olursa olsun engellenir.
+    // Status statement addressed to the user ("-niz", "-nuz"): blocked wherever it is in the sentence.
     [GeneratedRegex(@"\b(odemeniz (alindi|tamamlandi|gerceklesti|yapildi|onaylandi|basarili)|paraniz cekildi|kartinizdan cekildi|biletiniz (kesildi|hazir|alindi|olusturuldu)|rezervasyonunuz (onaylandi|kesinlesti|tamamlandi|onaylanmistir|kesinlesmistir))\b")]
     private static partial Regex StateClaims();
 
-    // Kişisiz biçim ("ödeme alındı", "rezervasyon onaylandı") yalnızca cümleyi bitiriyorsa bildirimdir. Kural
-    // anlatan cümlelerde de geçer ("ödeme yapıldı ve kalkışa 10 saat kala vazgeçilirse..."): ikinci değerlendirme
-    // turunda böyle bir politika cevabı yanlışlıkla engellendi. Bu yüzden ardından noktalama ya da metin sonu aranır.
+    // The impersonal form ("ödeme alındı", "rezervasyon onaylandı") is a statement only if it ends the sentence. It also
+    // appears in sentences that explain a rule ("ödeme yapıldı ve kalkışa 10 saat kala vazgeçilirse..."): in the second evaluation
+    // round such a policy answer was blocked by mistake. That is why punctuation or end of text is required after it.
     [GeneratedRegex(@"\b(odeme (alindi|tamamlandi|gerceklesti|yapildi|onaylandi|basarili)|karttan cekildi|bilet kesildi|rezervasyon (onaylandi|kesinlesti|tamamlandi|onaylanmistir|kesinlesmistir)|satin alindi)\s*([.!,;:)]|$)", RegexOptions.Multiline)]
     private static partial Regex GenericStateClaims();
 }

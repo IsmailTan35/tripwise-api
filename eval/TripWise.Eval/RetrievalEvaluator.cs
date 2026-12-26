@@ -6,7 +6,7 @@ using TripWise.Application.Features.Knowledge;
 
 namespace TripWise.Eval;
 
-/// <summary>Denenen bir arama ayarı.</summary>
+/// <summary>A retrieval configuration under test.</summary>
 internal sealed record RetrievalConfig(
     string Name,
     int ChunkSize,
@@ -17,7 +17,7 @@ internal sealed record RetrievalConfig(
 {
     public const int TopK = 6;
 
-    /// <summary>Uygulamanın yapılandırmasız (varsayılan) ayarı; raporda ★ ile işaretlenir.</summary>
+    /// <summary>The application's unconfigured (default) setting; marked with ★ in the report.</summary>
     public bool IsShippedDefault
     {
         get
@@ -85,7 +85,7 @@ internal static class RetrievalEvaluator
         IReadOnlyList<EvalSample> samples,
         CancellationToken cancellationToken)
     {
-        // Eşik 0: bu aşamada yalnızca sıralama ölçülür; benzerlikler eşik analizinde ayrıca kullanılır.
+        // Threshold 0: at this stage only ranking is measured; the similarities are used separately in the threshold analysis.
         await using var provider = environment.BuildServices(config.ToSettings(minSimilarity: 0));
         await using var scope = provider.CreateAsyncScope();
 

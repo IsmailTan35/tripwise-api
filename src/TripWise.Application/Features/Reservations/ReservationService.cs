@@ -29,7 +29,7 @@ internal sealed partial class ReservationService(
 
         var userId = currentUser.RequireUserId();
 
-        // Başkasının rezervasyonu "yok" gibi davranır (404): kimliğin var olduğu bilgisi sızdırılmaz.
+        // Someone else's reservation behaves as if it does not exist (404): whether the id exists is not leaked.
         var reservation = await db.Reservations
             .Include(r => r.Items).ThenInclude(i => i.TripSeat).ThenInclude(s => s!.Seat)
             .FirstOrDefaultAsync(r => r.Id == reservationId && r.UserId == userId, cancellationToken);
@@ -54,7 +54,7 @@ internal sealed partial class ReservationService(
         var passengers = request.Passengers ?? [];
         var seatNumbers = reservation.Items.Select(i => i.TripSeat!.Seat!.Number).ToHashSet();
 
-        // "Her koltuk için yolcu zorunlu": eksik de fazla da kabul edilmez.
+        // "A passenger is required for every seat": neither too few nor too many are accepted.
         if (passengers.Count != seatNumbers.Count || !passengers.All(p => seatNumbers.Contains(p.SeatNumber)))
         {
             return ReservationErrors.PassengersMismatch();
@@ -71,8 +71,8 @@ internal sealed partial class ReservationService(
 
         reservation.SetContact(Normalize(request.ContactEmail) ?? currentUser.Email, Normalize(request.ContactPhone));
 
-        // Süre UZAMAZ: son geçerlilik anı taslak oluşturulurken belirlenen andır (politika: onay ve ödeme aynı
-        // 10 dakikanın içinde biter).
+        // The hold is NOT extended: the expiry instant is the one set when the draft was created (policy: confirmation
+        // and payment finish within the same 10 minutes).
         reservation.SubmitForPayment(now, reservation.ExpiresAt!.Value);
 
         try
@@ -81,7 +81,7 @@ internal sealed partial class ReservationService(
         }
         catch (DbUpdateConcurrencyException)
         {
-            // Reservation.RowVersion: aynı taslak iki kez onaylanmaya çalışıldı ya da arada iptal edildi.
+            // Reservation.RowVersion: the same draft was confirmed twice, or it was cancelled in the meantime.
             return ReservationErrors.ChangedConcurrently();
         }
 
@@ -105,7 +105,7 @@ internal sealed partial class ReservationService(
 
         if (row.Status != ReservationStatus.Confirmed)
         {
-            // Ödenmemiş rezervasyonda iade edilecek para yoktur.
+            // An unpaid reservation has no money to refund.
             return new RefundQuoteDto(0, 0, 0, 0, 0, row.Currency);
         }
 
@@ -152,8 +152,8 @@ internal sealed partial class ReservationService(
 
             refund = refunded.Value;
 
-            // Outbox: iptal e-postası, iptalin kendisiyle AYNI transaction'da kuyruğa girer (bilet e-postasıyla aynı
-            // yol). Yalnızca kesinleşmiş rezervasyon için yazılır: ödenmemiş taslağın bileti ve iadesi yoktur.
+            // Outbox: the cancellation e-mail is queued in the SAME transaction as the cancellation itself (the same path
+            // as the ticket e-mail). Written only for a confirmed reservation: an unpaid draft has no ticket and no refund.
             db.OutboxMessages.Add(OutboxMessages.Create(
                 ReservationCancelledMessage.MessageType,
                 new ReservationCancelledMessage(
@@ -176,7 +176,7 @@ internal sealed partial class ReservationService(
         {
             var seat = item.TripSeat!;
 
-            // Yalnızca hâlâ bu kullanıcıya ait koltuk bırakılır (satılmış bilet ya da süresi dolmamış tutma).
+            // Only a seat that still belongs to this user is released (a sold ticket or an unexpired hold).
             if (seat.HeldByUserId == userId && seat.Status != TripSeatStatus.Available)
             {
                 seat.Release();
@@ -188,14 +188,14 @@ internal sealed partial class ReservationService(
 
         try
         {
-            // Rezervasyon, koltuklar ve ödeme satırı tek transaction'da. Çift tıklamada ikinci istek
-            // Reservation.RowVersion yüzünden burada düşer.
+            // The reservation, the seats and the payment row in one transaction. On a double click the second request
+            // fails here because of Reservation.RowVersion.
             await db.SaveChangesAsync(cancellationToken);
         }
         catch (DbUpdateConcurrencyException)
         {
-            // İade sağlayıcıya gitmiş olabilir; anahtarı ödeme kimliğine bağlı olduğu için yeniden denemede
-            // sağlayıcı ikinci kez iade etmez (bkz. RefundAsync).
+            // The refund may have reached the provider; because its key is tied to the payment id, on a retry
+            // the provider does not refund a second time (see RefundAsync).
             return ReservationErrors.ChangedConcurrently();
         }
 
@@ -231,13 +231,13 @@ internal sealed partial class ReservationService(
 
             if (payment is null)
             {
-                // Başarılı ödeme yoksa ya iade zaten yapılmıştır ya da eşzamanlı bir iptal sürmektedir.
+                // If there is no successful payment, either the refund was already made or a concurrent cancellation is in progress.
                 return ReservationErrors.ChangedConcurrently();
             }
 
-            // Önce sağlayıcı, sonra veritabanı. Tersi olsaydı ve sağlayıcı çağrısı başarısız olsaydı, kullanıcıya
-            // "iade edildi" denmiş ama para gitmemiş olurdu. Bu sırada veritabanı yazımı başarısız olursa istek
-            // yeniden denenir; anahtar aynı olduğu için sağlayıcı aynı iadeyi döner, ikinci iade yapmaz.
+            // The provider first, then the database. Were it the other way round and the provider call failed, the user
+            // would have been told "refunded" while no money had gone out. If the database write fails at this point the
+            // request is retried; because the key is the same the provider returns the same refund and does not refund twice.
             var result = await gateway.RefundAsync(
                 new RefundRequest($"refund:{payment.Id:N}", payment.ProviderReference!, quote.Value.RefundAmount),
                 cancellationToken);

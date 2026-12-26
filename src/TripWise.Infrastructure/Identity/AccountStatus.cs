@@ -1,9 +1,9 @@
 namespace TripWise.Infrastructure.Identity;
 
 /// <summary>
-/// Hesabın devre dışı olma durumu. Şemada ayrı bir "IsActive" sütunu yoktur; Identity'nin kilitleme alanı
-/// kullanılır: <c>LockoutEnd = DateTimeOffset.MaxValue</c> "süresiz kilit" demektir. Geçici kilit (art arda hatalı
-/// parola) ise birkaç dakika sonrasını gösterir; ikisi bu değerle ayrılır.
+/// The account's disabled state. There is no separate "IsActive" column in the schema; Identity's lockout field
+/// is used: <c>LockoutEnd = DateTimeOffset.MaxValue</c> means "indefinite lock". A temporary lock (consecutive wrong
+/// passwords) points a few minutes ahead instead; the two are told apart by this value.
 /// </summary>
 internal static class AccountStatus
 {

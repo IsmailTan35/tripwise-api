@@ -3,15 +3,15 @@ using TripWise.Application.Common.Time;
 namespace TripWise.Application.Features.Trips;
 
 /// <summary>
-/// Satışa açık kalkış aralığı: şu andan, bugünden itibaren 30. günün (Türkiye saati) sonuna kadar.
-/// Kural politika belgesindedir ("Biletler en fazla 30 gün sonraki seferler için satılır"); bugün dahil 30 takvim
-/// günü, seed'in ürettiği pencereyle aynıdır.
+/// The departure range open for sale: from now until the end of the 30th day counting from today (Turkey time).
+/// The rule is in the policy document ("Biletler en fazla 30 gün sonraki seferler için satılır"); 30 calendar days
+/// including today, the same as the window the seed produces.
 /// </summary>
 public static class TripSalesWindow
 {
     public const int HorizonDays = 30;
 
-    /// <returns>[From, To): From = şimdi (kalkmış sefer satılmaz), To = ufkun bittiği an.</returns>
+    /// <returns>[From, To): From = now (a departed trip is not sold), To = the instant the horizon ends.</returns>
     public static (DateTime From, DateTime To) Current(TimeProvider timeProvider)
     {
         ArgumentNullException.ThrowIfNull(timeProvider);

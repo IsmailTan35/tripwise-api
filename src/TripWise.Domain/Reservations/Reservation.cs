@@ -5,7 +5,7 @@ using TripWise.Domain.Trips;
 namespace TripWise.Domain.Reservations;
 
 /// <summary>
-/// Rezervasyon. Durum geçişleri yalnızca bu sınıfın metotlarıyla yapılır:
+/// Reservation. State transitions are made only through this class's methods:
 /// Draft → PendingPayment → Confirmed; Draft/PendingPayment → Expired; Draft/PendingPayment/Confirmed → Cancelled.
 /// </summary>
 public sealed class Reservation : Entity
@@ -46,7 +46,7 @@ public sealed class Reservation : Entity
 
     public string? ContactPhone { get; private set; }
 
-    /// <summary>Ödeme bu ana kadar tamamlanmazsa rezervasyonun süresi dolar ve koltuklar serbest kalır.</summary>
+    /// <summary>If payment is not completed by this moment, the reservation expires and the seats are released.</summary>
     public DateTime? ExpiresAt { get; private set; }
 
     public DateTime CreatedAt { get; private set; }
@@ -57,7 +57,7 @@ public sealed class Reservation : Entity
 
     public string? CancellationReason { get; private set; }
 
-    /// <summary>İyimser eşzamanlılık damgası; bkz. <see cref="TripSeat.RowVersion"/>.</summary>
+    /// <summary>Optimistic concurrency stamp; see <see cref="TripSeat.RowVersion"/>.</summary>
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<ReservationItem> Items => _items;
@@ -100,7 +100,7 @@ public sealed class Reservation : Entity
         return item;
     }
 
-    /// <summary>Taslaktaki bir koltuğa yolcu atar.</summary>
+    /// <summary>Assigns a passenger to a seat in the draft.</summary>
     public void AssignPassenger(Guid itemId, Guid passengerId)
     {
         EnsureStatus("reservation_not_editable", ReservationStatus.Draft);
@@ -117,7 +117,7 @@ public sealed class Reservation : Entity
         ContactPhone = phone;
     }
 
-    /// <summary>Taslağı ödemeye gönderir (asistan akışında kullanıcının onayına karşılık gelir).</summary>
+    /// <summary>Submits the draft for payment (corresponds to the user's confirmation in the assistant flow).</summary>
     public void SubmitForPayment(DateTime utcNow, DateTime expiresAt)
     {
         EnsureStatus("reservation_not_draft", ReservationStatus.Draft);
@@ -137,7 +137,7 @@ public sealed class Reservation : Entity
         ExpiresAt = Guard.Utc(expiresAt, nameof(expiresAt));
     }
 
-    /// <summary>Ödeme başarılı olunca çağrılır; her kaleme bilet numarası atar.</summary>
+    /// <summary>Called when payment succeeds; assigns a ticket number to every item.</summary>
     public void Confirm(DateTime utcNow)
     {
         EnsureStatus("reservation_not_pending_payment", ReservationStatus.PendingPayment);
@@ -168,7 +168,7 @@ public sealed class Reservation : Entity
         ExpiresAt = null;
     }
 
-    /// <summary>Süresi dolan, ödenmemiş rezervasyonu kapatır (arka plan işi çağırır).</summary>
+    /// <summary>Closes an expired, unpaid reservation (called by the background job).</summary>
     public void Expire(DateTime utcNow)
     {
         EnsureStatus("reservation_not_expirable", ReservationStatus.Draft, ReservationStatus.PendingPayment);
@@ -181,7 +181,7 @@ public sealed class Reservation : Entity
         Status = ReservationStatus.Expired;
     }
 
-    // "params" ile değişken sayıda argüman alınır (TypeScript'teki ...rest parametresi).
+    // "params" accepts a variable number of arguments (the ...rest parameter in TypeScript).
     private void EnsureStatus(string code, params ReservationStatus[] allowed)
     {
         if (!allowed.Contains(Status))

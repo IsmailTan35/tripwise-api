@@ -4,28 +4,28 @@ using TripWise.Infrastructure.Persistence;
 
 namespace TripWise.Infrastructure.Outbox;
 
-/// <summary>İşlenmek üzere alınmış outbox satırı.</summary>
+/// <summary>An outbox row claimed for processing.</summary>
 internal sealed record ClaimedOutboxMessage(Guid Id, string Type, string Payload, DateTime OccurredAt, int Attempts, string? TraceParent);
 
 internal sealed record OutboxQueueStats(int Pending, int Failed, DateTime? OldestPendingOccurredAt);
 
 /// <summary>
-/// Outbox tablosunun kuyruk işlemleri. Buradaki her işlem TEK SQL komutudur ve kendi başına atomiktir; hiçbiri açık
-/// transaction bırakmaz. Mesaj gönderilirken (SMTP çağrısı) veritabanında kilit tutulmaz: "bu satır bende" bilgisi
-/// kilitle değil, satıra yazılmış kira bitiş zamanıyla (<c>NextAttemptAt</c>) ifade edilir.
+/// Queue operations on the outbox table. Every operation here is a SINGLE SQL command and atomic on its own; none
+/// leaves a transaction open. No database lock is held while a message is being sent (the SMTP call): "this row is
+/// mine" is expressed not by a lock but by the lease end time written to the row (<c>NextAttemptAt</c>).
 /// </summary>
 internal sealed class OutboxStore(TripWiseDbContext db)
 {
     private const int MaxErrorLength = 2000;
 
-    // Sahiplenme (claim): "sıradaki N bekleyen satırı seç" ve "onları bana ayır" tek komutta yapılır.
-    //   UPDLOCK  : seçilen satırlar güncelleme kilidiyle okunur; aynı anda aynı satırı seçen ikinci komut olamaz.
-    //   READPAST : başka bir işleyicinin o anda kilitlediği satırlar beklenmeden atlanır; işleyiciler birbirini
-    //              bekletmez, her biri farklı satırları alır.
-    //   ROWLOCK  : kilit satır düzeyinde kalır (sayfa ya da tablo kilidine büyümesin).
-    //   OUTPUT   : güncellenen satırlar aynı komutun sonucu olarak döner; ayrıca SELECT gerekmez.
-    // Komut bittiğinde kilitler kalkar, ama satırların NextAttemptAt değeri artık gelecektedir; başka işleyici
-    // onları "bekleyen" olarak görmez. İşleyici çökerse kira süresi dolunca satır kendiliğinden yeniden görünür.
+    // Claim: "select the next N pending rows" and "reserve them for me" are done in a single command.
+    //   UPDLOCK  : the selected rows are read with an update lock; no second command can select the same row at the same time.
+    //   READPAST : rows currently locked by another processor are skipped without waiting; processors do not
+    //              block each other, each one claims different rows.
+    //   ROWLOCK  : the lock stays at row level (so it does not escalate to a page or table lock).
+    //   OUTPUT   : the updated rows are returned as the result of the same command; no separate SELECT is needed.
+    // The locks are released when the command ends, but the rows' NextAttemptAt is now in the future; other processors
+    // do not see them as "pending". If the processor crashes, the row becomes visible again by itself when the lease expires.
     private const string ClaimSql = """
         WITH due AS (
             SELECT TOP (@batchSize) Id, Type, Payload, OccurredAt, Attempts, NextAttemptAt, TraceParent
@@ -51,7 +51,7 @@ internal sealed class OutboxStore(TripWiseDbContext db)
                 new SqlParameter("@leaseUntil", System.Data.SqlDbType.DateTime2) { Value = leaseUntil })
             .ToListAsync(cancellationToken);
 
-        // OUTPUT sırası garanti değildir; işleme sırası burada kurulur (en eski önce).
+        // OUTPUT order is not guaranteed; the processing order is established here (oldest first).
         return
         [
             .. rows
@@ -61,8 +61,8 @@ internal sealed class OutboxStore(TripWiseDbContext db)
     }
 
     /// <summary>
-    /// Gönderildi. Deneme sayısına BAKILMAZ: kiramız dolmuş ve satırı başka bir işleyici almış olsa bile mesaj
-    /// gerçekten gitmiştir; işaretlemek, o işleyicinin ikinci kez göndermesini engelleyebilir.
+    /// Sent. The attempt count is NOT checked: even if our lease expired and another processor claimed the row, the
+    /// message really went out; marking it may prevent that processor from sending it a second time.
     /// </summary>
     public Task<int> MarkProcessedAsync(Guid id, DateTime now, CancellationToken cancellationToken) =>
         db.OutboxMessages
@@ -76,8 +76,8 @@ internal sealed class OutboxStore(TripWiseDbContext db)
                 cancellationToken);
 
     /// <summary>
-    /// Geçici hata: satır <paramref name="nextAttemptAt"/> anında yeniden denenir. <c>Attempts == @attempts</c> koşulu
-    /// bir çit (fencing) görevi görür: kirası dolmuş eski bir işleyici, satırı sonradan almış işleyicinin durumunu ezemez.
+    /// Transient error: the row is retried at <paramref name="nextAttemptAt"/>. The <c>Attempts == @attempts</c> condition
+    /// acts as a fence (fencing): an old processor whose lease expired cannot overwrite the state of the processor that claimed the row afterwards.
     /// </summary>
     public Task<int> ScheduleRetryAsync(Guid id, int attempts, DateTime nextAttemptAt, string error, CancellationToken cancellationToken) =>
         Owned(id, attempts).ExecuteUpdateAsync(
@@ -86,7 +86,7 @@ internal sealed class OutboxStore(TripWiseDbContext db)
                 .SetProperty(m => m.LastError, Truncate(error)),
             cancellationToken);
 
-    /// <summary>Kalıcı hata: satır bir daha alınmaz (ölü mektup).</summary>
+    /// <summary>Permanent error: the row is never claimed again (dead letter).</summary>
     public Task<int> MarkFailedAsync(Guid id, int attempts, DateTime now, string error, CancellationToken cancellationToken) =>
         Owned(id, attempts).ExecuteUpdateAsync(
             setters => setters
@@ -95,7 +95,7 @@ internal sealed class OutboxStore(TripWiseDbContext db)
                 .SetProperty(m => m.LastError, Truncate(error)),
             cancellationToken);
 
-    /// <summary>Alınmış ama işlenmemiş satırı geri bırakır (uygulama kapanıyor ya da kira dolmak üzere); deneme sayılmaz.</summary>
+    /// <summary>Releases a row that was claimed but not processed (application shutting down or lease about to expire); it does not count as an attempt.</summary>
     public Task<int> ReleaseAsync(Guid id, int attempts, CancellationToken cancellationToken) =>
         Owned(id, attempts).ExecuteUpdateAsync(
             setters => setters
@@ -103,7 +103,7 @@ internal sealed class OutboxStore(TripWiseDbContext db)
                 .SetProperty(m => m.Attempts, attempts - 1),
             cancellationToken);
 
-    /// <summary>Kuyruğun anlık durumu (metrikler için). Filtreli indeks sayesinde yalnızca bekleyen satırlar taranır.</summary>
+    /// <summary>Current state of the queue (for metrics). Thanks to the filtered index only pending rows are scanned.</summary>
     public async Task<OutboxQueueStats> GetStatsAsync(CancellationToken cancellationToken)
     {
         var pending = await db.OutboxMessages
@@ -122,7 +122,7 @@ internal sealed class OutboxStore(TripWiseDbContext db)
 
     private static string Truncate(string error) => error.Length <= MaxErrorLength ? error : error[..MaxErrorLength];
 
-    // SqlQueryRaw sonuç sütunlarını ada göre bu sınıfın özelliklerine eşler.
+    // SqlQueryRaw maps the result columns to this class's properties by name.
     private sealed class ClaimedRow
     {
         public Guid Id { get; init; }

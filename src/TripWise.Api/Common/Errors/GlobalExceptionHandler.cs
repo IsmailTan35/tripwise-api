@@ -6,8 +6,8 @@ using TripWise.Domain.Common;
 namespace TripWise.Api.Common.Errors;
 
 /// <summary>
-/// Yakalanmamış exception'ları ProblemDetails yanıtına çevirir. Beklenen hatalar buraya düşmez (onlar Result ile
-/// döner); burası son güvenlik ağıdır. İç ayrıntı (stack trace, SQL) istemciye sızdırılmaz, yalnızca günlüğe yazılır.
+/// Converts unhandled exceptions into a ProblemDetails response. Expected errors do not end up here (they are returned
+/// via Result); this is the last safety net. Internal detail (stack trace, SQL) is not leaked to the client, only logged.
 /// </summary>
 internal sealed partial class GlobalExceptionHandler(
     IProblemDetailsService problemDetailsService,
@@ -15,13 +15,13 @@ internal sealed partial class GlobalExceptionHandler(
 {
     public async ValueTask<bool> TryHandleAsync(HttpContext httpContext, Exception exception, CancellationToken cancellationToken)
     {
-        // "switch ifadesi": exception'ın türüne göre (durum kodu, kod, mesaj) üçlüsü seçilir.
+        // "switch expression": the (status code, code, message) triple is chosen by the exception's type.
         var (status, code, detail) = exception switch
         {
-            // Bir alan kuralı çiğnendi (ör. satılmış koltuğu tutmak): istemcinin düzeltebileceği bir durum.
+            // A domain rule was violated (e.g. holding a sold seat): something the client can fix.
             DomainException domain => (StatusCodes.Status422UnprocessableEntity, domain.Code, domain.Message),
 
-            // RowVersion uyuşmadı: kayıt biz okuduktan sonra başkası tarafından değiştirildi.
+            // RowVersion mismatch: the record was changed by someone else after we read it.
             DbUpdateConcurrencyException => (
                 StatusCodes.Status409Conflict,
                 "concurrency.conflict",

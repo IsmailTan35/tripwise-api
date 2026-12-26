@@ -7,8 +7,8 @@ using TripWise.UnitTests.Knowledge;
 namespace TripWise.UnitTests.Reservations;
 
 /// <summary>
-/// İade oranları. Testler koddaki sabitleri değil, uygulamanın gerçekten okuduğu <c>appsettings.json</c> dosyasını
-/// sınar; ayrıca aynı sayıların politika belgelerinde (asistanın kullanıcıya okuduğu metin) yazdığını doğrular.
+/// Refund rates. The tests check not constants in code but the <c>appsettings.json</c> file the application actually
+/// reads; they also verify that the same numbers appear in the policy documents (the text the assistant reads to the user).
 /// </summary>
 public sealed partial class RefundPolicyTests
 {
@@ -17,20 +17,20 @@ public sealed partial class RefundPolicyTests
     private static readonly RefundPolicyOptions Options = LoadOptions();
 
     [Theory]
-    // Poyraz: ≥12 saat kesintisiz; 12 saatten az, ≥2 saat %20; 2 saatten az iade yok.
+    // Poyraz: ≥12 hours no deduction; under 12 hours, ≥2 hours 20%; under 2 hours no refund.
     [InlineData("poyraz", 720, 0)]
     [InlineData("poyraz", 12, 0)]
     [InlineData("poyraz", 11.999, 20)]
     [InlineData("poyraz", 2, 20)]
     [InlineData("poyraz", 1.999, 100)]
     [InlineData("poyraz", 0.01, 100)]
-    // Ege Yıldızı: ≥24 saat %10; 24 saatten az, ≥6 saat %30; 6 saatten az iade yok.
+    // Ege Yıldızı: ≥24 hours 10%; under 24 hours, ≥6 hours 30%; under 6 hours no refund.
     [InlineData("ege-yildizi", 720, 10)]
     [InlineData("ege-yildizi", 24, 10)]
     [InlineData("ege-yildizi", 23.999, 30)]
     [InlineData("ege-yildizi", 6, 30)]
     [InlineData("ege-yildizi", 5.999, 100)]
-    // Bozkır: ≥24 saat kesintisiz; 24 saatten az, ≥3 saat %15; 3 saatten az iade yok.
+    // Bozkır: ≥24 hours no deduction; under 24 hours, ≥3 hours 15%; under 3 hours no refund.
     [InlineData("bozkir", 720, 0)]
     [InlineData("bozkir", 24, 0)]
     [InlineData("bozkir", 23.999, 15)]
@@ -62,7 +62,7 @@ public sealed partial class RefundPolicyTests
     {
         var policy = Options.Find("bozkir")!;
 
-        // 333,33 TL'nin %15'i = 49,9995 → 50,00.
+        // 15% of 333.33 TL = 49.9995 → 50.00.
         var quote = RefundCalculator.Quote(policy, 333.33m, Departure, Departure.AddHours(-10));
 
         Assert.Equal(50.00m, quote.DeductionAmount);
@@ -90,7 +90,7 @@ public sealed partial class RefundPolicyTests
         var section = CancellationSection().Match(File.ReadAllText(path)).Groups["body"].Value;
         var bullets = section.Split('\n').Select(line => line.Trim()).Where(line => line.StartsWith("- ", StringComparison.Ordinal)).ToList();
 
-        // "… X saat veya daha fazla varsa: kesintisiz iade" ya da "… %Y kesinti" → (X, Y).
+        // "… X saat veya daha fazla varsa: kesintisiz iade" or "… %Y kesinti" → (X, Y).
         var documented = bullets
             .Select(line => (Line: line, Threshold: ThresholdPhrase().Match(line)))
             .Where(x => x.Threshold.Success)
@@ -110,7 +110,7 @@ public sealed partial class RefundPolicyTests
         Assert.NotEmpty(documented);
         Assert.Equal(documented, configured);
 
-        // Son madde: "Kalkışa Z saatten az kaldıysa: iade yapılmaz" ve Z en düşük eşiktir.
+        // Last item: "Kalkışa Z saatten az kaldıysa: iade yapılmaz" and Z is the lowest threshold.
         var noRefund = NoRefundPhrase().Match(section);
         Assert.True(noRefund.Success);
         Assert.Equal(configured.Min(x => x.Hours), double.Parse(noRefund.Groups["hours"].Value, CultureInfo.InvariantCulture));
@@ -127,7 +127,7 @@ public sealed partial class RefundPolicyTests
             .Get<RefundPolicyOptions>() ?? throw new InvalidOperationException("Refunds bölümü okunamadı.");
     }
 
-    // [GeneratedRegex]: desen derleme zamanında koda çevrilir (çalışma zamanında yorumlanmaz).
+    // [GeneratedRegex]: the pattern is turned into code at compile time (not interpreted at run time).
     [GeneratedRegex(@"## İptal süreleri ve kesinti oranları(?<body>.*?)(\n## |\z)", RegexOptions.Singleline)]
     private static partial Regex CancellationSection();
 

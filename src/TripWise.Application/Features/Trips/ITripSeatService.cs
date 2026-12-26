@@ -2,9 +2,9 @@ using TripWise.Application.Common.Results;
 
 namespace TripWise.Application.Features.Trips;
 
-/// <summary>Bir seferin koltukları. <c>TripsController</c> ve asistanın <c>list_seats</c> aracı çağırır.</summary>
+/// <summary>The seats of a trip. Called by <c>TripsController</c> and the assistant's <c>list_seats</c> tool.</summary>
 public interface ITripSeatService
 {
-    /// <summary>Koltuk numarasına göre sıralı liste; sefer yoksa <c>trip.not_found</c>.</summary>
+    /// <summary>List ordered by seat number; <c>trip.not_found</c> if the trip does not exist.</summary>
     Task<Result<IReadOnlyList<TripSeatDto>>> ListAsync(Guid tripId, TripSeatFilter filter, CancellationToken cancellationToken);
 }

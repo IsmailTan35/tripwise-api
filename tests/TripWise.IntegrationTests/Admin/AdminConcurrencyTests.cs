@@ -10,8 +10,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Admin;
 
 /// <summary>
-/// İyimser eşzamanlılık (RowVersion): iki yönetici aynı kaydı okur, ikisi de günceller. İlki kazanır; ikincisi
-/// eski sürümü gönderdiği için 409 alır ve ilkinin değişikliği ezilmez ("kayıp güncelleme" olmaz).
+/// Optimistic concurrency (RowVersion): two admins read the same record and both update it. The first wins; the second
+/// gets 409 because it sends the old version, and the first one's change is not overwritten (no "lost update").
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class AdminConcurrencyTests(TripWiseApiFactory factory) : AdminTestBase(factory)
@@ -24,7 +24,7 @@ public sealed class AdminConcurrencyTests(TripWiseApiFactory factory) : AdminTes
     {
         var url = $"/api/admin/companies/{PoyrazId}";
 
-        // İki istemci aynı sürümü okur.
+        // Two clients read the same version.
         var readByFirst = (await Admin.GetFromJsonAsync<AdminCompanyDto>(url, Json, Ct))!;
         var readBySecond = (await PoyrazAdmin.GetFromJsonAsync<AdminCompanyDto>(url, Json, Ct))!;
         Assert.Equal(readByFirst.RowVersion, readBySecond.RowVersion);
@@ -35,12 +35,12 @@ public sealed class AdminConcurrencyTests(TripWiseApiFactory factory) : AdminTes
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
         await AssertConflictAsync(second);
 
-        // İlkinin yazdığı duruyor; sürüm ilerledi.
+        // What the first one wrote is still there; the version advanced.
         var after = (await Admin.GetFromJsonAsync<AdminCompanyDto>(url, Json, Ct))!;
         Assert.Equal("Poyraz Birinci", after.Name);
         Assert.NotEqual(readByFirst.RowVersion, after.RowVersion);
 
-        // İkinci istemci güncel sürümü okuyup yeniden denerse başarılı olur.
+        // If the second client reads the current version and retries, it succeeds.
         var retry = await PoyrazAdmin.PutAsJsonAsync(url, new { name = "Poyraz İkinci", isActive = true, rowVersion = after.RowVersion }, Ct);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
     }
@@ -51,7 +51,7 @@ public sealed class AdminConcurrencyTests(TripWiseApiFactory factory) : AdminTes
         var bus = await CreateBusAsync(PoyrazAdmin, PoyrazId, "34 PYZ 970", amenities: ["wifi"]);
         var url = $"/api/admin/buses/{bus.Id}";
 
-        // İlk güncelleme yalnızca olanakları değiştirir (ara tablo); yine de otobüsün sürümü ilerlemelidir.
+        // The first update only changes the amenities (join table); the bus's version must still advance.
         var first = await Admin.PutAsJsonAsync(
             url,
             new { plateNumber = bus.PlateNumber, model = bus.Model, amenityCodes = FirstAmenities, isActive = true, rowVersion = bus.RowVersion },
@@ -105,8 +105,8 @@ public sealed class AdminConcurrencyTests(TripWiseApiFactory factory) : AdminTes
         Assert.Equal(Departure(2, 10), after.DepartureAt);
         Assert.Equal(450, after.BasePrice);
 
-        // İptal de satırı değiştirir: iptalden önce okunan sürümle güncelleme yapılamaz, ama burada sefer artık
-        // düzenlenemez olduğu için daha anlamlı hata döner.
+        // Cancelling also changes the row: an update with the version read before the cancel cannot go through, but here
+        // a more meaningful error is returned because the trip is no longer editable.
         (await Admin.PostAsync($"{url}/cancel", null, Ct)).EnsureSuccessStatusCode();
         var cancelled = (await Admin.GetFromJsonAsync<AdminTripDto>(url, Json, Ct))!;
         Assert.NotEqual(after.RowVersion, cancelled.RowVersion);
@@ -133,14 +133,14 @@ public sealed class AdminConcurrencyTests(TripWiseApiFactory factory) : AdminTes
             Assert.True((await response.ReadProblemAsync()).GetProperty("errors").TryGetProperty("rowVersion", out _));
         }
 
-        // Yanlış uzunlukta (8 bayt olmayan) ya da base64 olmayan değer de 400'dür; 409 ya da 500 değil.
+        // A value of the wrong length (not 8 bytes) or not base64 is also 400; not 409 or 500.
         var wrongLength = await Admin.PutAsJsonAsync($"/api/admin/companies/{PoyrazId}", new { name = "Poyraz Turizm", isActive = true, rowVersion = new byte[3] }, Ct);
         var notBase64 = await Admin.PutAsJsonAsync($"/api/admin/companies/{PoyrazId}", new { name = "Poyraz Turizm", isActive = true, rowVersion = "base64-degil!" }, Ct);
 
         Assert.Equal(HttpStatusCode.BadRequest, wrongLength.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, notBase64.StatusCode);
 
-        // Hiçbiri veriyi değiştirmedi.
+        // None of them changed the data.
         Assert.Equal(bus.RowVersion, (await Admin.GetFromJsonAsync<BusDto>($"/api/admin/buses/{bus.Id}", Json, Ct))!.RowVersion);
     }
 

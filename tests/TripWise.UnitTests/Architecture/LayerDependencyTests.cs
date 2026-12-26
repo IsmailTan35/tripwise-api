@@ -8,8 +8,8 @@ using TripWise.Infrastructure;
 namespace TripWise.UnitTests.Architecture;
 
 /// <summary>
-/// Clean Architecture'ın bağımlılık yönünü derlenmiş derlemeler üzerinden doğrular. Bir katman yasak bir
-/// katmana başvurmaya başlarsa (ör. Domain'e EF Core eklenirse) bu testler kırılır.
+/// Verifies Clean Architecture's dependency direction on the compiled assemblies. If a layer starts referencing a
+/// forbidden layer (e.g. EF Core is added to Domain) these tests break.
 /// </summary>
 public sealed class LayerDependencyTests
 {
@@ -26,7 +26,7 @@ public sealed class LayerDependencyTests
 
         Assert.DoesNotContain(references, name => name.StartsWith("TripWise.", StringComparison.Ordinal));
 
-        // Domain yalnızca .NET'in temel kitaplığını kullanır: EF Core, ASP.NET, SqlClient, FluentValidation yok.
+        // Domain uses only .NET's base library: no EF Core, ASP.NET, SqlClient or FluentValidation.
         Assert.All(references, name => Assert.True(
             name.StartsWith("System.", StringComparison.Ordinal) || name is "netstandard" or "mscorlib",
             $"Domain beklenmeyen bir derlemeye başvuruyor: {name}"));

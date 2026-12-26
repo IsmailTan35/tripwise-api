@@ -1,9 +1,9 @@
 namespace TripWise.Application.Common.Ai;
 
 /// <summary>
-/// Model sunucusuna (Ollama) ulaşılamadığında ya da sunucu isteği yerine getiremediğinde fırlatılır: bağlantı
-/// reddi, zaman aşımı, yüklü olmayan model. AI istemci sarmalayıcıları sağlayıcıya özgü hataları bu tek tipe çevirir;
-/// böylece üst katmanlar (arama, cevap üretme, asistan) HTTP ya da Ollama ayrıntısını bilmeden 503 dönebilir.
+/// Thrown when the model server (Ollama) cannot be reached or cannot fulfil the request: connection
+/// refused, timeout, model not loaded. The AI client wrappers translate provider-specific errors into this single type,
+/// so the upper layers (search, answer generation, assistant) can return 503 without knowing HTTP or Ollama details.
 /// </summary>
 public sealed class AiUnavailableException : Exception
 {

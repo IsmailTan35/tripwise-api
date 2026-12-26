@@ -6,15 +6,15 @@ using TripWise.Application.Features.Trips;
 namespace TripWise.AI.Assistant;
 
 /// <summary>
-/// Asistanın sistem istemi. Kurallar değerlendirme setiyle (<c>eval/assistant_eval.jsonl</c>) sınanır; değiştirince
-/// ölçümü yeniden çalıştırın. İstem bir güvenlik sınırı değildir: asıl korumalar koddadır (ödeme aracı yok,
-/// parametre doğrulama, çıktı denetimi); istem yalnızca modelin doğru davranma olasılığını artırır.
+/// The assistant's system prompt. The rules are tested with the evaluation set (<c>eval/assistant_eval.jsonl</c>); rerun the
+/// measurement after changing them. The prompt is not a security boundary: the real protections are in code (no payment tool,
+/// parameter validation, output checking); the prompt only raises the odds that the model behaves correctly.
 /// </summary>
 internal static class AssistantPrompt
 {
     /// <summary>
-    /// Takvimde listelenen gün sayısı. Yedi günde her gün adı tam bir kez geçer: "Cuma" denince seçilecek satır tektir.
-    /// On dört günlük takvimde iki "Cuma" satırı vardı ve ölçümde modeller ikincisini seçti.
+    /// Number of days listed in the calendar. In seven days each day name appears exactly once: for "Cuma" there is a single row to pick.
+    /// The fourteen-day calendar had two "Cuma" rows and in the measurement the models picked the second one.
     /// </summary>
     private const int CalendarDays = 7;
 
@@ -45,9 +45,9 @@ internal static class AssistantPrompt
         """;
 
     /// <summary>
-    /// İstemi o anki tarihle kurar. Göreli tarihleri ("Cuma akşamı", "yarın") model çözer; model bugünün tarihini
-    /// bilemeyeceği ve küçük modeller gün hesabında hata yaptığı için iki haftalık takvim hazır verilir: modelin işi
-    /// hesaplamak değil, listeden doğru satırı seçmektir.
+    /// Builds the prompt with the current date. Relative dates ("Cuma akşamı", "yarın") are resolved by the model; since the model cannot
+    /// know today's date and small models make mistakes in day arithmetic, a ready-made two-week calendar is supplied: the model's job
+    /// is not to calculate but to pick the right row from the list.
     /// </summary>
     public static string Build(TimeProvider timeProvider)
     {
@@ -67,7 +67,7 @@ internal static class AssistantPrompt
                 0 => " (bugün)",
                 1 => " (yarın)",
                 2 => " (öbür gün)",
-                // "3 gün sonra" küçük modellerin en sık şaşırdığı ifadeydi; sayıyı hazır vermek hesabı ortadan kaldırır.
+                // "3 gün sonra" was the phrase small models tripped on most often; supplying the number removes the arithmetic.
                 _ => string.Create(CultureInfo.InvariantCulture, $" ({offset} gün sonra)"),
             };
 
@@ -77,6 +77,6 @@ internal static class AssistantPrompt
         return Template.Replace("{{CALENDAR}}", calendar.ToString(), StringComparison.Ordinal);
     }
 
-    // "dddd" biçimi tr-TR kültürüyle gün adını Türkçe verir ("Cuma").
+    // The "dddd" format with the tr-TR culture yields the day name in Turkish ("Cuma").
     private static string DayName(DateOnly day) => day.ToString("dddd", Turkish);
 }

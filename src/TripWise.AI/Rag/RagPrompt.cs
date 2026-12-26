@@ -5,7 +5,7 @@ using TripWise.Application.Features.Knowledge;
 
 namespace TripWise.AI.Rag;
 
-/// <summary>Cevap üretme istemi. Kurallar değerlendirme setiyle sınanır; değiştirince ölçümü yeniden çalıştırın.</summary>
+/// <summary>Answer generation prompt. The rules are tested with the evaluation set; rerun the measurement after changing them.</summary>
 internal static class RagPrompt
 {
     public const string System =
@@ -39,8 +39,8 @@ internal static class RagPrompt
                 .Append('\n');
         }
 
-        // RagLLM dersi: dil ve kaynağa bağlılık hatırlatması yalnızca sistem isteminde kalınca küçük model
-        // uymuyordu; aynı hatırlatma kullanıcı mesajının sonuna da eklenir (model en son okuduğuna daha çok uyar).
+        // RagLLM lesson: when the language and source-grounding reminder lived only in the system prompt the small model
+        // did not follow it; the same reminder is also appended to the end of the user message (the model follows what it read last more closely).
         user.Append("\nSORU: ").Append(question.Trim()).Append('\n')
             .Append("\nHatırlatma: Yalnızca yukarıdaki kaynaklara dayan, sayıları kaynaktaki gibi aynen yaz, ")
             .Append("kaynaklar konudan hiç söz etmiyorsa answerable=false de (\"hayır, yapılamaz\" da bir cevaptır). Cevabı sorunun yazıldığı dilde ver.");

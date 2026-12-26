@@ -4,8 +4,8 @@ using TripWise.Application.Common.DependencyInjection;
 namespace TripWise.Api.Installers;
 
 /// <summary>
-/// ASP.NET'in hazır durum kodu → ProblemDetails başlığı tablosunda 402 yoktur; eklenmezse "kart reddedildi"
-/// yanıtı <c>title</c> ve <c>type</c> alanları olmadan döner.
+/// ASP.NET's built-in status code → ProblemDetails title table has no 402; unless it is added, the "card declined"
+/// response is returned without the <c>title</c> and <c>type</c> fields.
 /// </summary>
 internal sealed class PaymentProblemDetailsInstaller : IServiceInstaller
 {

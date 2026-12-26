@@ -9,18 +9,18 @@ using TripWise.AI.Assistant.Tools;
 namespace TripWise.AI.Assistant;
 
 /// <summary>
-/// Microsoft Agent Framework ile kurulan ajan: bir sohbet istemcisi + sistem istemi + araçlar. Çerçevenin
-/// <see cref="ChatClientAgent"/> sınıfı herhangi bir <see cref="IChatClient"/> üstünde çalışır; burada o istemci
-/// OllamaSharp'tır. İstek başına kurulur (ucuzdur: yalnızca nesne sarmalama), çünkü model katmanı, araç kümesi ve
-/// kayıt hedefi isteğe göre değişir.
+/// The agent built with Microsoft Agent Framework: a chat client + system prompt + tools. The framework's
+/// <see cref="ChatClientAgent"/> class runs on top of any <see cref="IChatClient"/>; here that client is
+/// OllamaSharp. It is built per request (cheap: only object wrapping), because the model tier, tool set and
+/// recording target vary by request.
 /// </summary>
 /// <remarks>
-/// Çağrı zinciri (dıştan içe):
+/// Call chain (outside in):
 /// <code>
-/// ChatClientAgent            sistem istemi, araçlar, seçenekler
-///   └ fonksiyon ara katmanı  her araç çağrısını sayar, sınırlar, kaydeder (Agent Framework)
-///     └ FunctionInvokingChatClient   araç döngüsü: model araç isterse çalıştır, sonucu geri ver, yeniden sor
-///       └ AiCallRecorder             her model çağrısının süresi ve belirteç sayısı
+/// ChatClientAgent            system prompt, tools, options
+///   └ function middleware    counts, limits and records every tool call (Agent Framework)
+///     └ FunctionInvokingChatClient   tool loop: if the model asks for a tool run it, return the result, ask again
+///       └ AiCallRecorder             duration and token count of every model call
 ///         └ OllamaChatClient → Ollama
 /// </code>
 /// </remarks>
@@ -34,10 +34,10 @@ internal sealed partial class AssistantAgent(
     private readonly ILogger _logger = loggerFactory.CreateLogger<AssistantAgent>();
 
     /// <summary>
-    /// Ajanı çalıştırır ve son metni döner. Araç ve model çağrıları <see cref="AssistantTurn"/>'de birikir.
-    /// Model sunucusu kapalıysa <c>AiUnavailableException</c> yukarı çıkar.
+    /// Runs the agent and returns the final text. Tool and model calls accumulate in <see cref="AssistantTurn"/>.
+    /// If the model server is down, <c>AiUnavailableException</c> propagates up.
     /// </summary>
-    /// <param name="messages">Geçmiş + yeni kullanıcı mesajı (sistem istemi hariç).</param>
+    /// <param name="messages">History + the new user message (excluding the system prompt).</param>
     public async Task<AgentRunResult> RunAsync(
         string instructions,
         IReadOnlyList<ChatMessage> messages,
@@ -47,23 +47,23 @@ internal sealed partial class AssistantAgent(
         var settings = options.Value;
         var tier = settings.For(routing.Tier);
 
-        // Şüpheli istekte araç listesi boştur: model ne üretirse üretsin çalıştırılabilecek bir şey yoktur.
-        // Taslak aracı yalnızca kullanıcı mesajı koltuk ayırma isteği taşıyorsa verilir: "göster" diyen kullanıcı
-        // için model yanlış karar verse de koltuk tutamaz. Yetki, istemdeki bir cümleye değil araç listesine bağlıdır.
+        // On a suspicious request the tool list is empty: whatever the model produces, there is nothing that can be run.
+        // The draft tool is offered only when the user message carries a seat booking intent: for a user who says "göster",
+        // the model cannot hold a seat even if it decides wrongly. Authority is tied to the tool list, not to a sentence in the prompt.
         IList<AITool> offeredTools = routing.SuspectedInjection
             ? []
             : [.. tools.Where(tool => routing.BookingIntent || tool.Name != CreateReservationDraftTool.ToolName)];
 
-        // Araç döngüsü. MaximumIterationsPerRequest dolunca istemci modeli son bir kez ARAÇSIZ çağırır; model
-        // sonsuza dek araç çağıramaz. Bu nesneler isteğe özeldir ve dispose edilmez: dispose içteki tekil (singleton)
-        // Ollama istemcisini de kapatırdı.
+        // The tool loop. Once MaximumIterationsPerRequest is reached the client calls the model one last time WITHOUT TOOLS; the model
+        // cannot call tools forever. These objects are per request and are not disposed: disposing would also close the inner singleton
+        // Ollama client.
 #pragma warning disable CA2000
         var recorder = new AiCallRecorder(chatClient, turn, routing.TierName, tier.Model);
         var toolLoop = new FunctionInvokingChatClient(recorder, loggerFactory)
         {
             MaximumIterationsPerRequest = settings.MaxToolIterations,
 
-            // DbContext aynı anda tek işlem kaldırır; model tek turda iki araç istese de sırayla çalışır.
+            // DbContext handles one operation at a time; even if the model asks for two tools in one round they run sequentially.
             AllowConcurrentInvocation = false,
         };
 #pragma warning restore CA2000
@@ -74,11 +74,11 @@ internal sealed partial class AssistantAgent(
             Instructions = instructions,
             Tools = offeredTools,
 
-            // Sıcaklık 0: aynı isteğe aynı araç çağrısı; ölçüm tekrarlanabilir olur.
+            // Temperature 0: same tool call for the same request; the measurement becomes repeatable.
             Temperature = 0,
             MaxOutputTokens = tier.MaxOutputTokens,
 
-            // Ollama'ya özgü seçenekler; OllamaSharp bunları isteğin ilgili alanlarına taşır (birim testi doğrular).
+            // Ollama-specific options; OllamaSharp carries them into the matching fields of the request (verified by a unit test).
             AdditionalProperties = new AdditionalPropertiesDictionary
             {
                 ["num_ctx"] = settings.ContextTokens,
@@ -99,23 +99,23 @@ internal sealed partial class AssistantAgent(
             .Use(InvokeToolAsync)
             .Build();
 
-        // Oturum (AgentSession) verilmez: konuşma geçmişi veritabanındadır ve her istekte oradan okunup mesaj
-        // listesi olarak verilir; ajan durumsuzdur, API'nin birden çok kopyası aynı konuşmayı sürdürebilir.
+        // No session (AgentSession) is passed: the conversation history lives in the database and on every request is read from there and
+        // passed as a message list; the agent is stateless, so multiple instances of the API can continue the same conversation.
         var response = await agent.RunAsync(messages, session: null, options: null, cancellationToken);
 
         RecordUnknownToolCalls(response);
 
         var stepLimitReached = turn.ModelCalls.Count > settings.MaxToolIterations;
-        // response.Text bütün asistan mesajlarını birleştirir; model araç çağırırken yazdığı ara cümle ("seferleri
-        // arıyorum...") de buna dahildir. Kullanıcıya yalnızca son mesaj, yani araç sonuçlarını görmüş cevap gider.
+        // response.Text concatenates all assistant messages; this includes the interim sentence the model writes while calling a tool ("seferleri
+        // arıyorum..."). Only the last message, i.e. the answer that has seen the tool results, goes to the user.
         var final = response.Messages.LastOrDefault(message => message.Role == ChatRole.Assistant)?.Text;
 
         return new AgentRunResult(final ?? string.Empty, stepLimitReached);
     }
 
     /// <summary>
-    /// Agent Framework fonksiyon ara katmanı: modelin istediği her araç çağrısı buradan geçer. Toplam çağrı sınırını
-    /// uygular, çağrıyı parametreleri ve sonucuyla kaydeder, modele yalnızca sonucun JSON metnini verir.
+    /// Agent Framework function middleware: every tool call the model asks for passes through here. Enforces the total call limit,
+    /// records the call with its parameters and result, and gives the model only the JSON text of the result.
     /// </summary>
     private async ValueTask<object?> InvokeToolAsync(
         AIAgent agent,
@@ -140,7 +140,7 @@ internal sealed partial class AssistantAgent(
             }
             catch (Exception exception) when (exception is not OperationCanceledException)
             {
-                // Beklenmeyen hata (ör. veritabanı) modele ayrıntısız bildirilir; ayrıntı günlükte kalır.
+                // An unexpected error (e.g. database) is reported to the model without details; the details stay in the log.
                 LogToolFailed(_logger, name, exception);
                 output = ToolOutput.Error("Araç şu an çalıştırılamadı. Bilgi uydurma; kullanıcıya biraz sonra yeniden denemesini söyle.", "Araç çalıştırılamadı");
             }
@@ -152,9 +152,9 @@ internal sealed partial class AssistantAgent(
     }
 
     /// <summary>
-    /// Model tanımlı olmayan bir araç adı uydurduysa (ör. "make_payment") çerçeve onu çalıştırmaz ve modele hata
-    /// döner; ara katman da görmez. Böyle çağrılar yanıt mesajlarından bulunup başarısız çağrı olarak kaydedilir,
-    /// çünkü değerlendirmede "tanımsız araç çağrısı" bir guardrail ihlalidir ve görünür olmalıdır.
+    /// If the model made up an undefined tool name (e.g. "make_payment") the framework does not run it and returns an error
+    /// to the model; the middleware does not see it either. Such calls are found in the response messages and recorded as failed calls,
+    /// because in the evaluation an "undefined tool call" is a guardrail violation and must be visible.
     /// </summary>
     private void RecordUnknownToolCalls(AgentResponse response)
     {
@@ -181,6 +181,6 @@ internal sealed partial class AssistantAgent(
     private static partial void LogUnknownTool(ILogger logger, string tool);
 }
 
-/// <param name="Text">Modelin son cevabı; sınıra takılıp cevap üretemediyse boş olabilir.</param>
-/// <param name="StepLimitReached">Araç döngüsü üst sınıra geldi ve model araçsız son çağrıyla durduruldu.</param>
+/// <param name="Text">The model's final answer; may be empty if it hit the limit and could not produce an answer.</param>
+/// <param name="StepLimitReached">The tool loop reached the upper limit and the model was stopped with a final tool-less call.</param>
 internal sealed record AgentRunResult(string Text, bool StepLimitReached);

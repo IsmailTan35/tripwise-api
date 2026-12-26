@@ -9,8 +9,8 @@ internal sealed class NotificationsInstaller : IServiceInstaller
 {
     public void Install(IServiceCollection services, IConfiguration configuration)
     {
-        // Aynı arayüze birden çok kayıt: outbox işi IEnumerable<IOutboxMessageHandler> alır ve türe göre seçer.
-        // Yeni mesaj türü eklemek = yeni işleyici sınıfı + burada tek satır.
+        // Multiple registrations for the same interface: the outbox job takes IEnumerable<IOutboxMessageHandler> and picks by type.
+        // Adding a new message type = a new handler class + one line here.
         services.AddScoped<IOutboxMessageHandler, TicketIssuedEmailHandler>();
         services.AddScoped<IOutboxMessageHandler, ReservationCancelledEmailHandler>();
     }

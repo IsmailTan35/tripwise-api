@@ -1,5 +1,5 @@
-# Grafana pano sağlayıcısı: "dashboards" klasöründeki JSON dosyalarını açılışta yükler ve değişince günceller.
-# Panolar repoda sürümlenir; arayüzde yapılan değişiklik kalıcı değildir (JSON'u dışa aktarıp buraya yazın).
+# Grafana dashboard provider: loads the JSON files in the "dashboards" folder on startup and updates them when they change.
+# Dashboards are versioned in the repository; a change made in the UI is not persistent (export the JSON and write it here).
 apiVersion: 1
 
 providers:

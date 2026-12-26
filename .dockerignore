@@ -8,7 +8,7 @@
 .env
 .env.*
 docs
-# Politika belgeleri RAG içe aktarması için imaja girer; docs altındaki diğer her şey dışarıda kalır.
+# The policy documents go into the image for RAG ingestion; everything else under docs stays out.
 !docs/policies
 eval
 tests

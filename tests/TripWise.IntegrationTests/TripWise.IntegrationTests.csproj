@@ -7,7 +7,7 @@
     <ProjectReference Include="..\..\src\TripWise.Api\TripWise.Api.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <!-- Sahte sohbet modeli birim testleriyle ortaktır; tek kopya iki projede derlenir. -->
+    <!-- The fake chat model is shared with the unit tests; a single copy is compiled into both projects. -->
     <Compile Include="..\TripWise.UnitTests\Assistant\ScriptedChatClient.cs" Link="Assistant\ScriptedChatClient.cs" />
   </ItemGroup>
   <ItemGroup>

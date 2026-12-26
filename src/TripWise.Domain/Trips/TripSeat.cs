@@ -4,9 +4,9 @@ using TripWise.Domain.Companies;
 namespace TripWise.Domain.Trips;
 
 /// <summary>
-/// Bir seferdeki tek koltuğun durumu. Eşzamanlı satışa karşı son savunma hattı
-/// <see cref="RowVersion"/> sütunudur: iki işlem aynı satırı güncellerse ikincisi
-/// <c>DbUpdateConcurrencyException</c> alır (iyimser eşzamanlılık).
+/// The state of a single seat on a trip. The last line of defence against concurrent sales is
+/// the <see cref="RowVersion"/> column: if two operations update the same row, the second one
+/// gets <c>DbUpdateConcurrencyException</c> (optimistic concurrency).
 /// </summary>
 public sealed class TripSeat : Entity
 {
@@ -31,18 +31,18 @@ public sealed class TripSeat : Entity
 
     public decimal Price { get; private set; }
 
-    /// <summary>Koltuğu geçici olarak tutan kullanıcı (yalnızca Held durumunda dolu).</summary>
+    /// <summary>The user temporarily holding the seat (set only in the Held state).</summary>
     public Guid? HeldByUserId { get; private set; }
 
     public DateTime? HeldUntil { get; private set; }
 
     /// <summary>
-    /// SQL Server'ın her güncellemede kendiliğinden değiştirdiği sürüm damgası (rowversion).
-    /// Uygulama bu değeri yazmaz, yalnızca okur.
+    /// The version stamp (rowversion) that SQL Server changes automatically on every update.
+    /// The application does not write this value, it only reads it.
     /// </summary>
     public byte[] RowVersion { get; private set; } = [];
 
-    /// <summary>Satılmamış koltuğun fiyatını değiştirir (sefer fiyatı güncellenince).</summary>
+    /// <summary>Changes the price of an unsold seat (when the trip price is updated).</summary>
     internal void ChangePrice(decimal price)
     {
         if (Status == TripSeatStatus.Sold)
@@ -58,7 +58,7 @@ public sealed class TripSeat : Entity
         Price = Money.Round(price);
     }
 
-    /// <summary>Koltuk şu an alınabilir mi? Süresi dolmuş tutma, boş sayılır.</summary>
+    /// <summary>Can the seat be taken right now? An expired hold counts as free.</summary>
     public bool IsAvailableAt(DateTime utcNow) =>
         Status == TripSeatStatus.Available || (Status == TripSeatStatus.Held && HeldUntil <= utcNow);
 
@@ -82,7 +82,7 @@ public sealed class TripSeat : Entity
         HeldUntil = heldUntil;
     }
 
-    /// <summary>Tutulan koltuğu, tutan kullanıcı adına satılmış yapar.</summary>
+    /// <summary>Marks a held seat as sold on behalf of the user holding it.</summary>
     public void Sell(Guid userId, DateTime utcNow)
     {
         if (Status != TripSeatStatus.Held || HeldByUserId != userId)
@@ -99,7 +99,7 @@ public sealed class TripSeat : Entity
         HeldUntil = null;
     }
 
-    /// <summary>Tutmayı ya da satışı geri alır (süre dolması, iptal, iade).</summary>
+    /// <summary>Reverts the hold or the sale (expiration, cancellation, refund).</summary>
     public void Release()
     {
         Status = TripSeatStatus.Available;

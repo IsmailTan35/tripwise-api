@@ -3,7 +3,7 @@ using TripWise.Infrastructure.BackgroundJobs;
 
 namespace TripWise.UnitTests.BackgroundJobs;
 
-/// <summary>Arka plan işlerinin ortak döngüsü: bir turun hatası işi (ve süreci) durdurmaz.</summary>
+/// <summary>The shared loop of the background jobs: one round's error does not stop the job (or the process).</summary>
 public sealed class PeriodicBackgroundJobTests
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -16,13 +16,13 @@ public sealed class PeriodicBackgroundJobTests
         await job.StartAsync(Ct);
         await job.WaitForRoundsAsync(6);
 
-        // İlk üç tur hata fırlattı; iş yine de dördüncü ve sonraki turları attı ve görevi hâlâ yaşıyor.
+        // The first three rounds threw; the job still ran the fourth and later rounds and its task is still alive.
         Assert.True(job.Rounds >= 6);
         Assert.False(job.ExecuteTask!.IsCompleted);
 
         await job.StopAsync(Ct);
 
-        // Kapanış olağan: görev hatayla değil, başarıyla bitti (host'u düşürecek bir exception dışarı çıkmadı).
+        // Shutdown is normal: the task ended successfully, not with an error (no exception that would bring down the host escaped).
         Assert.True(job.ExecuteTask.IsCompletedSuccessfully);
     }
 
@@ -40,7 +40,7 @@ public sealed class PeriodicBackgroundJobTests
     [Fact]
     public async Task A_round_that_reports_more_work_is_repeated_without_waiting_for_the_next_tick()
     {
-        // Aralık bir saat: ikinci tik test süresince gelmez. İlk üç tur "daha iş var" der.
+        // The interval is one hour: the second tick does not arrive during the test. The first three rounds say "there is more work".
         using var job = new ScriptedJob(round => round < 4, interval: TimeSpan.FromHours(1));
 
         await job.RunTickAsync(Ct);
@@ -51,7 +51,7 @@ public sealed class PeriodicBackgroundJobTests
     [Fact]
     public async Task A_tick_stops_draining_after_a_bounded_number_of_rounds()
     {
-        // Hep "daha iş var" diyen bir iş sonsuza kadar dönmez; tur sınırına gelince bir sonraki tike bırakır.
+        // A job that always says "there is more work" does not loop forever; on reaching the round limit it defers to the next tick.
         using var job = new ScriptedJob(_ => true, interval: TimeSpan.FromHours(1));
 
         await job.RunTickAsync(Ct);

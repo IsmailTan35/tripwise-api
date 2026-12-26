@@ -17,19 +17,19 @@ using TripWise.Domain.Reservations;
 namespace TripWise.Application.Features.Payments;
 
 /// <summary>
-/// İdempotent ödeme. Akış dört adımdır ve her adımın yarışa karşı kendi koruması vardır:
+/// Idempotent payment. The flow has four steps and each step has its own protection against races:
 /// <list type="number">
-/// <item><b>Anahtarı sahiplen.</b> <c>IdempotencyRecord</c> satırı eklenir; <c>(UserId, Key)</c> benzersiz indeksi
-/// aynı anahtarla gelen eşzamanlı isteklerden yalnızca birinin geçmesini sağlar. Diğerleri var olan satırı okur:
-/// istek özeti farklıysa 422, yanıt saklanmışsa aynı yanıt, işlem sürüyorsa 409.</item>
-/// <item><b>Rezervasyonu sahiplen.</b> <c>Pending</c> durumunda bir <c>Payment</c> satırı eklenir; "rezervasyon
-/// başına en çok bir bekleyen ödeme" filtreli benzersiz indeksi, FARKLI anahtarlarla gelen iki isteğin (çift
-/// tıklama) ikisinin birden tahsilata gitmesini engeller.</item>
-/// <item><b>Tahsil et.</b> Sağlayıcı çağrısı sırasında açık veritabanı transaction'ı yoktur (dış çağrı saniyeler
-/// sürebilir; o sürede kilit ve bağlantı tutulmaz). Sağlayıcıya da bir idempotency anahtarı gider.</item>
-/// <item><b>Kesinleştir.</b> Ödeme, rezervasyon, koltuklar, outbox mesajı ve saklanan yanıt TEK transaction'da
-/// yazılır. Bu yazım <c>RowVersion</c> çakışmasıyla düşerse (tahsilat sürerken süre doldu ve koltuk başkasına
-/// geçti) tahsilat sağlayıcıdan iade edilir.</item>
+/// <item><b>Claim the key.</b> An <c>IdempotencyRecord</c> row is inserted; the unique index on <c>(UserId, Key)</c>
+/// lets only one of the concurrent requests with the same key through. The others read the existing row:
+/// 422 if the request hash differs, the same response if one is stored, 409 if the operation is in progress.</item>
+/// <item><b>Claim the reservation.</b> A <c>Payment</c> row in the <c>Pending</c> state is inserted; the filtered unique
+/// index "at most one pending payment per reservation" prevents two requests with DIFFERENT keys (a double
+/// click) from both going on to charge.</item>
+/// <item><b>Charge.</b> No database transaction is open during the provider call (the external call can take
+/// seconds; no lock or connection is held during that time). The provider also receives an idempotency key.</item>
+/// <item><b>Confirm.</b> The payment, reservation, seats, outbox message and stored response are written in ONE
+/// transaction. If this write fails with a <c>RowVersion</c> conflict (the hold expired during the charge and the seat
+/// went to someone else) the charge is refunded at the provider.</item>
 /// </list>
 /// </summary>
 internal sealed partial class PaymentService(
@@ -67,8 +67,8 @@ internal sealed partial class PaymentService(
     }
 
     /// <summary>
-    /// Ölçüm noktası: her ödeme isteği tam bir kez sayılır. Yeniden oynatılan yanıt "ödeme sonucu" sayılmaz (yeni bir
-    /// deneme değildir); ayrı bir sayaca gider.
+    /// Measurement point: every payment request is counted exactly once. A replayed response does not count as a "payment
+    /// outcome" (it is not a new attempt); it goes to a separate counter.
     /// </summary>
     private static void RecordOutcome(PaymentOutcome outcome)
     {
@@ -119,14 +119,14 @@ internal sealed partial class PaymentService(
         }
         catch
         {
-            // Beklenmeyen hata (ör. veritabanı koptu): anahtar ve bekleyen ödeme serbest bırakılır ki istemci aynı
-            // anahtarla yeniden deneyebilsin. Tahsilat yapılmışsa bile sağlayıcı aynı anahtar için tekrar çekmez.
+            // Unexpected error (e.g. the database dropped): the key and the pending payment are released so the client can
+            // retry with the same key. Even if the charge went through, the provider will not charge again for the same key.
             await AbandonAsync(attempt);
             throw;
         }
     }
 
-    // ---- 1. adım: anahtarı sahiplen -------------------------------------------------------------------------
+    // ---- step 1: claim the key ------------------------------------------------------------------------------
 
     private async Task<(IdempotencyRecord? Record, PaymentOutcome? Outcome)> ClaimAsync(
         Guid userId,
@@ -150,8 +150,8 @@ internal sealed partial class PaymentService(
 
         try
         {
-            // "Önce bak, yoksa ekle" YAPILMAZ: iki istek aynı anda bakıp ikisi de "yok" görebilir. Doğrudan eklenir;
-            // yarışı benzersiz indeks çözer ve kaybeden benzersizlik ihlali alır.
+            // "Check first, insert if missing" is NOT done: two requests can check at once and both see "missing". It is
+            // inserted directly; the unique index settles the race and the loser gets a uniqueness violation.
             await db.SaveChangesAsync(cancellationToken);
             return (record, null);
         }
@@ -166,7 +166,7 @@ internal sealed partial class PaymentService(
 
         if (existing is null)
         {
-            // İlk istek tam bu arada bitti ve anahtarı bıraktı (ör. zaman aşımı). İstemci yeniden dener.
+            // The first request finished right in between and released the key (e.g. a timeout). The client retries.
             return (null, Fresh(PaymentErrors.InProgress()));
         }
 
@@ -186,8 +186,8 @@ internal sealed partial class PaymentService(
             return (null, Fresh(PaymentErrors.InProgress()));
         }
 
-        // Kayıt "işlem sürüyor" diyor ama çok eski: sahibi ölmüş (süreç çökmüş) kabul edilir ve işlem devralınır.
-        // Koşullu UPDATE atomiktir: aynı anda devralmaya çalışan iki istekten yalnızca biri 1 satır günceller.
+        // The record says "in progress" but is very old: its owner is assumed dead (process crashed) and the operation is taken over.
+        // The conditional UPDATE is atomic: of two requests trying to take over at once, only one updates 1 row.
         var takenOver = await db.IdempotencyRecords
             .Where(r => r.Id == existing.Id && r.ResponseStatusCode == null && r.CreatedAt == existing.CreatedAt)
             .ExecuteUpdateAsync(setters => setters.SetProperty(r => r.CreatedAt, now), cancellationToken);
@@ -201,12 +201,12 @@ internal sealed partial class PaymentService(
         return (await db.IdempotencyRecords.FirstAsync(r => r.Id == existing.Id, cancellationToken), null);
     }
 
-    // ---- 2-4. adımlar ---------------------------------------------------------------------------------------
+    // ---- steps 2-4 ------------------------------------------------------------------------------------------
 
     private async Task<PaymentOutcome> ProcessAsync(Attempt attempt, Guid userId, Guid reservationId, string key, PayReservationRequest request)
     {
-        // Buradan sonra isteğin CancellationToken'ı KULLANILMAZ: istemci bağlantıyı keserse (sekmeyi kapatırsa)
-        // tahsilat ile kesinleştirme arasında yarıda kalmak istemeyiz. Sağlayıcı çağrısının kendi zaman aşımı vardır.
+        // From here on the request's CancellationToken is NOT used: if the client drops the connection (closes the tab)
+        // we do not want to be left halfway between charging and confirming. The provider call has its own timeout.
         var ct = CancellationToken.None;
         var now = Now;
 
@@ -221,7 +221,7 @@ internal sealed partial class PaymentService(
             return await RejectAsync(attempt, rejection);
         }
 
-        // 2. adım: rezervasyon başına tek bekleyen ödeme.
+        // Step 2: a single pending payment per reservation.
         var pending = await db.Payments
             .Where(p => p.ReservationId == reservationId && p.Status == PaymentStatus.Pending)
             .ToListAsync(ct);
@@ -233,7 +233,7 @@ internal sealed partial class PaymentService(
 
         foreach (var abandoned in pending)
         {
-            // Sahibi ölmüş bekleyen ödeme: yeni denemeye yer açılır.
+            // A pending payment whose owner is dead: room is made for the new attempt.
             abandoned.MarkFailed("abandoned", now);
         }
 
@@ -246,7 +246,7 @@ internal sealed partial class PaymentService(
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || dbErrors.IsUniqueViolation(exception))
         {
-            // Başka bir istek bu rezervasyon için bekleyen ödemeyi bizden önce yazdı (IX_Payments_ReservationId_Pending).
+            // Another request wrote the pending payment for this reservation before us (IX_Payments_ReservationId_Pending).
             db.Entry(payment).State = EntityState.Detached;
 
             foreach (var abandoned in pending)
@@ -259,7 +259,7 @@ internal sealed partial class PaymentService(
 
         attempt.Payment = payment;
 
-        // 3. adım: tahsilat. Açık transaction yok.
+        // Step 3: the charge. No open transaction.
         var card = new PaymentCard(
             CardNumbers.Normalize(request.CardNumber),
             request.CardHolderName?.Trim() ?? string.Empty,
@@ -274,8 +274,8 @@ internal sealed partial class PaymentService(
 
         if (charge is null)
         {
-            // Sonuç BİLİNMİYOR: tahsilat yapılmış da olabilir. Yanıt saklanmaz ve anahtar bırakılır; istemci aynı
-            // anahtarla yeniden dener, sağlayıcı kendi idempotency anahtarı sayesinde ikinci kez çekmez.
+            // The outcome is UNKNOWN: the charge may have gone through. The response is not stored and the key is released;
+            // the client retries with the same key and the provider, thanks to its own idempotency key, does not charge twice.
             payment.MarkFailed("gateway_timeout", completedAt);
             db.IdempotencyRecords.Remove(attempt.Record);
             await db.SaveChangesAsync(ct);
@@ -286,7 +286,7 @@ internal sealed partial class PaymentService(
 
         if (!charge.Succeeded)
         {
-            // Kesin sonuç: kart reddedildi. Yanıt saklanır (aynı anahtar aynı reddi döner); tutma süresi uzamaz.
+            // Definite outcome: the card was declined. The response is stored (the same key returns the same decline); the hold is not extended.
             var declined = PaymentErrors.Declined(charge.DeclineMessage ?? "Kart reddedildi.");
 
             payment.MarkFailed($"{charge.DeclineCode}: {charge.DeclineMessage}", completedAt);
@@ -296,8 +296,8 @@ internal sealed partial class PaymentService(
             return Fresh(declined);
         }
 
-        // 4. adım: kesinleştirme. Süre denetimi adımın başındaki "now" ile yapılır: ödeme süre dolmadan başladıysa,
-        // sağlayıcı yanıtını beklerken geçen saniyeler yolcunun aleyhine işlemez.
+        // Step 4: confirmation. The expiry check uses the "now" from the start of the step: if the payment started before
+        // the hold expired, the seconds spent waiting for the provider's response do not count against the passenger.
         payment.MarkSucceeded(charge.Reference!, completedAt);
         reservation.Confirm(now);
 
@@ -306,8 +306,8 @@ internal sealed partial class PaymentService(
             item.TripSeat!.Sell(userId, now);
         }
 
-        // Outbox: "bilet kesildi" mesajı iş verisiyle AYNI transaction'da yazılır. Böylece "rezervasyon kesinleşti
-        // ama e-posta kuyruğa girmedi" ya da tersi olamaz; e-postayı arka plan işi sonradan gönderir.
+        // Outbox: the "ticket issued" message is written in the SAME transaction as the business data. So "the reservation
+        // was confirmed but the e-mail was not queued", or the reverse, cannot happen; the background job sends the e-mail later.
         var message = OutboxMessages.Create(
             TicketIssuedMessage.MessageType,
             new TicketIssuedMessage(
@@ -325,8 +325,8 @@ internal sealed partial class PaymentService(
 
         try
         {
-            // Açık transaction: iki SaveChanges tek birim olur. İlki iş verisini yazar; arada rezervasyon DTO'su
-            // (bilet numaralarıyla) aynı transaction içinden okunur; ikincisi yanıtı idempotency kaydına saklar.
+            // Explicit transaction: the two SaveChanges calls become one unit. The first writes the business data; in between,
+            // the reservation DTO (with ticket numbers) is read inside the same transaction; the second stores the response in the idempotency record.
             await using var transaction = await db.Database.BeginTransactionAsync(ct);
 
             await db.SaveChangesAsync(ct);
@@ -350,9 +350,9 @@ internal sealed partial class PaymentService(
         }
         catch (DbUpdateException exception) when (exception is DbUpdateConcurrencyException || dbErrors.IsUniqueViolation(exception))
         {
-            // Rezervasyon ya da koltuklardan biri biz tahsilattayken değişti (süre doldu ve koltuk yeniden tutuldu,
-            // süre dolumu işi rezervasyonu kapattı, kullanıcı iptal etti). Transaction geri alındı; para ise çekildi.
-            // Benzersizlik ihlali: aynı tahsilat (ProviderReference) başka bir ödeme satırına yazılmış.
+            // The reservation or one of the seats changed while we were charging (the hold expired and the seat was held again,
+            // the expiration job closed the reservation, the user cancelled). The transaction was rolled back; the money, however, was taken.
+            // Uniqueness violation: the same charge (ProviderReference) has been written to another payment row.
             return await CompensateAsync(attempt, reservation, message, payment, charge);
         }
     }
@@ -379,7 +379,7 @@ internal sealed partial class PaymentService(
         }
     }
 
-    /// <summary>Telafi (compensation): yazılamayan bir satışın tahsilatı sağlayıcıdan geri alınır.</summary>
+    /// <summary>Compensation: the charge for a sale that could not be written is reversed at the provider.</summary>
     private async Task<PaymentOutcome> CompensateAsync(
         Attempt attempt,
         Reservation reservation,
@@ -387,13 +387,13 @@ internal sealed partial class PaymentService(
         Payment payment,
         ChargeResult charge)
     {
-        // Kaydedilemeyen değişiklikler bellekten atılır; ödeme ve idempotency kaydı izlenmeye devam eder.
+        // The changes that could not be saved are dropped from memory; the payment and the idempotency record stay tracked.
         db.DetachGraph(reservation);
         db.Entry(message).State = EntityState.Detached;
 
-        // Aynı tahsilatı başka bir deneme zaten kaydetmiş olabilir: "ölü" sanılıp devralınan bir işlemin eski sahibi
-        // aslında yaşıyorsa iki deneme sağlayıcıdan AYNI tahsilatı alır (anahtar aynı) ve biri kesinleştirir.
-        // Kaybeden iade ETMEMELİDİR; yoksa kesinleşmiş biletin parası geri gider.
+        // Another attempt may already have recorded the same charge: if the old owner of an operation that was taken over
+        // as "dead" is actually alive, both attempts get the SAME charge from the provider (same key) and one confirms it.
+        // The loser must NOT refund; otherwise the money for a confirmed ticket would go back.
         var recordedByAnotherAttempt = await db.Payments
             .AsNoTracking()
             .AnyAsync(p => p.Id != payment.Id && p.Provider == payment.Provider && p.ProviderReference == charge.Reference);
@@ -427,11 +427,11 @@ internal sealed partial class PaymentService(
         }
         else
         {
-            // Ödeme "Succeeded" olarak kalır (gerçek durum budur: para bizde); elle mutabakat gerekir.
+            // The payment stays "Succeeded" (that is the real state: we have the money); manual reconciliation is needed.
             LogCompensationFailed(logger, reservation.Id, payment.Id, refund.Error);
         }
 
-        // Transaction geri alındığı için ödemenin tüm alanları yeniden yazılır.
+        // Because the transaction was rolled back, all fields of the payment are written again.
         db.Entry(payment).State = EntityState.Modified;
 
         var error = PaymentErrors.ReservationChanged(refund.Succeeded);
@@ -441,7 +441,7 @@ internal sealed partial class PaymentService(
         return Fresh(error);
     }
 
-    /// <summary>İşlem başlamadan reddedildi: anahtar yakılmaz, kayıt silinir.</summary>
+    /// <summary>Rejected before the operation started: the key is not burned, the record is deleted.</summary>
     private async Task<PaymentOutcome> RejectAsync(Attempt attempt, AppError error)
     {
         db.IdempotencyRecords.Remove(attempt.Record);
@@ -455,7 +455,7 @@ internal sealed partial class PaymentService(
         {
             var now = Now;
 
-            // ExecuteUpdate/ExecuteDelete değişiklik izleyiciyi kullanmaz; bellekteki yarım kalmış durumdan etkilenmez.
+            // ExecuteUpdate/ExecuteDelete do not use the change tracker; they are unaffected by the half-finished in-memory state.
             if (attempt.Payment is { } payment)
             {
                 await db.Payments
@@ -472,13 +472,13 @@ internal sealed partial class PaymentService(
         }
         catch (Exception exception) when (exception is DbUpdateException or InvalidOperationException or System.Data.Common.DbException)
         {
-            // Temizlik de başarısız (büyük olasılıkla veritabanı yok). Kayıt "işlem sürüyor" kalır;
-            // ProcessingTimeout sonra devralınır. Asıl hata çağırana fırlatılır.
+            // The cleanup failed too (most likely the database is down). The record stays "in progress";
+            // it is taken over after ProcessingTimeout. The original error is thrown to the caller.
             LogAbandonFailed(logger, exception, attempt.Record.Id);
         }
     }
 
-    // ---- yardımcılar ----------------------------------------------------------------------------------------
+    // ---- helpers --------------------------------------------------------------------------------------------
 
     private static AppError? CheckPayable(Reservation reservation, DateTime now) => reservation.Status switch
     {
@@ -509,12 +509,12 @@ internal sealed partial class PaymentService(
         return null;
     }
 
-    /// <summary>Sağlayıcıya giden anahtar kullanıcıya özeldir: iki kullanıcının aynı anahtarı seçmesi çakışmaz.</summary>
+    /// <summary>The key sent to the provider is per user: two users choosing the same key do not collide.</summary>
     private static string GatewayKey(Guid userId, string key) => $"tripwise:{userId:N}:{key}";
 
     private static void Complete(IdempotencyRecord record, StoredResponse response, AppError? error, DateTime now)
     {
-        // Saklanan durum kodu kaydı okuyan insan içindir; yanıt yeniden oynatılırken gövdedeki tipli veri kullanılır.
+        // The stored status code is for a human reading the record; when the response is replayed the typed data in the body is used.
         record.ResponseStatusCode = error?.Type switch
         {
             null => 200,
@@ -546,7 +546,7 @@ internal sealed partial class PaymentService(
 
     private static PaymentOutcome Fresh(AppError error) => new(error, Replayed: false);
 
-    /// <summary>Tek ödeme denemesinin durumu; beklenmeyen hatada neyin temizleneceğini taşır.</summary>
+    /// <summary>State of a single payment attempt; carries what has to be cleaned up on an unexpected error.</summary>
     private sealed class Attempt(IdempotencyRecord record)
     {
         public IdempotencyRecord Record { get; } = record;
@@ -554,7 +554,7 @@ internal sealed partial class PaymentService(
         public Payment? Payment { get; set; }
     }
 
-    /// <summary>Idempotency kaydında saklanan yanıt: ya başarılı ödeme ya da hata.</summary>
+    /// <summary>The response stored in the idempotency record: either a successful payment or an error.</summary>
     private sealed record StoredResponse(PaymentDto? Payment, StoredError? Error);
 
     private sealed record StoredError(string Code, string Message, ErrorType Type)

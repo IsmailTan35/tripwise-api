@@ -15,9 +15,9 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.BackgroundJobs;
 
 /// <summary>
-/// Outbox işleyicisi ve bilet e-postası: gerçek SQL Server, gerçek SMTP konuşması (test içi sunucu). Kanıtlanan
-/// iddialar: e-posta doğru içerikle gider; iki işleyici aynı satırı iki kez göndermez; geçici hatada artan beklemeyle
-/// yeniden denenir; kalıcı hatada satır işaretlenir ve bir daha denenmez; çöken işleyicinin satırı kaybolmaz.
+/// Outbox processor and ticket e-mail: real SQL Server, real SMTP conversation (in-test server). Claims
+/// proven: the e-mail goes out with the right content; two processors do not send the same row twice; on a transient error it is
+/// retried with increasing backoff; on a permanent error the row is marked and never retried; a crashed processor's row is not lost.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : OutboxTestBase(factory)
@@ -40,7 +40,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         Assert.Equal("bilet@tripwise.local", email.From);
         Assert.StartsWith($"Biletiniz hazır: {reservation.Pnr}", email.Subject, StringComparison.Ordinal);
 
-        // PNR, sefer, koltuk ve bilet numaraları hem düz metin hem HTML gövdede; Türkçe karakterler bozulmadan.
+        // PNR, trip, seat and ticket numbers are in both the plain-text and the HTML body; Turkish characters intact.
         foreach (var body in new[] { email.TextBody, WebUtility.HtmlDecode(email.HtmlBody) })
         {
             Assert.Contains(reservation.Pnr, body, StringComparison.Ordinal);
@@ -59,7 +59,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         Assert.Contains("Koltuk 7", email.TextBody, StringComparison.Ordinal);
         Assert.Contains("Koltuk 8", email.TextBody, StringComparison.Ordinal);
 
-        // Message-ID outbox satırından türer: aynı satır yeniden gönderilirse aynı kimliği taşır.
+        // The Message-ID is derived from the outbox row: if the same row is sent again it carries the same id.
         var row = await SingleOutboxRowAsync();
         Assert.Equal($"{row.Id:N}@outbox.tripwise.local", email.MessageId);
 
@@ -68,7 +68,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         Assert.Null(row.LastError);
         Assert.Equal(1, row.Attempts);
 
-        // İşlenmiş satır yeniden alınmaz.
+        // A processed row is not picked up again.
         Assert.Equal(0, await ProcessOnceAsync(replica));
         Assert.Single(smtp.Emails);
     }
@@ -79,7 +79,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         await using var smtp = new FakeSmtpServer();
         await using var replica = StartReplica(smtp.Port);
 
-        // Ege Yıldızı, kalkışa 30 saat: %10 kesinti (docs/policies/ege-yildizi-iade-iptal.md).
+        // Ege Yıldızı, 30 hours before departure: 10% deduction (docs/policies/ege-yildizi-iade-iptal.md).
         var tripId = await FindTripAsync("ege-yildizi", minHoursAhead: 40);
         await SetDepartureAsync(tripId, 30);
 
@@ -89,7 +89,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
 
         await DrainAsync(replica);
 
-        // Ödenmemiş taslağın iptali e-posta üretmez: bileti de iadesi de yoktur.
+        // Cancelling an unpaid draft produces no e-mail: it has neither a ticket nor a refund.
         Assert.Equal(HttpStatusCode.OK, (await traveller.Client.PostAsync($"/api/reservations/{draft.Id}/cancel", null, Ct)).StatusCode);
         Assert.Single(await OutboxRowsAsync());
 
@@ -109,7 +109,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         Assert.Contains(paid.Items[0].TicketNumber!, email.TextBody, StringComparison.Ordinal);
         Assert.Contains("Kesinti (%10)", email.TextBody, StringComparison.Ordinal);
 
-        // E-postadaki iade tutarı, iptal yanıtındaki tutarla aynıdır (iptal anında sabitlendi).
+        // The refund amount in the e-mail is the same as the amount in the cancellation response (fixed at cancellation time).
         Assert.Contains($"İade tutarı: {FormatMoney(cancellation.Refund!.RefundAmount)}", email.TextBody, StringComparison.Ordinal);
         Assert.Equal(2, smtp.Emails.Count);
     }
@@ -121,7 +121,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
 
         await using var smtp = new FakeSmtpServer { Delay = TimeSpan.FromMilliseconds(120) };
 
-        // Küçük parti: kopyalar kuyruğu birlikte, iç içe geçerek boşaltsın.
+        // Small batch: so the replicas drain the queue together, interleaved.
         await using var first = StartReplica(smtp.Port, ("Jobs:Outbox:BatchSize", "2"));
         await using var second = StartReplica(smtp.Port, ("Jobs:Outbox:BatchSize", "2"));
 
@@ -133,19 +133,19 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
             await BuyTicketAsync(traveller, tripId, seat);
         }
 
-        // Her kopyada iki eşzamanlı döngü: dört işleyici aynı kuyruk için yarışır.
+        // Two concurrent loops in each replica: four processors race for the same queue.
         var claimed = await Task.WhenAll(
             Task.Run(() => DrainAsync(first), Ct),
             Task.Run(() => DrainAsync(first), Ct),
             Task.Run(() => DrainAsync(second), Ct),
             Task.Run(() => DrainAsync(second), Ct));
 
-        // Her satırı tam bir işleyici aldı ve her e-posta tam bir kez gitti.
+        // Each row was taken by exactly one processor and each e-mail went out exactly once.
         Assert.Equal(Messages, claimed.Sum());
         Assert.Equal(Messages, smtp.DataAttempts);
         Assert.Equal(Messages, smtp.Emails.Select(e => e.MessageId).Distinct().Count());
 
-        // İş gerçekten paylaşıldı (tek işleyici hepsini almadı); aksi hâlde test yarışı sınamış olmazdı.
+        // The work was really shared (no single processor took everything); otherwise the test would not have exercised the race.
         Assert.True(claimed.Count(c => c > 0) >= 2, $"İşleyiciler arası dağılım: {string.Join(", ", claimed)}");
 
         Assert.All(await OutboxRowsAsync(), row =>
@@ -173,7 +173,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
             return await db.SaveChangesAsync(Ct);
         });
 
-        // 12 eşzamanlı sahiplenme, her biri kendi bağlantısında (ayrı kapsam = ayrı DbContext).
+        // 12 concurrent claims, each on its own connection (separate scope = separate DbContext).
         var batches = await Task.WhenAll(Enumerable.Range(0, 12).Select(_ => Task.Run(
             async () =>
             {
@@ -192,7 +192,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
     [Fact]
     public async Task Transient_smtp_failure_is_retried_with_a_growing_delay_and_then_delivered_once()
     {
-        // İlk iki denemede sunucu geçici hata verir (4xx), üçüncüde kabul eder.
+        // On the first two attempts the server returns a transient error (4xx), on the third it accepts.
         await using var smtp = new FakeSmtpServer
         {
             OnData = attempt => attempt <= 2 ? new SmtpReply(451, "4.3.0 Mailbox busy, try again later") : FakeSmtpServer.Accepted,
@@ -202,7 +202,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         var traveller = await NewTravellerAsync();
         await BuyTicketAsync(traveller, await FindTripAsync(), 1);
 
-        // 1. deneme: geçici hata. Satır bekliyor, bir sonraki deneme ~10 sn sonra.
+        // Attempt 1: transient error. The row is waiting, the next attempt is in ~10 s.
         var before = DateTime.UtcNow;
         Assert.Equal(1, await ProcessOnceAsync(replica));
 
@@ -213,11 +213,11 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         Assert.Contains("451", afterFirst.LastError, StringComparison.Ordinal);
         AssertDelay(TimeSpan.FromSeconds(10), afterFirst.NextAttemptAt, before);
 
-        // Bekleme dolmadan satır alınmaz: sunucuya yeni bağlantı gitmez.
+        // The row is not picked up before the backoff elapses: no new connection reaches the server.
         Assert.Equal(0, await ProcessOnceAsync(replica));
         Assert.Equal(1, smtp.DataAttempts);
 
-        // 2. deneme: yine geçici hata. Bekleme ikiye katlanır (~20 sn).
+        // Attempt 2: transient error again. The backoff doubles (~20 s).
         await MakeDueAsync();
         before = DateTime.UtcNow;
         Assert.Equal(1, await ProcessOnceAsync(replica));
@@ -227,7 +227,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         Assert.Null(afterSecond.ProcessedAt);
         AssertDelay(TimeSpan.FromSeconds(20), afterSecond.NextAttemptAt, before);
 
-        // 3. deneme: gönderildi.
+        // Attempt 3: sent.
         await MakeDueAsync();
         Assert.Equal(1, await ProcessOnceAsync(replica));
 
@@ -244,7 +244,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
     [Fact]
     public async Task Unreachable_smtp_server_is_a_transient_failure()
     {
-        // Sunucu açılıp kapatılır: port gerçek ama dinleyen yok (bağlantı reddedilir).
+        // The server is started and stopped: the port is real but nothing is listening (connection refused).
         int closedPort;
 
         await using (var closed = new FakeSmtpServer())
@@ -285,13 +285,13 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         Assert.Equal(1, row.Attempts);
         Assert.Contains("554", row.LastError, StringComparison.Ordinal);
 
-        // Kalıcı hata yeniden denenmez; zaman geçse de satır alınmaz.
+        // A permanent error is not retried; the row is not picked up even as time passes.
         await MakeDueAsync();
         Assert.Equal(0, await ProcessOnceAsync(replica));
         Assert.Equal(1, smtp.DataAttempts);
         Assert.Empty(smtp.Emails);
 
-        // Zehirli mesaj kuyruğu tıkamaz: sonradan gelen mesaj işlenir.
+        // A poison message does not block the queue: a message that arrives later is processed.
         smtp.OnData = _ => FakeSmtpServer.Accepted;
         await BuyTicketAsync(traveller, tripId, 2);
 
@@ -357,7 +357,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         Assert.Contains("okunamadı", rows[1].LastError, StringComparison.Ordinal);
         Assert.Contains("Rezervasyon bulunamadı", rows[2].LastError, StringComparison.Ordinal);
 
-        // Bozuk üç mesajın ardındaki gerçek bilet e-postası gitti.
+        // The real ticket e-mail behind the three broken messages went out.
         Assert.NotNull(rows[3].ProcessedAt);
         Assert.Single(smtp.Emails);
     }
@@ -371,20 +371,20 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         var now = DateTime.UtcNow;
         var lease = TimeSpan.FromMinutes(2);
 
-        // İşleyici satırı aldı ve "çöktü": ne gönderildi ne işaretlendi.
+        // The processor took the row and "crashed": it was neither sent nor marked.
         var crashed = Assert.Single(await ClaimAsync(now, now + lease));
 
-        // Kira sürerken başka işleyici satırı görmez.
+        // While the lease lasts no other processor sees the row.
         Assert.Empty(await ClaimAsync(now.AddSeconds(30), now.AddSeconds(30) + lease));
 
-        // Kira dolunca satır yeniden alınır; mesaj kaybolmadı (en az bir kez teslim).
+        // Once the lease expires the row is picked up again; the message was not lost (at-least-once delivery).
         var later = now + lease + TimeSpan.FromSeconds(1);
         var retaken = Assert.Single(await ClaimAsync(later, later + lease));
 
         Assert.Equal(crashed.Id, retaken.Id);
         Assert.Equal(2, retaken.Attempts);
 
-        // Çit (fencing): kirası dolmuş eski işleyici geç uyanıp "yeniden dene" yazmaya kalkarsa satıra dokunamaz.
+        // Fencing: if the old processor whose lease expired wakes up late and tries to write "retry", it cannot touch the row.
         await using var scope = Factory.Services.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<OutboxStore>();
 
@@ -402,7 +402,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         var traveller = await NewTravellerAsync();
         await BuyTicketAsync(traveller, await FindTripAsync(), 1);
 
-        // Ödeme isteğinin iz bağlamı satıra yazıldı (W3C traceparent).
+        // The payment request's trace context was written to the row (W3C traceparent).
         var row = await SingleOutboxRowAsync();
         Assert.NotNull(row.TraceParent);
         var traceId = TraceParentPattern().Match(row.TraceParent).Groups["trace"].Value;
@@ -427,7 +427,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
 
         await DrainAsync(replica);
 
-        // İşleme ve SMTP izleri (span) ödeme isteğiyle aynı ize bağlandı.
+        // The processing and SMTP spans were attached to the same trace as the payment request.
         var process = Assert.Single(spans, s => s.OperationName == $"outbox.process {TicketIssuedMessage.MessageType}" && s.TraceId.ToString() == traceId);
         var send = Assert.Single(spans, s => s.OperationName == "smtp.send" && s.TraceId.ToString() == traceId);
 
@@ -445,7 +445,7 @@ public sealed partial class OutboxDeliveryTests(TripWiseApiFactory factory) : Ou
         return await action(scope.ServiceProvider.GetRequiredService<OutboxStore>());
     }
 
-    /// <summary>Bir sonraki denemenin, beklenen bekleme kadar sonraya kurulduğunu doğrular (saat farkı için birkaç saniye pay).</summary>
+    /// <summary>Verifies that the next attempt is scheduled the expected backoff later (a few seconds of slack for clock differences).</summary>
     private static void AssertDelay(TimeSpan expected, DateTime? nextAttemptAt, DateTime before)
     {
         Assert.NotNull(nextAttemptAt);

@@ -6,14 +6,14 @@ using TripWise.Domain.Reservations;
 
 namespace TripWise.AI.Assistant.Tools;
 
-/// <summary>Rezervasyon araçlarının modele verdiği ortak alanlar. Zamanlar Türkiye saatiyle yazılır; model saat dilimi çevirmez.</summary>
+/// <summary>Common fields the reservation tools give the model. Times are written in Turkey time; the model does no time zone conversion.</summary>
 internal static class ReservationToolFormat
 {
     public static string Local(DateTime utc) => TurkeyTime.ToLocal(utc).ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture);
 
     public static string Route(ReservationTripDto trip) => $"{trip.Origin.City} → {trip.Destination.City}";
 
-    /// <summary>Durumun modele ve kullanıcıya gösterilen Türkçe karşılığı. "Taslak" ile "kesinleşti" ayrımı burada açıkça yazılır.</summary>
+    /// <summary>The Turkish label of the status shown to the model and the user. The distinction between "Taslak" and "kesinleşti" is spelled out here.</summary>
     public static string StatusText(ReservationStatus status) => status switch
     {
         ReservationStatus.Draft => "taslak: onay ve ödeme bekliyor, kesinleşmedi",

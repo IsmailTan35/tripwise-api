@@ -1,13 +1,13 @@
 namespace TripWise.Application.Features.Reservations;
 
 /// <summary>
-/// Rezervasyon iş kuralları. Kaynağı <c>docs/policies/tripwise-odeme-rezervasyon.md</c> belgesidir; kod belgeye uyar.
+/// Reservation business rules. Their source is the <c>docs/policies/tripwise-odeme-rezervasyon.md</c> document; the code follows the document.
 /// </summary>
 public static class ReservationRules
 {
-    /// <summary>Tek rezervasyonda en çok koltuk.</summary>
+    /// <summary>Maximum number of seats in a single reservation.</summary>
     public const int MaxSeatsPerReservation = 5;
 
-    /// <summary>Koltuk tutma süresi. Onay ve ödeme bu süre içinde bitmelidir; başarısız ödeme süreyi uzatmaz.</summary>
+    /// <summary>Seat hold duration. Confirmation and payment must finish within it; a failed payment does not extend it.</summary>
     public static readonly TimeSpan HoldDuration = TimeSpan.FromMinutes(10);
 }

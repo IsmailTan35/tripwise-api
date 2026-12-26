@@ -14,11 +14,11 @@ public sealed class BusTests
         Assert.Equal("34 ABC 01", bus.PlateNumber);
         Assert.Equal(Enumerable.Range(1, 36), bus.Seats.Select(s => s.Number));
 
-        // Her sırada tam bir tekli koltuk vardır ve o koltuk cam kenarıdır.
+        // Every row has exactly one single seat, and that seat is a window seat.
         Assert.Equal(12, bus.Seats.Count(s => s.IsSingle));
         Assert.All(bus.Seats.Where(s => s.IsSingle), seat => Assert.True(seat is { Column: 1, IsWindow: true }));
 
-        // Sıra başına iki cam kenarı (1. ve 3. sütun), bir koridor.
+        // Two window seats per row (columns 1 and 3), one aisle.
         Assert.Equal(24, bus.Seats.Count(s => s.IsWindow));
     }
 

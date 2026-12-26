@@ -15,7 +15,7 @@ public sealed class TripTests
         Assert.Equal(TripStatus.Scheduled, trip.Status);
         Assert.All(trip.Seats, seat => Assert.Equal(TripSeatStatus.Available, seat.Status));
 
-        // 10 sıra → 10 tekli koltuk 600 TL, kalan 20 koltuk 500 TL.
+        // 10 rows → 10 single seats at 600 TL, the remaining 20 seats at 500 TL.
         Assert.Equal(10, trip.Seats.Count(s => s.Price == 600));
         Assert.Equal(20, trip.Seats.Count(s => s.Price == 500));
     }

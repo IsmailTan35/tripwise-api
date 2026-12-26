@@ -18,9 +18,9 @@ using TripWise.Tests.Shared;
 namespace TripWise.IntegrationTests.Assistant;
 
 /// <summary>
-/// Asistan testlerinin düzeneği: gerçek API, gerçek SQL Server, gerçek araçlar; yalnızca model sahtedir
-/// (<see cref="ScriptedChatClient"/>). Böylece "model şunu isterse sistem ne yapar" sorusu Ollama'sız ve
-/// deterministik sınanır. <paramref name="useFakeModels"/> false ise gerçek Ollama kullanılır (canlı testler).
+/// Harness of the assistant tests: real API, real SQL Server, real tools; only the model is fake
+/// (<see cref="ScriptedChatClient"/>). That way the question "what does the system do if the model asks for this" is tested
+/// without Ollama and deterministically. If <paramref name="useFakeModels"/> is false, real Ollama is used (live tests).
 /// </summary>
 internal sealed class AssistantTestHost : IAsyncDisposable
 {
@@ -48,7 +48,7 @@ internal sealed class AssistantTestHost : IAsyncDisposable
 
             if (useFakeModels)
             {
-                // Sahte gömmede ilgisiz soru 0, ilgili soru 0,3 üstü benzerlik verir; eşik ikisinin arasındadır.
+                // With the fake embedding an unrelated question gives a similarity of 0 and a related one above 0.3; the threshold sits between the two.
                 builder.UseSetting("Knowledge:MinSimilarity", "0.2");
 
                 builder.ConfigureTestServices(services =>
@@ -68,7 +68,7 @@ internal sealed class AssistantTestHost : IAsyncDisposable
 
     public HttpClient Anonymous() => App.CreateClient();
 
-    /// <summary>Konuşmalar kullanıcıya yabancı anahtarla bağlıdır; kimlik veritabanında var olan bir kullanıcınınki olmalıdır.</summary>
+    /// <summary>Conversations are tied to the user by a foreign key; the id must belong to a user that exists in the database.</summary>
     public HttpClient ClientFor(Guid userId, string role = Roles.Passenger)
     {
         var client = App.CreateClient();

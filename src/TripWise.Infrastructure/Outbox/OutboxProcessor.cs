@@ -8,16 +8,16 @@ using TripWise.Application.Common.Telemetry;
 namespace TripWise.Infrastructure.Outbox;
 
 /// <summary>
-/// Outbox kuyruğundan bir tur mesaj alır ve işler. Teslim garantisi <b>en az bir kez</b>dir:
+/// Claims one round of messages from the outbox queue and processes them. The delivery guarantee is <b>at least once</b>:
 /// <list type="number">
-/// <item><b>Al.</b> Bekleyen satırlar tek SQL komutuyla sahiplenilir (bkz. <see cref="OutboxStore"/>); iki işleyici
-/// aynı satırı alamaz.</item>
-/// <item><b>İşle.</b> Mesaj türüne göre işleyici çağrılır (e-posta gönderilir). Bu sırada açık transaction yoktur.</item>
-/// <item><b>İşaretle.</b> Başarı: <c>ProcessedAt</c>. Geçici hata: artan beklemeyle yeniden dene. Kalıcı hata ya da
-/// deneme sınırı: <c>FailedAt</c>.</item>
+/// <item><b>Claim.</b> Pending rows are claimed with a single SQL command (see <see cref="OutboxStore"/>); two processors
+/// cannot claim the same row.</item>
+/// <item><b>Process.</b> The handler is called according to the message type (the e-mail is sent). No transaction is open meanwhile.</item>
+/// <item><b>Mark.</b> Success: <c>ProcessedAt</c>. Transient error: retry with increasing backoff. Permanent error or
+/// attempt limit: <c>FailedAt</c>.</item>
 /// </list>
-/// 2 ile 3 arasında süreç çökerse satır işaretlenmeden kalır, kira dolunca yeniden alınır ve mesaj İKİNCİ kez
-/// gönderilir. "Tam bir kez" bu yüzden vaat edilmez; yinelenme alıcı tarafta zararsız olmalıdır.
+/// If the process crashes between 2 and 3, the row stays unmarked, is claimed again when the lease expires and the
+/// message is sent a SECOND time. That is why "exactly once" is not promised; a duplicate must be harmless on the receiving side.
 /// </summary>
 internal sealed partial class OutboxProcessor(
     IServiceScopeFactory scopeFactory,
@@ -27,7 +27,7 @@ internal sealed partial class OutboxProcessor(
 {
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 
-    /// <returns>Bu turda alınan mesaj sayısı (sonuçları ne olursa olsun).</returns>
+    /// <returns>The number of messages claimed in this round (whatever their outcome).</returns>
     public async Task<int> ProcessBatchAsync(CancellationToken cancellationToken)
     {
         var settings = options.Value;
@@ -36,16 +36,16 @@ internal sealed partial class OutboxProcessor(
 
         List<ClaimedOutboxMessage> claimed;
 
-        // BackgroundService tek örnektir (singleton) ama DbContext istek başına (scoped) yaşar; arka plan işi kendi
-        // kapsamını (scope) kendi açar. HTTP isteğinde bunu ASP.NET yapar.
+        // BackgroundService is a singleton but DbContext lives per request (scoped); the background job opens its
+        // own scope. For an HTTP request ASP.NET does this.
         await using (var scope = scopeFactory.CreateAsyncScope())
         {
             claimed = await scope.ServiceProvider.GetRequiredService<OutboxStore>()
                 .ClaimAsync(settings.BatchSize, claimedAt, leaseUntil, cancellationToken);
         }
 
-        // Kiranın son çeyreğine girildiyse yeni mesaja başlanmaz: gönderim sürerken kira dolarsa aynı mesajı başka
-        // bir işleyici de alır.
+        // No new message is started once the last quarter of the lease is reached: if the lease expires while sending,
+        // another processor claims the same message too.
         var startDeadline = leaseUntil - (settings.Lease / 4);
 
         for (var index = 0; index < claimed.Count; index++)
@@ -64,7 +64,7 @@ internal sealed partial class OutboxProcessor(
 
     private async Task ProcessOneAsync(ClaimedOutboxMessage message, OutboxOptions settings, CancellationToken cancellationToken)
     {
-        // Mesaj başına ayrı kapsam: bir mesajın işleyicisinde bozulan DbContext durumu sonrakine taşmaz.
+        // A separate scope per message: DbContext state corrupted in one message's handler does not leak into the next.
         await using var scope = scopeFactory.CreateAsyncScope();
         var store = scope.ServiceProvider.GetRequiredService<OutboxStore>();
 
@@ -82,7 +82,7 @@ internal sealed partial class OutboxProcessor(
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
         {
-            // Uygulama kapanıyor: mesaj yarıda kaldı. Geri bırakılır ki kira dolmasını beklemeden başka bir örnek alsın.
+            // The application is shutting down: the message was left halfway. It is released so another instance can claim it without waiting for the lease to expire.
             await store.ReleaseAsync(message.Id, message.Attempts, CancellationToken.None);
             throw;
         }
@@ -93,7 +93,7 @@ internal sealed partial class OutboxProcessor(
         }
         catch (Exception exception)
         {
-            // Bilinmeyen her hata geçici sayılır (SMTP sunucusu kapalı, veritabanı koptu...). Sonsuza kadar denenmez.
+            // Every unknown error counts as transient (SMTP server down, database connection lost...). It is not retried forever.
             if (message.Attempts >= settings.MaxAttempts)
             {
                 await FailAsync(store, message, activity, exception);
@@ -111,9 +111,9 @@ internal sealed partial class OutboxProcessor(
             return;
         }
 
-        // Gönderildi; artık geri dönüş yok. İşaretleme isteğin iptalinden etkilenmez. Bu yazım başarısız olursa
-        // (veritabanı koptu) hata yukarı çıkar, satır kira dolunca yeniden alınır ve mesaj ikinci kez gider:
-        // en az bir kez teslimin bedeli.
+        // Sent; there is no going back now. Marking is not affected by cancellation of the request. If this write fails
+        // (database connection lost) the error propagates, the row is claimed again when the lease expires and the
+        // message goes out a second time: the price of at-least-once delivery.
         var processedAt = Now;
         await store.MarkProcessedAsync(message.Id, processedAt, CancellationToken.None);
 
@@ -144,8 +144,8 @@ internal sealed partial class OutboxProcessor(
     }
 
     /// <summary>
-    /// İşleme izini (span) açar. Mesajı yazan isteğin iz bağlamı satırda saklıdır; iz ona bağlanır ve ödeme isteği ile
-    /// e-posta gönderimi Grafana'da tek iz olarak görünür. Bağlam yoksa iz kökten başlar.
+    /// Opens the processing span. The trace context of the request that wrote the message is stored in the row; the span
+    /// links to it, so the payment request and the e-mail send appear as a single trace in Grafana. Without a context the trace starts from a root.
     /// </summary>
     private static Activity? StartActivity(ClaimedOutboxMessage message)
     {

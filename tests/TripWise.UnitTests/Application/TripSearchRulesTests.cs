@@ -4,7 +4,7 @@ using TripWise.Domain.Companies;
 
 namespace TripWise.UnitTests.Application;
 
-/// <summary>Sefer aramanın veritabanı gerektirmeyen kuralları: zaman dilimi sınırları, satış ufku, doğrulama.</summary>
+/// <summary>The trip search rules that need no database: time window boundaries, sales horizon, validation.</summary>
 public sealed class TripSearchRulesTests
 {
     private static readonly DateOnly Day = new(2026, 12, 27);
@@ -17,7 +17,7 @@ public sealed class TripSearchRulesTests
     [InlineData(TimeWindow.Evening, "2026-12-27T15:00:00Z", "2026-12-27T21:00:00Z")]
     public void Time_window_boundaries_follow_turkey_time_not_utc(TimeWindow window, string expectedStart, string expectedEnd)
     {
-        // Türkiye UTC+3: 27 Aralık gecesi (00:00-05:59) UTC'de 26 Aralık 21:00'de başlar.
+        // Türkiye UTC+3: the night of 27 December (00:00-05:59) starts at 26 December 21:00 in UTC.
         var (start, end) = window.RangeUtc(Day);
 
         Assert.Equal(Utc(expectedStart), start);
@@ -43,14 +43,14 @@ public sealed class TripSearchRulesTests
     [Fact]
     public void Sales_window_starts_now_and_ends_after_thirty_turkey_days()
     {
-        // 26 Aralık 22:30 UTC = 27 Aralık 01:30 Türkiye: "bugün" 27 Aralık'tır.
+        // 26 December 22:30 UTC = 27 December 01:30 Türkiye: "today" is 27 December.
         var clock = new FixedClock(new DateTimeOffset(2026, 12, 26, 22, 30, 0, TimeSpan.Zero));
 
         var (from, to) = TripSalesWindow.Current(clock);
 
         Assert.Equal(clock.GetUtcNow().UtcDateTime, from);
 
-        // 27 Aralık + 30 gün = 26 Ocak 00:00 Türkiye = 25 Ocak 21:00 UTC.
+        // 27 December + 30 days = 26 January 00:00 Türkiye = 25 January 21:00 UTC.
         Assert.Equal(Utc("2027-01-25T21:00:00Z"), to);
     }
 

@@ -8,15 +8,15 @@ internal static class TurkishText
     private static readonly CultureInfo Turkish = CultureInfo.GetCultureInfo("tr-TR");
 
     /// <summary>
-    /// Kalıp eşleştirme için metni sadeleştirir: Türkçe kurallarıyla küçük harf, aksanlar kaldırılır
-    /// ("Öbür gün AKŞAM" → "obur gun aksam"), ardışık boşluklar teke iner. Kullanıcılar sıkça Türkçe karakter
-    /// kullanmadan yazdığı için iki yazım da aynı kalıba düşmelidir.
+    /// Simplifies text for pattern matching: lowercased with Turkish rules, diacritics removed
+    /// ("Öbür gün AKŞAM" → "obur gun aksam"), consecutive whitespace collapsed to one. Since users often write without
+    /// Turkish characters, both spellings must fall into the same pattern.
     /// </summary>
     public static string Fold(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
-        // tr-TR ile küçültme: "I" → "ı", "İ" → "i". Kültürsüz ToLower "I"yı "i" yapar ve "ISPARTA" yanlış katlanır.
+        // Lowercasing with tr-TR: "I" → "ı", "İ" → "i". A culture-less ToLower turns "I" into "i" and "ISPARTA" folds wrongly.
         var lower = text.ToLower(Turkish);
         var builder = new StringBuilder(lower.Length);
         var previousWasSpace = false;

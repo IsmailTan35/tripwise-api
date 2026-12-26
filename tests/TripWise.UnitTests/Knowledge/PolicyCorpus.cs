@@ -1,6 +1,6 @@
 namespace TripWise.UnitTests.Knowledge;
 
-/// <summary>Depodaki gerçek politika belgelerine ve değerlendirme setlerine test içinden erişim.</summary>
+/// <summary>Access from within tests to the real policy documents and evaluation sets in the repository.</summary>
 internal static class PolicyCorpus
 {
     public static string RepositoryRoot { get; } = FindRepositoryRoot();
@@ -13,7 +13,7 @@ internal static class PolicyCorpus
 
     private static string FindRepositoryRoot()
     {
-        // Test çıktısı tests/.../bin/Debug/net10.0 altındadır; çözüm dosyasını görene kadar yukarı çıkılır.
+        // The test output is under tests/.../bin/Debug/net10.0; walk up until the solution file is seen.
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {
             if (File.Exists(Path.Combine(directory.FullName, "TripWise.slnx")))

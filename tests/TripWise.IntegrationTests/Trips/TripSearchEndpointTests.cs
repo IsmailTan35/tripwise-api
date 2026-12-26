@@ -8,8 +8,8 @@ using static TripWise.IntegrationTests.Trips.CatalogTestSupport;
 namespace TripWise.IntegrationTests.Trips;
 
 /// <summary>
-/// <c>GET /api/trips/search</c>, <c>/api/trips/{id}</c> ve <c>/api/trips/{id}/seats</c>: yalnızca okur, seed
-/// verisine dayanır. Seed'in İzmir→Ankara tarifesi (Türkiye saati): 10:00 Bozkır, 13:00 Ege Yıldızı,
+/// <c>GET /api/trips/search</c>, <c>/api/trips/{id}</c> and <c>/api/trips/{id}/seats</c>: read-only, relies on the seed
+/// data. The seed's İzmir→Ankara timetable (Türkiye time): 10:00 Bozkır, 13:00 Ege Yıldızı,
 /// 19:30 Bozkır, 20:00 Poyraz, 22:00 Ege Yıldızı.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
@@ -38,11 +38,11 @@ public sealed class TripSearchEndpointTests(TripWiseApiFactory factory)
             Assert.True(trip.Price > 0);
             Assert.NotEmpty(trip.Amenities);
 
-            // Seed'de satış yok: tüm koltuklar boş.
+            // No sales in the seed: all seats are free.
             Assert.Equal(trip.TotalSeats, trip.AvailableSeats);
         });
 
-        // Poyraz 20:00: 2+1, 12 sıra → 36 koltuk; her sırada 1. ve 3. sütun cam kenarı, 1. sütun tekli.
+        // Poyraz 20:00: 2+1, 12 rows → 36 seats; in each row columns 1 and 3 are window seats, column 1 is single.
         var poyraz = page.Items[3];
         Assert.Equal("2+1", poyraz.BusLayout);
         Assert.Equal(36, poyraz.TotalSeats);
@@ -52,7 +52,7 @@ public sealed class TripSearchEndpointTests(TripWiseApiFactory factory)
         Assert.Contains("Wi-Fi", poyraz.Amenities);
         Assert.Contains("Geniş koltuk", poyraz.Amenities);
 
-        // Bozkır 19:30: 2+2, 12 sıra → 48 koltuk; tekli koltuk yok.
+        // Bozkır 19:30: 2+2, 12 rows → 48 seats; no single seats.
         var bozkir = page.Items[2];
         Assert.Equal("2+2", bozkir.BusLayout);
         Assert.Equal(48, bozkir.TotalSeats);
@@ -98,7 +98,7 @@ public sealed class TripSearchEndpointTests(TripWiseApiFactory factory)
     [Fact]
     public async Task Accent_insensitive_match_finds_eskisehir_free_spelling()
     {
-        // "Eskişehir" yalnızca ara duraktır; uçtan uca güzergâhı yoktur. Aksan duyarsızlığı İstanbul ile sınanır.
+        // "Eskişehir" is only an intermediate stop; it has no end-to-end route. Accent insensitivity is tested with İstanbul.
         var page = await _client.SearchAsync(SearchUrl("istanbul", "izmir", Tomorrow));
 
         Assert.True(page.TotalCount > 0);
@@ -122,8 +122,8 @@ public sealed class TripSearchEndpointTests(TripWiseApiFactory factory)
     [Fact]
     public async Task Late_evening_trip_belongs_to_its_turkey_calendar_day()
     {
-        // İstanbul→Ankara 23:30 (Türkiye) = 20:30 UTC; 23:30 İstanbul→İzmir de öyle. Gün sınırı UTC'ye göre değil
-        // Türkiye saatine göre çizilir: bu seferler "yarın"ın sonucudur, ertesi günün değil.
+        // İstanbul→Ankara 23:30 (Türkiye) = 20:30 UTC; so is the 23:30 İstanbul→İzmir. The day boundary is drawn by Türkiye time,
+        // not by UTC: these trips are results of "tomorrow", not of the day after.
         var page = await _client.SearchAsync(SearchUrl("İstanbul", "Ankara", Tomorrow));
 
         Assert.Contains(page.Items, t => t.LocalTime() == "23:30");
@@ -162,7 +162,7 @@ public sealed class TripSearchEndpointTests(TripWiseApiFactory factory)
     [Fact]
     public async Task Filters_combine_as_in_the_assistant_sample_question()
     {
-        // "Akşam İzmir'den Ankara'ya 500 TL altı": seed her gün bunu sağlayan en az bir sefer garanti eder.
+        // "Akşam İzmir'den Ankara'ya 500 TL altı": the seed guarantees at least one trip satisfying this every day.
         var page = await _client.SearchAsync(SearchUrl("İzmir", "Ankara", Tomorrow, "timeWindow=evening&maxPrice=500"));
 
         Assert.NotEmpty(page.Items);
@@ -257,7 +257,7 @@ public sealed class TripSearchEndpointTests(TripWiseApiFactory factory)
         Assert.Equal(summary.AvailableWindowSeats, detail.AvailableWindowSeats);
         Assert.Equal(summary.Amenities, detail.Amenities);
 
-        // Poyraz İzmir→Ankara: İzmir (0 dk), Eskişehir (330 dk), Ankara (480 dk).
+        // Poyraz İzmir→Ankara: İzmir (0 min), Eskişehir (330 min), Ankara (480 min).
         Assert.Equal(["İzmir", "Eskişehir", "Ankara"], detail.Stops.Select(s => s.City));
         Assert.Equal([1, 2, 3], detail.Stops.Select(s => s.Sequence));
         Assert.Equal(detail.DepartureAt, detail.Stops[0].ArrivalAt);
@@ -295,12 +295,12 @@ public sealed class TripSearchEndpointTests(TripWiseApiFactory factory)
         Assert.Equal(Enumerable.Range(1, 36), seats.Select(s => s.Number));
         Assert.All(seats, s => Assert.Equal(TripSeatStatus.Available, s.Status));
 
-        // 2+1: sıradaki 1. koltuk tekli ve cam kenarı, 2. koridor, 3. cam kenarı.
+        // 2+1: the 1st seat in the row is single and window, the 2nd aisle, the 3rd window.
         Assert.True(seats[0] is { Row: 1, Column: 1, IsWindow: true, IsSingle: true });
         Assert.True(seats[1] is { Row: 1, Column: 2, IsWindow: false, IsSingle: false });
         Assert.True(seats[2] is { Row: 1, Column: 3, IsWindow: true, IsSingle: false });
 
-        // Tekli koltuklar seed'de 120 TL pahalıdır; diğerleri taban fiyattadır.
+        // Single seats are 120 TL more expensive in the seed; the others are at the base price.
         Assert.All(seats.Where(s => !s.IsSingle), s => Assert.Equal(trip.Price, s.Price));
         Assert.All(seats.Where(s => s.IsSingle), s => Assert.Equal(trip.Price + 120, s.Price));
     }

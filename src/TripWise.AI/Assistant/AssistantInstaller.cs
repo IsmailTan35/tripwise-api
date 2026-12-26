@@ -16,15 +16,15 @@ internal sealed class AssistantInstaller : IServiceInstaller
             .Validate(o => o.MaxToolIterations is >= 1 and <= 20, "Assistant:MaxToolIterations 1 ile 20 arasında olmalıdır.")
             .Validate(o => o.MaxToolCalls >= 1, "Assistant:MaxToolCalls en az 1 olmalıdır.");
 
-        // Hepsi scoped: bir HTTP isteği = bir kullanıcı mesajı = bir AssistantTurn. Araçlar DbContext kullanan
-        // uygulama servislerine bağlıdır, onlar da scoped'dur.
+        // All scoped: one HTTP request = one user message = one AssistantTurn. The tools depend on application
+        // services that use DbContext, which are scoped too.
         services.AddScoped<AssistantTurn>();
         services.AddScoped<CatalogLookup>();
         services.AddScoped<AssistantAgent>();
         services.AddScoped<IAssistantService, AssistantService>();
 
-        // Araç kümesi. Ödeme yapan ya da rezervasyonu kesinleştiren bir araç bilerek yoktur: yazma yetkisi olan tek
-        // araç taslak oluşturur, onay ve ödeme kullanıcının kendi isteğiyle (ayrı uç noktalar) yapılır.
+        // The tool set. There is deliberately no tool that pays or confirms a reservation: the only tool with write
+        // access creates a draft; confirmation and payment are done by the user's own request (separate endpoints).
         services.AddScoped<AssistantTool, SearchTripsTool>();
         services.AddScoped<AssistantTool, ListSeatsTool>();
         services.AddScoped<AssistantTool, SearchPoliciesTool>();

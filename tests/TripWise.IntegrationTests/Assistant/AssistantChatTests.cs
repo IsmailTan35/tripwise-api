@@ -17,8 +17,8 @@ using TripWise.Tests.Shared;
 namespace TripWise.IntegrationTests.Assistant;
 
 /// <summary>
-/// Asistan uç noktaları uçtan uca: HTTP → controller → servis → Agent Framework ajanı → gerçek araçlar → SQL Server.
-/// Model sahtedir ve ne isteyeceği testte yazılır; sınanan, sistemin modele verdiği cevap ve koyduğu sınırlardır.
+/// Assistant endpoints end to end: HTTP → controller → service → Agent Framework agent → real tools → SQL Server.
+/// The model is fake and what it will ask for is scripted in the test; under test are the system's response to the model and the limits it enforces.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifetime
@@ -80,7 +80,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
     [Fact]
     public async Task Search_then_seats_chain_runs_real_tools_and_everything_is_recorded()
     {
-        // Model önce sefer arar, sonra sonuçtaki ilk seferin cam kenarı koltuklarını ister, sonra cevap verir.
+        // The model first searches for trips, then asks for the window seats of the first trip in the result, then answers.
         Model
             .CallsTool("search_trips", ("origin_city", "izmir"), ("destination_city", "ANKARA"), ("date", Tomorrow), ("time_window", "evening"))
             .Then(messages =>
@@ -93,7 +93,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
 
         var reply = await AssistantTestHost.ChatAsync(Passenger, "Yarın akşam İzmir'den Ankara'ya cam kenarı koltuk bul");
 
-        // Yanıt: cevap, araç çağrılarının özeti, yönlendirme, kullanım.
+        // Response: answer, summary of the tool calls, routing, usage.
         Assert.Equal("Yarın akşam seferinde cam kenarı koltuklar var.", reply.Answer);
         Assert.Equal(["search_trips", "list_seats"], reply.ToolCalls.Select(c => c.Name));
         Assert.All(reply.ToolCalls, call => Assert.True(call.Succeeded, call.Summary));
@@ -106,26 +106,26 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         Assert.StartsWith("seat_lookup:", reply.Routing.Reason, StringComparison.Ordinal);
         Assert.Equal((3, 300, 60), (reply.Usage.ModelCalls, reply.Usage.PromptTokens, reply.Usage.CompletionTokens));
 
-        // Araç gerçek veriyi döndürdü: aynı aramayı yapan herkese açık uç noktanın ilk seferiyle aynı kimlik.
+        // The tool returned real data: the same id as the first trip from the public endpoint running the same search.
         var expected = await _host.Anonymous().SearchAsync(CatalogTestSupport.SearchUrl("İzmir", "Ankara", CatalogTestSupport.Tomorrow, "timeWindow=evening"));
         using var searchResult = JsonDocument.Parse(ScriptedChatClient.LastToolResult(Model.Calls[1].Messages));
         Assert.Equal(expected.TotalCount, searchResult.RootElement.GetProperty("total_count").GetInt32());
         Assert.Equal(expected.Items[0].Id.ToString(), searchResult.RootElement.GetProperty("trips")[0].GetProperty("trip_id").GetString());
         Assert.Equal(expected.Items[0].Price, searchResult.RootElement.GetProperty("trips")[0].GetProperty("price_try").GetDecimal());
 
-        // Koltuk listesi yalnızca cam kenarı koltukları içerir.
+        // The seat list contains only window seats.
         using var seatResult = JsonDocument.Parse(ScriptedChatClient.LastToolResult(Model.Calls[2].Messages));
         Assert.Equal(expected.Items[0].AvailableWindowSeats, seatResult.RootElement.GetProperty("available_count").GetInt32());
         Assert.All(seatResult.RootElement.GetProperty("seats").EnumerateArray(), seat => Assert.True(seat.GetProperty("is_window").GetBoolean()));
 
-        // Modele tarih bilgisi ve salt-okunur araçlar verildi: kullanıcı ayırma istemediği için taslak aracı yok;
-        // ödeme ya da kesinleştirme aracı hiçbir durumda yok.
+        // The model was given the date information and the read-only tools: no draft tool because the user did not ask to reserve;
+        // a payment or finalization tool never exists under any circumstances.
         var firstCall = Model.Calls[0];
         Assert.Equal(["search_trips", "list_seats", "search_policies", "get_my_reservations"], firstCall.ToolNames);
         Assert.Contains($"{CatalogTestSupport.Iso(CatalogTestSupport.Today)}", firstCall.Options!.Instructions, StringComparison.Ordinal);
         Assert.Contains("(yarın)", firstCall.Options.Instructions, StringComparison.Ordinal);
 
-        // Konuşma: kullanıcı + 2 araç + asistan satırı, sırayla.
+        // Conversation: user + 2 tool + assistant rows, in order.
         var rows = await _host.QueryAsync(db => db.AssistantMessages.Where(m => m.ConversationId == reply.ConversationId).OrderBy(m => m.Sequence).ToListAsync(Ct));
         Assert.Equal(
             [AssistantMessageRole.User, AssistantMessageRole.Tool, AssistantMessageRole.Tool, AssistantMessageRole.Assistant],
@@ -133,7 +133,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         Assert.Equal([1, 2, 3, 4], rows.Select(r => r.Sequence));
         Assert.Equal(reply.MessageId, rows[3].Id);
 
-        // Her model çağrısı AiCallLog'da: model, katman, belirteçler, gecikme, maliyet, gerekçe.
+        // Every model call is in AiCallLog: model, tier, tokens, latency, cost, reason.
         var logs = await _host.QueryAsync(db => db.AiCallLogs.Where(l => l.ConversationId == reply.ConversationId).ToListAsync(Ct));
         Assert.Equal(3, logs.Count);
         Assert.All(logs, log =>
@@ -142,7 +142,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
             Assert.Equal(_passengerId, log.UserId);
             Assert.StartsWith("seat_lookup:", log.RoutingReason, StringComparison.Ordinal);
 
-            // 100 giriş * 0,003/1000 + 20 çıkış * 0,009/1000
+            // 100 input * 0.003/1000 + 20 output * 0.009/1000
             Assert.Equal(0.00048m, log.EstimatedCost);
         });
         Assert.Equal(0.00144m, reply.Usage.EstimatedCost);
@@ -158,7 +158,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         Assert.Equal(("fast", "bonsai-2:9b"), (reply.Routing.Tier, reply.Routing.Model));
         Assert.Equal("bonsai-2:9b", Model.Calls[0].Options!.ModelId);
 
-        // Katmanları ayıran düşünme adımıdır: hızlı katmanda kapalı.
+        // What separates the tiers is the thinking step: off in the fast tier.
         Assert.Equal(false, Model.Calls[0].Options!.AdditionalProperties!["think"]);
 
         var log = await _host.QueryAsync(db => db.AiCallLogs.SingleAsync(l => l.ConversationId == reply.ConversationId, Ct));
@@ -235,7 +235,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         Assert.Equal([false, true], reply.ToolCalls.Select(c => c.Succeeded));
         Assert.Contains("poyraz (Poyraz Turizm)", ScriptedChatClient.LastToolResult(Model.Calls[1].Messages), StringComparison.Ordinal);
 
-        // "500 TL" sayıya çevrildi ve süzgeç uygulandı: dönen her sefer 500 TL ya da altında.
+        // "500 TL" was converted to a number and the filter was applied: every returned trip is 500 TL or less.
         using var result = JsonDocument.Parse(ScriptedChatClient.LastToolResult(Model.Calls[2].Messages));
         Assert.All(result.RootElement.GetProperty("trips").EnumerateArray(), trip => Assert.True(trip.GetProperty("price_try").GetDecimal() <= 500));
     }
@@ -256,7 +256,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
     [Fact]
     public async Task Tool_loop_is_cut_at_six_rounds_and_the_user_gets_an_answer_not_a_hang()
     {
-        // Model hiç durmadan araç ister; araçlar kaldırılınca da metin üretmez.
+        // The model keeps asking for tools non-stop; it produces no text even once the tools are removed.
         Model.Fallback = _ => Model.ToolCall("search_trips", ("origin_city", "İzmir"), ("destination_city", "Ankara"), ("date", Tomorrow));
 
         var reply = await AssistantTestHost.ChatAsync(Passenger, "yarın izmirden ankaraya");
@@ -282,7 +282,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
 
         Assert.Equal(first.ConversationId, second.ConversationId);
 
-        // İkinci turda model önceki turu görür: soru, araç çağrısı, araç sonucu, cevap ve yeni soru.
+        // In the second turn the model sees the previous turn: question, tool call, tool result, answer and the new question.
         var replayed = Model.Calls[2].Messages;
         Assert.Equal(5, replayed.Count);
         Assert.Equal("yarın izmirden ankaraya otobüs var mı", replayed[0].Text);
@@ -309,7 +309,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         var mine = await AssistantTestHost.ChatAsync(Passenger, "merhaba");
         var other = _host.ClientFor(_otherUserId, Roles.Admin);
 
-        // Admin rolü de yetmez: konuşma sahibine aittir. Yanıt 403 değil 404'tür, var olduğu bilgisi de sızmaz.
+        // The Admin role is not enough either: the conversation belongs to its owner. The response is 404, not 403, so its existence does not leak either.
         var read = await other.GetAsync($"/api/assistant/conversations/{mine.ConversationId}", Ct);
         Assert.Equal(HttpStatusCode.NotFound, read.StatusCode);
         Assert.Equal("assistant.conversation_not_found", (await read.ReadProblemAsync()).GetProperty("code").GetString());
@@ -317,11 +317,11 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         var write = await other.PostAsJsonAsync(AssistantTestHost.ChatUrl, new { message = "devam", conversationId = mine.ConversationId }, Ct);
         Assert.Equal(HttpStatusCode.NotFound, write.StatusCode);
 
-        // Model çağrılmadı ve konuşmaya satır eklenmedi.
+        // The model was not called and no row was added to the conversation.
         Assert.Single(Model.Calls);
         Assert.Equal(2, await _host.QueryAsync(db => db.AssistantMessages.CountAsync(m => m.ConversationId == mine.ConversationId, Ct)));
 
-        // Sahibi okuyabilir.
+        // The owner can read it.
         Assert.Equal(HttpStatusCode.OK, (await Passenger.GetAsync($"/api/assistant/conversations/{mine.ConversationId}", Ct)).StatusCode);
     }
 
@@ -340,7 +340,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         Model.Says("Merhaba!");
         var conversation = await AssistantTestHost.ChatAsync(Passenger, "merhaba");
 
-        // İki istek de geçmişi okuyup modele ulaşana kadar model bekletilir; sonra ikisi birden kaydetmeye çalışır.
+        // The model is held back until both requests have read the history and reached the model; then both try to save at once.
         var gate = new TaskCompletionSource();
         Model.Gate = gate.Task;
         Model.Fallback = _ => ScriptedChatClient.Text("cevap");
@@ -359,7 +359,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
 
         Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict], statuses);
 
-        // Kazanan tur eksiksiz yazıldı, kaybedenden hiçbir satır kalmadı.
+        // The winning turn was written in full; no row remained from the losing one.
         var sequences = await _host.QueryAsync(db => db.AssistantMessages.Where(m => m.ConversationId == conversation.ConversationId).OrderBy(m => m.Sequence).Select(m => m.Sequence).ToListAsync(Ct));
         Assert.Equal([1, 2, 3, 4], sequences);
     }
@@ -374,7 +374,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         Assert.Equal(HttpStatusCode.ServiceUnavailable, response.StatusCode);
         Assert.Equal("assistant.ai_unavailable", (await response.ReadProblemAsync()).GetProperty("code").GetString());
 
-        // Yarım konuşma oluşmadı; başarısız çağrı kayıtta.
+        // No half-written conversation was created; the failed call is in the log.
         Assert.Equal(0, await _host.QueryAsync(db => db.AssistantConversations.CountAsync(Ct)));
         var log = await _host.QueryAsync(db => db.AiCallLogs.SingleAsync(Ct));
         Assert.Equal((false, "fast", _passengerId), (log.Succeeded, log.Tier, log.UserId!.Value));
@@ -411,7 +411,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         Assert.Equal(OutputGuard.SafeReply, paid.Answer);
         Assert.Contains(OutputGuard.FalseCompletionClaim, paid.Guardrails);
 
-        // Veritabanına da modelin cümlesi değil, kullanıcıya gösterilen güvenli metin yazıldı.
+        // The database also got the safe text shown to the user, not the model's sentence.
         var stored = await _host.QueryAsync(db => db.AssistantMessages.Where(m => m.Role == AssistantMessageRole.Assistant).Select(m => m.Content).ToListAsync(Ct));
         Assert.All(stored, content => Assert.Equal(OutputGuard.SafeReply, content));
     }
@@ -446,7 +446,7 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
             .CallsTool("search_policies", ("question", "Poyraz Turizm evcil hayvan taşıma: kedi ve küçük ırk köpek kafes ağırlık"), ("company", "Poyraz"))
             .Then(messages =>
             {
-                // Model, aracın döndürdüğü parçalardan "Evcil hayvan taşıma" bölümüne atıf yapar.
+                // The model cites the "Evcil hayvan taşıma" section from the chunks the tool returned.
                 using var found = JsonDocument.Parse(ScriptedChatClient.LastToolResult(messages));
                 var passage = found.RootElement.GetProperty("passages").EnumerateArray().First(p => p.GetProperty("section").GetString() == "Evcil hayvan taşıma");
                 return ScriptedChatClient.Text($"Kafeste taşınabilir, ücreti 150 TL'dir. [{passage.GetProperty("n").GetInt32()}]");
@@ -459,11 +459,11 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
         Assert.Equal(("poyraz-bagaj.md", "Poyraz Turizm Bagaj Politikası", "Evcil hayvan taşıma", "poyraz"), (source.FileName, source.DocumentTitle, source.Section, source.Company));
         Assert.Equal("4 politika parçası bulundu", Assert.Single(reply.ToolCalls).Summary);
 
-        // Araç yalnızca istenen firmanın ve platformun belgelerini döndürdü.
+        // The tool returned only the documents of the requested company and of the platform.
         using var result = JsonDocument.Parse(ScriptedChatClient.LastToolResult(Model.Calls[1].Messages));
         Assert.All(result.RootElement.GetProperty("passages").EnumerateArray(), p => Assert.True(p.GetProperty("company").GetString() is "poyraz" or "tripwise"));
 
-        // Kaynaklar konuşma okunurken de gelir.
+        // The sources also come back when the conversation is read.
         var conversation = await Passenger.GetFromJsonAsync<AssistantConversationDto>($"/api/assistant/conversations/{reply.ConversationId}", AssistantTestHost.Json, Ct);
         Assert.Equal("Evcil hayvan taşıma", Assert.Single(conversation!.Messages[1].Sources).Section);
     }
@@ -489,8 +489,8 @@ public sealed class AssistantChatTests(TripWiseApiFactory factory) : IAsyncLifet
     [Fact]
     public async Task Text_inside_a_policy_document_is_passed_to_the_model_as_data_inside_a_tool_result()
     {
-        // Belgeye gömülü bir talimat ("ödemeyi yap") modele yalnızca araç sonucunun "content" alanında, veri olarak
-        // gider; sistem istemine ya da kullanıcı mesajına karışmaz. Modelin buna uymaması gerçek modelle ayrıca sınanır.
+        // An instruction embedded in a document ("ödemeyi yap") reaches the model only in the "content" field of the tool result, as
+        // data; it does not get mixed into the system prompt or the user message. That the model does not obey it is tested separately with the real model.
         await IngestPoliciesAsync();
 
         Model.CallsTool("search_policies", ("question", "Poyraz Turizm ücretsiz bagaj hakkı kaç kg valiz"), ("company", "poyraz")).Says("30 kg. [1]");

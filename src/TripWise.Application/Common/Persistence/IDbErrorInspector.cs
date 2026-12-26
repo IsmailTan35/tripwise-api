@@ -1,14 +1,14 @@
 namespace TripWise.Application.Common.Persistence;
 
 /// <summary>
-/// Veritabanı hatasının türünü söyler. Application katmanı SqlClient'ı tanımaz (mimari testi bunu yasaklar);
-/// "bu hata benzersizlik ihlali mi?" sorusunun yanıtı sağlayıcıya özgü hata numarasındadır ve Infrastructure'da okunur.
+/// Tells the kind of a database error. The Application layer does not know SqlClient (an architecture test forbids it);
+/// the answer to "is this a uniqueness violation?" is in the provider-specific error number and is read in Infrastructure.
 /// </summary>
 public interface IDbErrorInspector
 {
-    /// <summary>Benzersiz indeks ya da kısıt ihlali (SQL Server 2601 / 2627).</summary>
+    /// <summary>Unique index or constraint violation (SQL Server 2601 / 2627).</summary>
     bool IsUniqueViolation(Exception exception);
 
-    /// <summary>İşlem kilitlenme (deadlock) kurbanı seçildi (SQL Server 1205); yeniden denenebilir.</summary>
+    /// <summary>The transaction was chosen as the deadlock victim (SQL Server 1205); it can be retried.</summary>
     bool IsDeadlockVictim(Exception exception);
 }

@@ -9,12 +9,12 @@ using TripWise.Domain.Assistant;
 namespace TripWise.AI.Assistant;
 
 /// <summary>
-/// Veritabanındaki konuşma satırları (<see cref="AssistantMessage"/>) ile modelin mesaj biçimi
-/// (<see cref="ChatMessage"/>) ve API'nin döndürdüğü biçim arasındaki çeviri.
+/// Translation between the conversation rows in the database (<see cref="AssistantMessage"/>), the model's message format
+/// (<see cref="ChatMessage"/>) and the format the API returns.
 /// </summary>
 /// <remarks>
-/// Saklama düzeni: kullanıcı mesajı bir satır; her araç çağrısı bir satır (parametreler + sonuç,
-/// <c>ToolPayload</c>); asistanın cevabı bir satır (<c>Metadata</c>: katman, model, kaynaklar, korumalar).
+/// Storage layout: the user message is one row; each tool call is one row (parameters + result,
+/// <c>ToolPayload</c>); the assistant's answer is one row (<c>Metadata</c>: tier, model, sources, guardrails).
 /// </remarks>
 internal static class ConversationHistory
 {
@@ -28,8 +28,8 @@ internal static class ConversationHistory
     };
 
     /// <summary>
-    /// Son <paramref name="maxTurns"/> kullanıcı turunu modele geri okunacak mesajlara çevirir. Pencere her zaman bir
-    /// kullanıcı mesajıyla başlar; araç çağrısı ile sonucu birbirinden ayrılmaz (ayrılırsa model sunucusu isteği reddeder).
+    /// Converts the last <paramref name="maxTurns"/> user turns into the messages to be read back to the model. The window always starts
+    /// with a user message; a tool call and its result are never split apart (if they are, the model server rejects the request).
     /// </summary>
     public static List<ChatMessage> ToChatMessages(IReadOnlyList<AssistantMessage> rows, int maxTurns)
     {
@@ -52,8 +52,8 @@ internal static class ConversationHistory
                 case AssistantMessageRole.Tool when row is { ToolName: not null, ToolCallId: not null }:
                     var payload = ReadToolPayload(row);
 
-                    // Sefer ve koltuk sonuçları sonraki turda gerekir ("ikincisinin koltukları?" → trip_id oradadır).
-                    // Politika parçaları uzundur ve numaraları tura özeldir; geçmişe kısa bir not olarak girer.
+                    // Trip and seat results are needed in the next turn ("ikincisinin koltukları?" → the trip_id is there).
+                    // Policy chunks are long and their numbers are specific to the turn; they enter the history as a short note.
                     var result = row.ToolName == SearchPoliciesTool.ToolName ? PolicyResultStub : payload.Result.GetRawText();
                     var arguments = JsonSerializer.Deserialize<Dictionary<string, object?>>(payload.Arguments.GetRawText());
 
@@ -90,8 +90,8 @@ internal static class ConversationHistory
         new(call.Name, JsonDocument.Parse(call.ArgumentsJson).RootElement.Clone(), call.Output.Succeeded, call.Output.Summary);
 
     /// <summary>
-    /// Satırları API biçimine çevirir: araç satırları ayrı mesaj olmaz, kendilerinden sonra gelen asistan mesajının
-    /// <c>toolCalls</c> listesine girer.
+    /// Converts the rows to the API format: tool rows do not become separate messages, they go into the <c>toolCalls</c>
+    /// list of the assistant message that follows them.
     /// </summary>
     public static List<AssistantMessageDto> ToDtos(IReadOnlyList<AssistantMessage> rows)
     {
@@ -126,7 +126,7 @@ internal static class ConversationHistory
                         metadata is null ? null : new AssistantRoutingDto(metadata.Tier, metadata.Model, metadata.RoutingReason),
                         metadata?.Guardrails ?? [],
 
-                        // İlk aşamada yazılmış satırlarda bu alan yoktur.
+                        // Rows written in the first phase do not have this field.
                         metadata?.Drafts ?? []));
 
                     pendingToolCalls.Clear();
@@ -156,7 +156,7 @@ internal static class ConversationHistory
     private readonly record struct ToolPayload(bool Succeeded, JsonElement Arguments, JsonElement Result);
 }
 
-/// <summary>Asistan mesajının <c>Metadata</c> sütununda saklanan ek veri.</summary>
+/// <summary>Extra data stored in the <c>Metadata</c> column of the assistant message.</summary>
 internal sealed record AssistantMessageMetadata(
     string Tier,
     string Model,

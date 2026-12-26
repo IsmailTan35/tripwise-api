@@ -3,8 +3,8 @@ using TripWise.Domain.Common;
 namespace TripWise.Domain.Routes;
 
 /// <summary>
-/// Bir firmanın güzergâhı: sıralı duraklardan oluşur. İlk durak kalkış, son durak varıştır;
-/// <see cref="OriginStationId"/> ve <see cref="DestinationStationId"/> aramayı hızlandırmak için ayrıca tutulur.
+/// A company's route: made up of ordered stops. The first stop is the origin, the last the destination;
+/// <see cref="OriginStationId"/> and <see cref="DestinationStationId"/> are stored separately to speed up search.
 /// </summary>
 public sealed class Route : Entity
 {
@@ -24,7 +24,7 @@ public sealed class Route : Entity
 
     public Guid CompanyId { get; private set; }
 
-    /// <summary>Firma içinde benzersiz kısa kod (ör. "IZM-ANK").</summary>
+    /// <summary>Short code unique within the company (e.g. "IZM-ANK").</summary>
     public string Code { get; private set; } = null!;
 
     public string Name { get; private set; } = null!;
@@ -44,14 +44,14 @@ public sealed class Route : Entity
     public bool IsActive { get; private set; } = true;
 
     /// <summary>
-    /// İyimser eşzamanlılık damgası: SQL Server satır her değiştiğinde kendisi artırır. Yönetim ekranı okuduğu
-    /// değeri güncellemeyle geri gönderir; arada başkası değiştirdiyse güncelleme 409 ile reddedilir.
+    /// Optimistic concurrency stamp: SQL Server increments it itself every time the row changes. The admin screen sends
+    /// the value it read back with the update; if someone else changed the row in between, the update is rejected with 409.
     /// </summary>
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<RouteStop> Stops => _stops;
 
-    /// <param name="stops">Sıralı duraklar: (durak kimliği, kalkıştan itibaren dakika). İlki 0. dakikada olmalıdır.</param>
+    /// <param name="stops">Ordered stops: (station id, minutes from departure). The first must be at minute 0.</param>
     public static Route Create(
         Guid companyId,
         string code,
@@ -102,7 +102,7 @@ public sealed class Route : Entity
         return route;
     }
 
-    /// <summary>Ad ve mesafeyi günceller. Duraklar değişmez: planlanmış seferlerin varış saatleri onlara bağlıdır.</summary>
+    /// <summary>Updates the name and distance. The stops do not change: the arrival times of scheduled trips depend on them.</summary>
     public void UpdateDetails(string name, int distanceKm)
     {
         if (distanceKm <= 0)

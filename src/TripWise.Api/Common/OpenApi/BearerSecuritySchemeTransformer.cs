@@ -4,7 +4,7 @@ using Microsoft.OpenApi;
 
 namespace TripWise.Api.Common.OpenApi;
 
-/// <summary>OpenAPI belgesine "Bearer" güvenlik şemasını ekler; Swagger arayüzündeki "Authorize" düğmesi bundan gelir.</summary>
+/// <summary>Adds the "Bearer" security scheme to the OpenAPI document; the "Authorize" button in the Swagger UI comes from it.</summary>
 internal sealed class BearerSecuritySchemeTransformer : IOpenApiDocumentTransformer
 {
     public const string SchemeName = JwtBearerDefaults.AuthenticationScheme;

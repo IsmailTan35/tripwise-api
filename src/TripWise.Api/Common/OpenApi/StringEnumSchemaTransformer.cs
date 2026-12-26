@@ -4,20 +4,20 @@ using Microsoft.OpenApi;
 namespace TripWise.Api.Common.OpenApi;
 
 /// <summary>
-/// Enum şemalarına <c>type: string</c> yazar. Üretici, adıyla serileşen enum için değer listesini
-/// (<c>enum: ["Draft", ...]</c>) çıkarır ama türü boş bırakır; tür yazılmayınca bazı istemci üreticileri alanı
-/// <c>unknown</c> sayar. JSON'da giden değer zaten metindir; belge bunu açıkça söyler.
+/// Writes <c>type: string</c> into enum schemas. For an enum serialized by name, the generator emits the value list
+/// (<c>enum: ["Draft", ...]</c>) but leaves the type empty; without a type, some client generators treat the field as
+/// <c>unknown</c>. The value sent in JSON is a string anyway; the document says so explicitly.
 /// </summary>
 internal sealed class StringEnumSchemaTransformer : IOpenApiSchemaTransformer
 {
     public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
     {
-        // Nullable<T> ise içteki tipe bakılır (ör. sorgudaki isteğe bağlı "status" süzgeci).
+        // For Nullable<T>, the inner type is inspected (e.g. the optional "status" filter in the query).
         var type = Nullable.GetUnderlyingType(context.JsonTypeInfo.Type) ?? context.JsonTypeInfo.Type;
 
         if (type.IsEnum && schema.Enum is { Count: > 0 })
         {
-            // Var olan "null olabilir" bayrağı korunur.
+            // The existing "nullable" flag is preserved.
             schema.Type = JsonSchemaType.String | ((schema.Type ?? 0) & JsonSchemaType.Null);
         }
 

@@ -6,8 +6,8 @@ using TripWise.Application.Features.Knowledge;
 namespace TripWise.AI.Assistant.Tools;
 
 /// <summary>
-/// <c>search_policies</c>: politika belgelerinde arar (RAG'in "bulma" yarısı, <see cref="IPolicySearch"/>). Cevabı
-/// bu araç üretmez; parçaları numaralı olarak modele verir, cevabı model yazar ve kullandığı numaraları belirtir.
+/// <c>search_policies</c>: searches the policy documents (the "retrieval" half of RAG, <see cref="IPolicySearch"/>). This tool does not
+/// produce the answer; it gives the chunks to the model numbered, the model writes the answer and states the numbers it used.
 /// </summary>
 internal sealed class SearchPoliciesTool(
     IPolicySearch search,
@@ -72,7 +72,7 @@ internal sealed class SearchPoliciesTool(
 
         if (result.IsFailure)
         {
-            // Model sunucusu (gömme) kapalıysa asistan uydurmak yerine aramanın yapılamadığını söylemeli.
+            // If the model server (embedding) is down the assistant should say the search could not be done instead of making things up.
             return result.Error.Type == ErrorType.Unavailable
                 ? ToolOutput.Error("Politika araması şu an yapılamıyor. Kullanıcıya biraz sonra yeniden denemesini söyle; kural uydurma.", "Politika araması yapılamadı")
                 : ToolOutput.Error(result.Error.Message);
@@ -80,7 +80,7 @@ internal sealed class SearchPoliciesTool(
 
         var found = result.Value;
 
-        // Benzerlik eşiği geçilmediyse parçalar modele hiç verilmez: ilgisiz parça görmek küçük modeli uydurmaya iter.
+        // If the similarity threshold is not met the chunks are not given to the model at all: seeing unrelated chunks pushes a small model to make things up.
         if (!found.IsAnswerable || found.Hits.Count == 0)
         {
             var empty = new JsonObject
@@ -100,8 +100,8 @@ internal sealed class SearchPoliciesTool(
         {
             passages.Add(new JsonObject
             {
-                // Numara tur boyunca tekildir (iki arama yapılırsa ikinci arama kaldığı yerden sürer); model cevabında
-                // [n] ile bu numaraya atıf yapar.
+                // The number is unique throughout the turn (if two searches are made the second continues where the first left off); in its answer
+                // the model cites this number with [n].
                 ["n"] = turn.RegisterPassage(hit),
                 ["company"] = hit.Company,
                 ["document"] = hit.DocumentTitle,

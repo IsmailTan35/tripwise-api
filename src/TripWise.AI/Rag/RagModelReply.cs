@@ -4,17 +4,17 @@ using System.Text.Json.Serialization;
 namespace TripWise.AI.Rag;
 
 /// <summary>
-/// Modelden istenen yapılandırılmış çıktı. Şema, Ollama'ya <c>format</c> alanıyla gönderilir; sunucu üretimi bu
-/// şemaya uyacak biçimde kısıtlar, böylece küçük model de geçerli JSON döner.
+/// The structured output requested from the model. The schema is sent to Ollama in the <c>format</c> field; the server
+/// constrains generation to match this schema, so even a small model returns valid JSON.
 /// </summary>
 internal sealed record RagModelReply(
     [property: JsonPropertyName("answerable")] bool Answerable,
     [property: JsonPropertyName("answer")] string? Answer,
     [property: JsonPropertyName("sources")] IReadOnlyList<int>? Sources)
 {
-    // Alan sırası ölçülerek seçildi: Ollama şemayı sırayla doldurtur. "answerable" önce gelince model kararı cevabı
-    // yazmadan verir. Sıra ters çevrildiğinde (önce "answer") model önce bir cevap uydurup sonra onu onayladı;
-    // cevaplanamaz sorularda doğru reddetme 11/11'den 5/11'e düştü (eval/reports/rag-eval-20261226-1427.md).
+    // The field order was chosen by measurement: Ollama has the schema filled in order. With "answerable" first the model makes
+    // the decision before writing the answer. When the order was reversed ("answer" first) the model first made up an answer and then approved it;
+    // correct refusals on unanswerable questions dropped from 11/11 to 5/11 (eval/reports/rag-eval-20261226-1427.md).
     public static readonly JsonElement Schema = JsonDocument.Parse(
         """
         {
@@ -28,7 +28,7 @@ internal sealed record RagModelReply(
         }
         """).RootElement.Clone();
 
-    /// <summary>Model metnini çözer; geçerli JSON değilse ya da cevap metni boşsa null döner.</summary>
+    /// <summary>Parses the model text; returns null if it is not valid JSON or the answer text is empty.</summary>
     public static RagModelReply? TryParse(string? text)
     {
         if (string.IsNullOrWhiteSpace(text))
@@ -36,7 +36,7 @@ internal sealed record RagModelReply(
             return null;
         }
 
-        // Bazı modeller JSON'u ```json ... ``` çitine sarar; ilk '{' ile son '}' arası alınır.
+        // Some models wrap the JSON in a ```json ... ``` fence; the span between the first '{' and the last '}' is taken.
         var start = text.IndexOf('{', StringComparison.Ordinal);
         var end = text.LastIndexOf('}');
 

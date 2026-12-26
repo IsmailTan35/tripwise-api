@@ -7,9 +7,9 @@ namespace TripWise.Application.Features.Payments;
 internal static class PaymentRequestHash
 {
     /// <summary>
-    /// İsteğin parmak izi (SHA-256, hex). Aynı anahtar ikinci kez geldiğinde "aynı istek mi?" sorusu bununla
-    /// yanıtlanır. Ham gövde yerine alanlardan kurulur; böylece JSON'daki boşluk ya da alan sırası farkı
-    /// "farklı istek" sayılmaz. Kart bilgisi saklanmaz, yalnızca özeti saklanır.
+    /// Fingerprint of the request (SHA-256, hex). When the same key arrives a second time, "is it the same request?"
+    /// is answered with this. It is built from the fields rather than the raw body, so a difference in JSON whitespace
+    /// or field order does not count as a "different request". Card details are not stored, only their hash.
     /// </summary>
     public static string Compute(Guid reservationId, PayReservationRequest request)
     {

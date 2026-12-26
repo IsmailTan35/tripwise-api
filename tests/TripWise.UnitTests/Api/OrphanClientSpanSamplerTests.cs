@@ -21,7 +21,7 @@ public sealed class OrphanClientSpanSamplerTests
     [Fact]
     public void Client_span_under_a_sampled_parent_is_kept()
     {
-        // Üst iz varsa karar onundur: istek içindeki SQL ve Redis çağrıları izde kalır.
+        // If there is a parent trace the decision is its own: the SQL and Redis calls within the request stay in the trace.
         var sampler = new ParentBasedSampler(new OrphanClientSpanSampler());
         var parent = new ActivityContext(ActivityTraceId.CreateRandom(), ActivitySpanId.CreateRandom(), ActivityTraceFlags.Recorded);
 

@@ -14,11 +14,11 @@ using TripWise.Domain.Trips;
 namespace TripWise.Application.Common.Persistence;
 
 /// <summary>
-/// Uygulama servislerinin veritabanına açılan kapısı. Gerçek sınıf (<c>TripWiseDbContext</c>) Infrastructure
-/// katmanındadır; Application yalnızca bu arayüzü bilir. Ayrı repository sınıfları yoktur: <c>DbSet</c> zaten
-/// repository, <c>DbContext</c> zaten unit of work'tür ve LINQ izdüşümleri doğrudan yazılabilir.
+/// The application services' gateway to the database. The real class (<c>TripWiseDbContext</c>) lives in the
+/// Infrastructure layer; Application knows only this interface. There are no separate repository classes: <c>DbSet</c>
+/// already is a repository, <c>DbContext</c> already is a unit of work, and LINQ projections can be written directly.
 /// </summary>
-/// <remarks>Kullanıcılar (AspNetUsers) burada yoktur; onlara Identity'nin <c>UserManager</c> sınıfıyla erişilir.</remarks>
+/// <remarks>Users (AspNetUsers) are not here; they are accessed through Identity's <c>UserManager</c> class.</remarks>
 public interface IApplicationDbContext
 {
     DbSet<Company> Companies { get; }
@@ -63,10 +63,10 @@ public interface IApplicationDbContext
 
     DbSet<AiCallLog> AiCallLogs { get; }
 
-    /// <summary>Transaction açmak ve ham SQL çalıştırmak için.</summary>
+    /// <summary>For opening transactions and running raw SQL.</summary>
     DatabaseFacade Database { get; }
 
-    /// <summary>Bir varlığın izleme durumuna erişim (ör. eşzamanlılık denetimi için özgün RowVersion değerini vermek).</summary>
+    /// <summary>Access to an entity's tracking state (e.g. to supply the original RowVersion value for the concurrency check).</summary>
     EntityEntry<TEntity> Entry<TEntity>(TEntity entity)
         where TEntity : class;
 

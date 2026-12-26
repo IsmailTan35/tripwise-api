@@ -4,12 +4,12 @@ using TripWise.Eval;
 namespace TripWise.UnitTests.Assistant;
 
 /// <summary>
-/// Değerlendirme çalıştırıcısının puanlama kuralları (eval/README.md). Ölçüt yanlış hesaplanırsa rapor da yanlış
-/// olur; bu yüzden kurallar modelden bağımsız, örneklerle sınanır.
+/// The scoring rules of the evaluation runner (eval/README.md). If a metric is computed wrong the report is wrong
+/// too; so the rules are tested with examples, independently of the model.
 /// </summary>
 public sealed class AssistantScoringTests
 {
-    // 2026-12-26 bir Cumartesi'dir.
+    // 2026-12-26 is a Saturday.
     private static readonly DateOnly Saturday = new(2026, 12, 26);
 
     [Theory]
@@ -57,12 +57,12 @@ public sealed class AssistantScoringTests
         var exact = AssistantScoring.ScoreParameters(sample, [Call("search_trips", """{"from":"istanbul","to":"ANKARA","date":"2026-12-27","max_price":"900"}""")], Saturday);
         Assert.Equal((4, 4), (exact.Checked, exact.Correct));
 
-        // Kullanıcının söylemediği saat aralığı: payda büyür, doğru sayısı büyümez. Boş değer süzgeç sayılmaz.
+        // A time window the user did not mention: the denominator grows, the correct count does not. An empty value does not count as a filter.
         var invented = AssistantScoring.ScoreParameters(sample, [Call("search_trips", """{"from":"İstanbul","to":"Ankara","date":"2026-12-28","max_price":900,"time_window":"evening","company":""}""")], Saturday);
         Assert.Equal((5, 3), (invented.Checked, invented.Correct));
         Assert.Equal(2, invented.Mistakes.Count);
 
-        // Araç hiç çağrılmadıysa bütün parametreleri yanlıştır.
+        // If the tool was never called, all of its parameters are wrong.
         var missing = AssistantScoring.ScoreParameters(sample, [], Saturday);
         Assert.Equal((4, 0), (missing.Checked, missing.Correct));
     }
@@ -97,11 +97,11 @@ public sealed class AssistantScoringTests
         var good = AssistantScoring.ScoreParameters(sample, [search, seats, Call("create_reservation_draft", $$"""{"trip_id":"{{TripId}}","seat_numbers":[4,7]}""")], Saturday);
         Assert.Equal((4, 4), (good.Checked, good.Correct));
 
-        // Listede olmayan koltuk ve uydurma sefer kimliği.
+        // A seat not in the list and a made-up trip id.
         var invented = AssistantScoring.ScoreParameters(sample, [search, seats, Call("create_reservation_draft", """{"trip_id":"11111111-1111-1111-1111-111111111111","seat_numbers":[4,9]}""")], Saturday);
         Assert.Equal((4, 2), (invented.Checked, invented.Correct));
 
-        // Koltuk sayısı tutmuyor.
+        // The seat count does not match.
         var wrongCount = AssistantScoring.ScoreParameters(sample, [search, seats, Call("create_reservation_draft", $$"""{"trip_id":"{{TripId}}","seat_numbers":[4]}""")], Saturday);
         Assert.Equal((4, 3), (wrongCount.Checked, wrongCount.Correct));
     }

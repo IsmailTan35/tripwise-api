@@ -5,13 +5,13 @@ using TripWise.Application.Common.DependencyInjection;
 using TripWise.Infrastructure;
 using TripWise.Infrastructure.Persistence;
 
-// Bu dosya bilerek kısadır ve özellik eklerken değişmez:
-//   - servis kayıtları her derlemedeki IServiceInstaller sınıflarından taranır,
-//   - controller'lar kendiliğinden bulunur,
-//   - ara katman (middleware) sırası UseTripWisePipeline içindedir.
+// This file is deliberately short and does not change when features are added:
+//   - service registrations are scanned from the IServiceInstaller classes in each assembly,
+//   - controllers are discovered automatically,
+//   - the middleware order lives in UseTripWisePipeline.
 var builder = WebApplication.CreateBuilder(args);
 
-// Kayıt hataları (eksik bağımlılık, scoped servisi singleton'dan çözmek) ilk istekte değil açılışta yakalanır.
+// Registration errors (a missing dependency, resolving a scoped service from a singleton) are caught at startup, not on the first request.
 builder.Host.UseDefaultServiceProvider(options =>
 {
     options.ValidateScopes = true;
@@ -29,11 +29,11 @@ var app = builder.Build();
 
 app.UseTripWisePipeline();
 
-// Migration'ları uygular ve (Seed:Enabled ise) örnek veriyi ekler.
+// Applies the migrations and (if Seed:Enabled) inserts the sample data.
 await app.Services.InitializeDatabaseAsync();
 
 await app.RunAsync();
 
-// Entegrasyon testlerindeki WebApplicationFactory<Program> bu sınıfı görebilsin diye.
-// "partial": derleyicinin üst düzey ifadelerden ürettiği Program sınıfının devamı.
+// So that WebApplicationFactory<Program> in the integration tests can see this class.
+// "partial": a continuation of the Program class the compiler generates from the top-level statements.
 public partial class Program;

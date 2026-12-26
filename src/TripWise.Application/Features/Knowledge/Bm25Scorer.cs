@@ -1,16 +1,16 @@
 namespace TripWise.Application.Features.Knowledge;
 
 /// <summary>
-/// Küçük derlem için bellekte BM25: sorgu terimleri bir parçada ne kadar sık ve derlemde ne kadar seyrek geçiyorsa
-/// puan o kadar yüksek. SQL Server'ın tam metin araması (CONTAINSTABLE) konteyner imajında kurulu olmadığı ve
-/// indeksi migration gerektirdiği için sözcük sıralaması burada hesaplanır.
+/// In-memory BM25 for a small corpus: the more often the query terms occur in a chunk and the rarer they are in the
+/// corpus, the higher the score. Because SQL Server's full-text search (CONTAINSTABLE) is not installed in the container
+/// image and its index requires a migration, the lexical ranking is computed here.
 /// </summary>
 public static class Bm25Scorer
 {
     private const double K1 = 1.2;
     private const double B = 0.75;
 
-    /// <summary>Her belge için puan döner (sıra, <paramref name="documents"/> ile aynı). Eşleşme yoksa 0.</summary>
+    /// <summary>Returns a score for each document (same order as <paramref name="documents"/>). 0 if there is no match.</summary>
     public static double[] Score(string query, IReadOnlyList<string> documents)
     {
         ArgumentNullException.ThrowIfNull(query);
@@ -37,7 +37,7 @@ public static class Bm25Scorer
                 continue;
             }
 
-            // IDF: terim ne kadar az belgede geçiyorsa o kadar ayırt edici.
+            // IDF: the fewer documents a term occurs in, the more discriminating it is.
             var idf = Math.Log(1 + ((documents.Count - documentsWithTerm + 0.5) / (documentsWithTerm + 0.5)));
 
             for (var i = 0; i < documents.Count; i++)

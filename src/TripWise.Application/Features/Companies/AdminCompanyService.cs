@@ -14,8 +14,8 @@ internal sealed class AdminCompanyService(IApplicationDbContext db, ICurrentUser
     private static readonly Expression<Func<Company, AdminCompanyDto>> ToDto = c =>
         new AdminCompanyDto(c.Id, c.Slug, c.Name, c.SupportEmail, c.SupportPhone, c.IsActive, c.CreatedAt, c.RowVersion);
 
-    // Aynı eşleme iki biçimde gerekir: sorgularda SQL'e çevrilecek ifade ağacı (ToDto), bellekteki varlık için
-    // derlenmiş işlev (Map). Compile pahalıdır; bir kez yapılıp saklanır.
+    // The same mapping is needed in two forms: an expression tree translated to SQL in queries (ToDto) and a compiled
+    // function for an in-memory entity (Map). Compile is expensive; it is done once and cached.
     private static readonly Func<Company, AdminCompanyDto> Map = ToDto.Compile();
 
     public async Task<Result<PagedResult<AdminCompanyDto>>> ListAsync(AdminCompanyListQuery query, CancellationToken cancellationToken)
@@ -83,8 +83,8 @@ internal sealed class AdminCompanyService(IApplicationDbContext db, ICurrentUser
             return forbidden.Error;
         }
 
-        // Yazma yolunda varlık izlenerek (tracking) yüklenir: EF hangi sütunların değiştiğini kendisi bulur
-        // ve yalnızca onlar için UPDATE üretir.
+        // On the write path the entity is loaded with tracking: EF works out which columns changed by itself
+        // and generates an UPDATE only for those.
         var company = await db.Companies.FirstOrDefaultAsync(c => c.Id == id, cancellationToken);
 
         if (company is null)
@@ -130,8 +130,8 @@ internal sealed class AdminCompanyService(IApplicationDbContext db, ICurrentUser
 
         try
         {
-            // Koşul ve silme tek SQL ifadesinde: "önce bak, sonra sil" arasına başka bir işlem giremez.
-            // ExecuteDeleteAsync varlığı belleğe yüklemeden doğrudan DELETE ... WHERE çalıştırır.
+            // Condition and delete in a single SQL statement: no other operation can slip in between "check, then delete".
+            // ExecuteDeleteAsync runs DELETE ... WHERE directly, without loading the entity into memory.
             var deleted = await db.Companies
                 .Where(c => c.Id == id && !c.Buses.Any() && !db.Routes.Any(r => r.CompanyId == id))
                 .ExecuteDeleteAsync(cancellationToken);
@@ -140,7 +140,7 @@ internal sealed class AdminCompanyService(IApplicationDbContext db, ICurrentUser
         }
         catch (DbException)
         {
-            // Firmaya bağlı kullanıcı varsa (AspNetUsers.CompanyId, Restrict) veritabanı silmeyi reddeder.
+            // If there are users attached to the company (AspNetUsers.CompanyId, Restrict) the database rejects the delete.
             return CompanyErrors.InUse();
         }
     }

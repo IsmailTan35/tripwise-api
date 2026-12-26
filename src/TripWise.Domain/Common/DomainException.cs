@@ -1,8 +1,8 @@
 namespace TripWise.Domain.Common;
 
 /// <summary>
-/// Bir alan kuralı çiğnendiğinde fırlatılır (ör. satılmış koltuğu tutmaya çalışmak).
-/// <see cref="Code"/> makinece okunur sabit bir anahtardır; API bunu ProblemDetails içinde döner.
+/// Thrown when a domain rule is violated (e.g. trying to hold a sold seat).
+/// <see cref="Code"/> is a stable machine-readable key; the API returns it inside ProblemDetails.
 /// </summary>
 public sealed class DomainException : Exception
 {

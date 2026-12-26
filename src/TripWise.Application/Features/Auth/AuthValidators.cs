@@ -2,8 +2,8 @@ using FluentValidation;
 
 namespace TripWise.Application.Features.Auth;
 
-// Doğrulayıcılar kendiliğinden kaydolur ve action'dan önce çalışır (FluentValidationFilter).
-// Cascade(Stop): bir alan için ilk hata yeter; "boş olamaz" ile "geçersiz" aynı anda dönmez.
+// Validators are registered automatically and run before the action (FluentValidationFilter).
+// Cascade(Stop): the first error for a field is enough; "must not be empty" and "invalid" are not returned together.
 
 internal sealed class RegisterRequestValidator : AbstractValidator<RegisterRequest>
 {
@@ -39,8 +39,8 @@ internal sealed class LoginRequestValidator : AbstractValidator<LoginRequest>
 {
     public LoginRequestValidator()
     {
-        // Girişte parola kuralı denetlenmez: kural sonradan sıkılaşsa bile eski parolalar giriş yapabilmeli.
-        // Yalnızca boşluk ve üst sınır denetlenir.
+        // The password rule is not checked at login: old passwords must still be able to sign in even if the rule
+        // is tightened later. Only emptiness and the upper bound are checked.
         RuleFor(x => x.Email)
             .Cascade(CascadeMode.Stop)
             .NotEmpty().WithMessage("E-posta zorunludur.")

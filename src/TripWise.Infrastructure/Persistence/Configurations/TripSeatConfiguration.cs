@@ -9,18 +9,18 @@ internal sealed class TripSeatConfiguration : IEntityTypeConfiguration<TripSeat>
 {
     public void Configure(EntityTypeBuilder<TripSeat> builder)
     {
-        // rowversion: SQL Server her UPDATE'te bu sütunu kendisi değiştirir. EF, güncellerken
-        // "WHERE Id = @id AND RowVersion = @okunanDeger" koşulunu ekler; satır arada değiştiyse 0 satır etkilenir
-        // ve DbUpdateConcurrencyException fırlar.
+        // rowversion: SQL Server changes this column itself on every UPDATE. When updating, EF adds the condition
+        // "WHERE Id = @id AND RowVersion = @valueRead"; if the row changed in the meantime, 0 rows are affected
+        // and DbUpdateConcurrencyException is thrown.
         builder.Property(s => s.RowVersion).IsRowVersion();
 
-        // Bir koltuk bir seferde yalnızca bir kez bulunur.
+        // A seat appears only once in a trip.
         builder.HasIndex(s => new { s.TripId, s.SeatId }).IsUnique();
-        // Boş koltuk sayımı, koltuk listesi ve doluluk raporu bu indeksi tabloya dönmeden kullanır (covering).
+        // The free seat count, the seat list and the occupancy report use this index without going back to the table (covering).
         builder.HasIndex(s => new { s.TripId, s.Status })
             .IncludeProperties(s => new { s.SeatId, s.HeldUntil, s.Price });
 
-        // Süresi dolan tutmaları bulan iş için: yalnızca Held satırlarını içeren küçük (filtreli) indeks.
+        // For the job that finds expired holds: a small (filtered) index containing only Held rows.
         builder.HasIndex(s => s.HeldUntil).HasFilter("[Status] = N'Held'");
 
         builder.HasOne(s => s.Seat)

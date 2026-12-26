@@ -8,8 +8,8 @@ using TripWise.Domain.Reservations;
 namespace TripWise.Application.Features.Reservations;
 
 /// <summary>
-/// Rezervasyonları DTO olarak okuyan ortak sorgu. Yetki denetimi yapmaz; çağıran servis yapar.
-/// Tek izdüşüm kullanılır: rezervasyon + sefer + firma + duraklar + kalemler tek sorguda gelir (N+1 yok).
+/// The shared query that reads reservations as DTOs. It does no authorization check; the calling service does.
+/// A single projection is used: reservation + trip + company + stops + items come in one query (no N+1).
 /// </summary>
 internal sealed class ReservationReader(IApplicationDbContext db, TimeProvider timeProvider)
 {
@@ -40,7 +40,7 @@ internal sealed class ReservationReader(IApplicationDbContext db, TimeProvider t
     private DateTime Now => timeProvider.GetUtcNow().UtcDateTime;
 
     /// <summary>
-    /// Süresi geçmiş ama henüz kapatılmamış (arka plan işi uğramamış) rezervasyon dışarıya <c>Expired</c> görünür.
+    /// A reservation that has expired but is not yet closed (the background job has not come by) appears as <c>Expired</c> to the outside.
     /// </summary>
     internal static ReservationDto WithEffectiveStatus(ReservationDto dto, DateTime utcNow) =>
         dto.Status is ReservationStatus.Draft or ReservationStatus.PendingPayment && dto.ExpiresAt <= utcNow
@@ -91,7 +91,7 @@ internal sealed class ReservationReader(IApplicationDbContext db, TimeProvider t
             CreatedAt = r.CreatedAt,
             ConfirmedAt = r.ConfirmedAt,
             CancelledAt = r.CancelledAt,
-            // İlişkili alt sorgu: aynı SQL komutunun parçasıdır, rezervasyon başına ayrı sorgu değildir.
+            // Correlated subquery: it is part of the same SQL command, not a separate query per reservation.
             RefundedAmount = db.Payments
                 .Where(p => p.ReservationId == r.Id && p.Status == PaymentStatus.Refunded)
                 .Sum(p => (decimal?)p.RefundedAmount) ?? 0m,

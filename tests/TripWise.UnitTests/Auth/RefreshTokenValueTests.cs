@@ -11,7 +11,7 @@ public sealed class RefreshTokenValueTests
 
         Assert.Equal(tokens.Count, tokens.Distinct(StringComparer.Ordinal).Count());
 
-        // 32 bayt → dolgusuz Base64Url ile 43 karakter.
+        // 32 bytes → 43 characters with unpadded Base64Url.
         Assert.All(tokens, token =>
         {
             Assert.Equal(43, token.Length);
@@ -37,7 +37,7 @@ public sealed class RefreshTokenValueTests
     [Fact]
     public void Hash_matches_a_known_sha256_vector()
     {
-        // SHA-256("abc"), NIST test vektörü.
+        // SHA-256("abc"), NIST test vector.
         Assert.Equal("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", RefreshTokenValue.Hash("abc"));
     }
 }

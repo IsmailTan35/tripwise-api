@@ -12,8 +12,8 @@ internal sealed class PaymentsInfrastructureInstaller : IServiceInstaller
         services.AddOptions<PaymentOptions>().BindConfiguration(PaymentOptions.SectionName);
         services.AddOptions<FakePaymentOptions>().BindConfiguration(FakePaymentOptions.SectionName);
 
-        // Tek örnek: sahte servisin "yapılmış tahsilatlar" belleği istekler arasında yaşamalıdır.
-        // Gerçek bir sağlayıcı adaptörü eklenirse yalnızca bu satır değişir.
+        // Singleton: the fake service's memory of "completed charges" must survive across requests.
+        // If a real provider adapter is added, only this line changes.
         services.AddSingleton<FakePaymentGateway>();
         services.AddSingleton<IPaymentGateway>(provider => provider.GetRequiredService<FakePaymentGateway>());
     }

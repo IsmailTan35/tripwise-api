@@ -3,45 +3,45 @@ using TripWise.Domain.Common;
 namespace TripWise.Domain.Messaging;
 
 /// <summary>
-/// Outbox kaydı: iş verisiyle aynı transaction içinde yazılır, arka plan işi sonradan gönderir.
-/// Böylece "rezervasyon onaylandı ama e-posta kuyruğa girmedi" durumu oluşmaz.
+/// Outbox record: written in the same transaction as the business data and sent later by a background job.
+/// This way the "reservation confirmed but the e-mail was never queued" situation cannot occur.
 /// </summary>
 /// <remarks>
-/// Bir satır üç durumdan birindedir: bekliyor (<see cref="ProcessedAt"/> ve <see cref="FailedAt"/> boş),
-/// gönderildi (<see cref="ProcessedAt"/> dolu) ya da kalıcı olarak başarısız (<see cref="FailedAt"/> dolu).
+/// A row is in one of three states: pending (<see cref="ProcessedAt"/> and <see cref="FailedAt"/> empty),
+/// sent (<see cref="ProcessedAt"/> set) or permanently failed (<see cref="FailedAt"/> set).
 /// </remarks>
 public sealed class OutboxMessage : Entity
 {
-    /// <summary>Mesaj türü (ör. "ticket.issued"); işleyici bununla seçilir.</summary>
+    /// <summary>Message type (e.g. "ticket.issued"); the handler is selected by it.</summary>
     public required string Type { get; set; }
 
-    /// <summary>JSON gövde.</summary>
+    /// <summary>JSON body.</summary>
     public required string Payload { get; set; }
 
     public DateTime OccurredAt { get; set; } = DateTime.UtcNow;
 
     public DateTime? ProcessedAt { get; set; }
 
-    /// <summary>Satırın kaç kez işlenmek üzere alındığı (sahiplenme sayısı).</summary>
+    /// <summary>How many times the row has been claimed for processing (claim count).</summary>
     public int Attempts { get; set; }
 
     /// <summary>
-    /// Satırın yeniden alınabileceği en erken an. İki anlamı vardır: işleyici satırı aldığında buraya "kira"
-    /// bitişini yazar (o ana kadar başka işleyici satırı görmez); geçici hatada ise bir sonraki deneme zamanını.
+    /// The earliest moment the row can be claimed again. It has two meanings: when a processor claims the row it writes the
+    /// "lease" end here (until then no other processor sees the row); on a transient error, the time of the next attempt.
     /// </summary>
     public DateTime? NextAttemptAt { get; set; }
 
     public string? LastError { get; set; }
 
     /// <summary>
-    /// Kalıcı hata: satır bir daha denenmez (ölü mektup). Doluysa <see cref="LastError"/> nedeni taşır; elle
-    /// incelenip düzeltildikten sonra bu alan boşaltılarak yeniden kuyruğa alınabilir.
+    /// Permanent error: the row is never retried (dead letter). If set, <see cref="LastError"/> carries the reason; after
+    /// manual inspection and a fix, the row can be re-queued by clearing this field.
     /// </summary>
     public DateTime? FailedAt { get; set; }
 
     /// <summary>
-    /// Mesajı yazan isteğin W3C iz bağlamı (<c>traceparent</c>). İşleyici kendi izini buna bağlar; böylece ödeme
-    /// isteği ile saniyeler sonra giden e-posta aynı izde görünür.
+    /// W3C trace context (<c>traceparent</c>) of the request that wrote the message. The processor links its own span to
+    /// it; this way the payment request and the e-mail sent seconds later appear in the same trace.
     /// </summary>
     public string? TraceParent { get; set; }
 }

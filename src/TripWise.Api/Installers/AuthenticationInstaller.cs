@@ -9,9 +9,9 @@ using TripWise.Application.Common.Security;
 namespace TripWise.Api.Installers;
 
 /// <summary>
-/// JWT bearer doğrulaması, yetkilendirme politikaları ve <see cref="ICurrentUser"/>. Belirteç üretimi ve
-/// kayıt/giriş uç noktaları burada değildir; onlar kimlik özelliğine aittir ve aynı <see cref="JwtOptions"/>
-/// ile aynı talep adlarını (<see cref="TripWiseClaimTypes"/>) kullanmalıdır.
+/// JWT bearer validation, authorization policies and <see cref="ICurrentUser"/>. Token generation and the
+/// register/login endpoints are not here; they belong to the identity feature and must use the same
+/// <see cref="JwtOptions"/> and the same claim names (<see cref="TripWiseClaimTypes"/>).
 /// </summary>
 internal sealed class AuthenticationInstaller : IServiceInstaller
 {
@@ -26,13 +26,13 @@ internal sealed class AuthenticationInstaller : IServiceInstaller
 
         services.AddAuthentication(JwtBearerDefaults.AuthenticationScheme).AddJwtBearer();
 
-        // Doğrulama parametreleri JwtOptions çözüldükten sonra kurulur (options deseni: ayar geç okunur).
+        // The validation parameters are built after JwtOptions is resolved (options pattern: the setting is read late).
         services.AddOptions<JwtBearerOptions>(JwtBearerDefaults.AuthenticationScheme)
             .Configure<IOptions<JwtOptions>>((bearer, jwtOptions) =>
             {
                 var jwt = jwtOptions.Value;
 
-                // Talep adları belirteçte yazdığı gibi kalsın ("sub", "role"); eski uzun XML adlarına çevrilmesin.
+                // Keep claim names as written in the token ("sub", "role"); do not map them to the old long XML names.
                 bearer.MapInboundClaims = false;
                 bearer.TokenValidationParameters = new TokenValidationParameters
                 {

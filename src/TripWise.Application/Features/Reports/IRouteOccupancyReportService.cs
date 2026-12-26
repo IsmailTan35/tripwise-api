@@ -4,6 +4,6 @@ namespace TripWise.Application.Features.Reports;
 
 public interface IRouteOccupancyReportService
 {
-    /// <summary>Güzergâh bazında doluluk. Admin tüm firmaları (ya da seçtiğini), CompanyAdmin yalnızca kendi firmasını görür.</summary>
+    /// <summary>Occupancy per route. An Admin sees all companies (or the one they select), a CompanyAdmin only their own.</summary>
     Task<Result<IReadOnlyList<RouteOccupancyRow>>> GetAsync(RouteOccupancyQuery query, CancellationToken cancellationToken);
 }

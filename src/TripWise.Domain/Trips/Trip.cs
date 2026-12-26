@@ -4,7 +4,7 @@ using TripWise.Domain.Routes;
 
 namespace TripWise.Domain.Trips;
 
-/// <summary>Belirli bir güzergâhta, belirli bir otobüsle yapılan tek sefer.</summary>
+/// <summary>A single trip on a specific route with a specific bus.</summary>
 public sealed class Trip : Entity
 {
     private readonly List<TripSeat> _seats = [];
@@ -23,7 +23,7 @@ public sealed class Trip : Entity
         BasePrice = Money.Round(basePrice);
     }
 
-    /// <summary>Güzergâhtaki firma kimliğinin kopyası; firma kapsamlı sorgu ve yetki denetimini kolaylaştırır.</summary>
+    /// <summary>Copy of the route's company id; simplifies company-scoped queries and authorization checks.</summary>
     public Guid CompanyId { get; private set; }
 
     public Company? Company { get; private set; }
@@ -47,18 +47,18 @@ public sealed class Trip : Entity
     public DateTime CreatedAt { get; private set; } = DateTime.UtcNow;
 
     /// <summary>
-    /// İyimser eşzamanlılık damgası: SQL Server satır her değiştiğinde kendisi artırır. Yönetim ekranı okuduğu
-    /// değeri güncellemeyle geri gönderir; arada başkası değiştirdiyse güncelleme 409 ile reddedilir.
+    /// Optimistic concurrency stamp: SQL Server increments it itself every time the row changes. The admin screen sends
+    /// the value it read back with the update; if someone else changed the row in between, the update is rejected with 409.
     /// </summary>
     public byte[] RowVersion { get; private set; } = [];
 
     public IReadOnlyCollection<TripSeat> Seats => _seats;
 
     /// <summary>
-    /// Seferi planlar ve otobüsün her koltuğu için bir <see cref="TripSeat"/> üretir.
-    /// Tekli koltuklar <paramref name="singleSeatSurcharge"/> kadar pahalıdır.
+    /// Schedules the trip and creates a <see cref="TripSeat"/> for every seat of the bus.
+    /// Single seats cost <paramref name="singleSeatSurcharge"/> more.
     /// </summary>
-    /// <remarks><paramref name="bus"/> koltuklarıyla birlikte yüklenmiş olmalıdır.</remarks>
+    /// <remarks><paramref name="bus"/> must be loaded together with its seats.</remarks>
     public static Trip Schedule(
         Route route,
         Bus bus,
@@ -104,7 +104,7 @@ public sealed class Trip : Entity
         return trip;
     }
 
-    /// <summary>Planlı seferin kalkış ve varış zamanını değiştirir.</summary>
+    /// <summary>Changes the departure and arrival time of a scheduled trip.</summary>
     public void Reschedule(DateTime departureAt, DateTime arrivalAt)
     {
         EnsureScheduled();
@@ -121,10 +121,10 @@ public sealed class Trip : Entity
     }
 
     /// <summary>
-    /// Taban fiyatı değiştirir ve farkı henüz satılmamış koltuklara yansıtır (tekli koltuk farkı korunur).
-    /// Satılmış koltuğun fiyatı, yolcunun ödediği tutar olarak kalır.
+    /// Changes the base price and applies the difference to seats not yet sold (the single-seat surcharge is preserved).
+    /// The price of a sold seat stays at the amount the passenger paid.
     /// </summary>
-    /// <remarks>Sefer, koltuklarıyla birlikte yüklenmiş olmalıdır.</remarks>
+    /// <remarks>The trip must be loaded together with its seats.</remarks>
     public void ChangeBasePrice(decimal basePrice)
     {
         EnsureScheduled();

@@ -33,7 +33,7 @@ internal sealed partial class UserAdminService(
 
         if (!string.IsNullOrEmpty(query.Role))
         {
-            // Rol adı AspNetRoles'ta, kullanıcı-rol eşlemesi AspNetUserRoles'ta durur; EXISTS alt sorgusuna çevrilir.
+            // The role name lives in AspNetRoles, the user-role mapping in AspNetUserRoles; it translates to an EXISTS subquery.
             var role = query.Role;
             users = users.Where(u => db.UserRoles.Any(ur =>
                 ur.UserId == u.Id && db.Roles.Any(r => r.Id == ur.RoleId && r.Name == role)));
@@ -51,7 +51,7 @@ internal sealed partial class UserAdminService(
                 : users.Where(u => u.LockoutEnd == null || u.LockoutEnd != AccountStatus.DisabledUntil);
         }
 
-        // Sayfalama kararlı bir sıra ister; e-posta eşit olamaz ama yine de Id ile bağlanır.
+        // Paging needs a stable order; e-mails cannot be equal, but the order is still tie-broken by Id.
         return Project(users.OrderBy(u => u.Email).ThenBy(u => u.Id)).ToPagedResultAsync(query, cancellationToken);
     }
 
@@ -79,7 +79,7 @@ internal sealed partial class UserAdminService(
             return UserErrors.CannotDemoteSelf;
         }
 
-        // Kural: CompanyAdmin firmasız olamaz (firmasız bir CompanyAdmin hiçbir kaydı yönetemez).
+        // Rule: a CompanyAdmin cannot be without a company (a CompanyAdmin without a company cannot manage any record).
         if (requested.Contains(Roles.CompanyAdmin) && user.CompanyId is null)
         {
             return UserErrors.CompanyRequired;
@@ -92,7 +92,7 @@ internal sealed partial class UserAdminService(
         (await userManager.RemoveFromRolesAsync(user, current.Except(requested))).ThrowIfFailed("rol kaldırma");
         (await userManager.AddToRolesAsync(user, requested.Except(current))).ThrowIfFailed("rol ekleme");
 
-        // Kuralın öbür yüzü: CompanyAdmin olmayan kullanıcının firma bağı da kalmaz.
+        // The other side of the rule: a user who is not a CompanyAdmin keeps no company link either.
         if (!requested.Contains(Roles.CompanyAdmin) && user.CompanyId is not null)
         {
             user.CompanyId = null;
@@ -157,7 +157,7 @@ internal sealed partial class UserAdminService(
             (await userManager.RemoveFromRoleAsync(user, Roles.CompanyAdmin)).ThrowIfFailed("CompanyAdmin rolünü kaldırma");
         }
 
-        // Rolsüz kullanıcı kalmasın: geriye rol kalmadıysa yolcu olur.
+        // No user may be left without a role: if no role remains, the user becomes a passenger.
         if ((await userManager.GetRolesAsync(user)).Count == 0)
         {
             (await userManager.AddToRoleAsync(user, Roles.Passenger)).ThrowIfFailed("yolcu rolü atama");
@@ -185,12 +185,12 @@ internal sealed partial class UserAdminService(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        // Süresiz kilit (bkz. AccountStatus). Kayıt silinmez: rezervasyonlar ve ödemeler kullanıcıya bağlı kalır.
+        // Indefinite lock (see AccountStatus). The record is not deleted: reservations and payments stay linked to the user.
         (await userManager.SetLockoutEnabledAsync(user, true)).ThrowIfFailed("kilitlemeyi açma");
         (await userManager.SetLockoutEndDateAsync(user, AccountStatus.DisabledUntil)).ThrowIfFailed("hesabı devre dışı bırakma");
 
-        // Açık oturumlar kapatılır: yenileme belirteçleri iptal edilir. Elindeki erişim belirteci ise süresi dolana
-        // kadar (en çok JwtOptions.AccessTokenMinutes) geçerli kalır; JWT'nin bilinen bedeli budur.
+        // Open sessions are closed: refresh tokens are revoked. The access token already issued stays valid until it
+        // expires (at most JwtOptions.AccessTokenMinutes); this is the known cost of JWT.
         await refreshTokens.RevokeAllForUserAsync(id, timeProvider.GetUtcNow().UtcDateTime, cancellationToken);
 
         await transaction.CommitAsync(cancellationToken);
@@ -217,8 +217,8 @@ internal sealed partial class UserAdminService(
 
     private bool IsSelf(Guid userId) => currentUser.UserId == userId;
 
-    // DTO'ya izdüşüm tek yerde: roller ve firma adı alt sorgu olarak aynı SQL'e eklenir, kullanıcı başına ayrı
-    // sorgu atılmaz (N+1 yok).
+    // Projection to the DTO in one place: roles and the company name are added to the same SQL as subqueries; no
+    // separate query is issued per user (no N+1).
     private IQueryable<AdminUserDto> Project(IQueryable<ApplicationUser> users) =>
         users.Select(u => new AdminUserDto(
             u.Id,

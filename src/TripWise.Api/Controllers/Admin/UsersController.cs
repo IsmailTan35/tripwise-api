@@ -7,8 +7,8 @@ using TripWise.Application.Features.Users;
 
 namespace TripWise.Api.Controllers.Admin;
 
-/// <summary>Kullanıcı yönetimi. Yalnızca Admin.</summary>
-// [Authorize] sınıfa yazıldığı için tüm action'lara uygulanır: belirteç yoksa 401, rol Admin değilse 403.
+/// <summary>User management. Admin only.</summary>
+// Because [Authorize] is on the class it applies to all actions: 401 without a token, 403 if the role is not Admin.
 [Route("api/admin/users")]
 [Tags("Admin: Users")]
 [Authorize(Policy = Policies.AdminOnly)]
@@ -16,7 +16,7 @@ namespace TripWise.Api.Controllers.Admin;
 [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
 public sealed class UsersController(IUserAdminService users) : ApiControllerBase
 {
-    /// <summary>Kullanıcıları sayfalı listeler; metne, role, firmaya ve hesap durumuna göre süzülebilir.</summary>
+    /// <summary>Lists users in pages; can be filtered by text, role, company and account status.</summary>
     [HttpGet]
     [ProducesResponseType<PagedResult<AdminUserDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -29,7 +29,7 @@ public sealed class UsersController(IUserAdminService users) : ApiControllerBase
     public async Task<ActionResult<AdminUserDto>> GetById(Guid id, CancellationToken cancellationToken) =>
         FromResult(await users.GetByIdAsync(id, cancellationToken));
 
-    /// <summary>Kullanıcının rollerini verilen listeyle değiştirir.</summary>
+    /// <summary>Replaces the user's roles with the given list.</summary>
     [HttpPut("{id:guid}/roles")]
     [ProducesResponseType<AdminUserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -38,7 +38,7 @@ public sealed class UsersController(IUserAdminService users) : ApiControllerBase
     public async Task<ActionResult<AdminUserDto>> SetRoles(Guid id, SetUserRolesRequest request, CancellationToken cancellationToken) =>
         FromResult(await users.SetRolesAsync(id, request, cancellationToken));
 
-    /// <summary>Kullanıcıyı firmaya bağlar ve CompanyAdmin yapar.</summary>
+    /// <summary>Links the user to a company and makes them a CompanyAdmin.</summary>
     [HttpPut("{id:guid}/company")]
     [ProducesResponseType<AdminUserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -46,14 +46,14 @@ public sealed class UsersController(IUserAdminService users) : ApiControllerBase
     public async Task<ActionResult<AdminUserDto>> AssignCompany(Guid id, AssignCompanyRequest request, CancellationToken cancellationToken) =>
         FromResult(await users.AssignCompanyAsync(id, request, cancellationToken));
 
-    /// <summary>Firma bağını ve CompanyAdmin rolünü kaldırır.</summary>
+    /// <summary>Removes the company link and the CompanyAdmin role.</summary>
     [HttpDelete("{id:guid}/company")]
     [ProducesResponseType<AdminUserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
     public async Task<ActionResult<AdminUserDto>> RemoveCompany(Guid id, CancellationToken cancellationToken) =>
         FromResult(await users.RemoveCompanyAsync(id, cancellationToken));
 
-    /// <summary>Hesabı devre dışı bırakır; kullanıcı giriş yapamaz, açık oturumları kapanır.</summary>
+    /// <summary>Deactivates the account; the user cannot log in and their open sessions are closed.</summary>
     [HttpPost("{id:guid}/disable")]
     [ProducesResponseType<AdminUserDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]

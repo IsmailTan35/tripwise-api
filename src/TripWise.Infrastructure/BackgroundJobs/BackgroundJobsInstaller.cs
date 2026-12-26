@@ -9,7 +9,7 @@ internal sealed class BackgroundJobsInstaller : IServiceInstaller
 {
     public void Install(IServiceCollection services, IConfiguration configuration)
     {
-        // ValidateOnStart: bozuk bir ayar (ör. sıfır aralık) ilk turda değil, uygulama açılırken hata verir.
+        // ValidateOnStart: a broken setting (e.g. a zero interval) fails at application startup, not on the first round.
         services.AddOptions<ReservationExpirationJobOptions>()
             .BindConfiguration(ReservationExpirationJobOptions.SectionName)
             .Validate(o => o.Interval > TimeSpan.Zero && o.BatchSize > 0, "Jobs:ReservationExpiration: Interval ve BatchSize sıfırdan büyük olmalıdır.")
@@ -26,7 +26,7 @@ internal sealed class BackgroundJobsInstaller : IServiceInstaller
         services.AddScoped<OutboxStore>();
         services.AddSingleton<OutboxProcessor>();
 
-        // AddHostedService: sınıf tek örnek olarak kaydedilir; host açılırken StartAsync, kapanırken StopAsync çağrılır.
+        // AddHostedService: the class is registered as a singleton; StartAsync is called when the host starts, StopAsync when it stops.
         services.AddHostedService<ReservationExpirationJob>();
         services.AddHostedService<OutboxProcessorJob>();
     }

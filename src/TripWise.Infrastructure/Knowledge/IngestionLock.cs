@@ -1,14 +1,14 @@
 namespace TripWise.Infrastructure.Knowledge;
 
 /// <summary>
-/// Aynı anda tek içe aktarma çalışsın diye süreç çapında kilit (açılıştaki otomatik çalıştırma ile yöneticinin
-/// tetiklediği istek çakışabilir). Tek API örneği için yeterlidir; birden çok örnek olsaydı Redis kilidi gerekirdi.
+/// Process-wide lock so that only one ingestion runs at a time (the automatic run at startup can collide with a
+/// request triggered by an admin). Sufficient for a single API instance; with several instances a Redis lock would be needed.
 /// </summary>
 internal sealed class IngestionLock : IDisposable
 {
     private readonly SemaphoreSlim _semaphore = new(1, 1);
 
-    /// <summary>Kilit boşsa alır ve true döner; doluysa beklemeden false döner.</summary>
+    /// <summary>Takes the lock and returns true if it is free; returns false without waiting if it is held.</summary>
     public bool TryEnter() => _semaphore.Wait(0);
 
     public void Exit() => _semaphore.Release();

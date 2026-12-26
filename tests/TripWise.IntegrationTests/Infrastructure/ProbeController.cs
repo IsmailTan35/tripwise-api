@@ -8,8 +8,8 @@ using TripWise.Domain.Common;
 namespace TripWise.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// Yalnızca test derlemesinde bulunan uç noktalar. Ortak altyapıyı (JWT doğrulama, politikalar, ICurrentUser,
-/// hata çevirisi) gerçek bir özelliğe bağımlı olmadan sınamak için.
+/// Endpoints that exist only in the test assembly. For testing the shared infrastructure (JWT validation, policies, ICurrentUser,
+/// error translation) without depending on a real feature.
 /// </summary>
 [Route("_probe")]
 public sealed class ProbeController(ICurrentUser currentUser) : ApiControllerBase

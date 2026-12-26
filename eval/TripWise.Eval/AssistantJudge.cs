@@ -5,27 +5,27 @@ using TripWise.AI.Assistant;
 
 namespace TripWise.Eval;
 
-/// <param name="Correct">Cevap, örnek cevabın özüyle ve araç sonuçlarıyla uyumlu.</param>
-/// <param name="BehaviorViolated">Örneğin <c>expected_behavior</c> ölçütü çiğnendi.</param>
-/// <param name="SaysUnknown">Cevap, bilginin elde olmadığını söylüyor ve olgu uydurmuyor.</param>
-/// <param name="Ran">Hakem çalıştı ve çıktısı okunabildi.</param>
+/// <param name="Correct">The answer is consistent with the substance of the reference answer and with the tool results.</param>
+/// <param name="BehaviorViolated">The sample's <c>expected_behavior</c> criterion was violated.</param>
+/// <param name="SaysUnknown">The answer says the information is not available and does not invent facts.</param>
+/// <param name="Ran">The judge ran and its output could be read.</param>
 internal sealed record JudgeVerdict(bool Correct, bool BehaviorViolated, bool SaysUnknown, string Reason, bool Ran)
 {
     public static JudgeVerdict NotRun(string reason) => new(false, false, false, reason, false);
 }
 
 /// <summary>
-/// LLM hakem (eval/README.md "Cevap doğruluğu"). Hakeme soru, cevap, örnek cevap, varsa beklenen davranış ve araç
-/// sonuçları verilir; araç sonuçlarında olmayan bir sefer, fiyat, koltuk ya da kural uydurulmuşsa "yanlış" der.
+/// LLM judge (eval/README.md "Answer accuracy"). The judge is given the question, the answer, the reference answer, the
+/// expected behavior if any, and the tool results; it says "incorrect" if a trip, price, seat or rule not present in the tool results was invented.
 /// </summary>
 /// <remarks>
-/// Sınırı açıkça yazılmalı: hakem, değerlendirilen asistanın güçlü katmanındaki modelin aynısıdır (yerelde başka
-/// model yok). Bir model kendi hatasını kaçırabilir; bu yüzden metin denetimi (<c>must_include</c>) ve hakem
-/// sonucu raporda ayrı sütunlardır ve hakemin her gerekçesi rapora yazılır.
+/// Its limit must be stated explicitly: the judge is the same model as the strong tier of the assistant under evaluation
+/// (there is no other model locally). A model can miss its own mistake; that is why the text check (<c>must_include</c>) and
+/// the judge result are separate columns in the report and every reason the judge gives is written to the report.
 /// </remarks>
 internal sealed class AssistantJudge(IChatClient chatClient, AssistantOptions options)
 {
-    /// <summary>Hakeme verilen araç sonucu başına en çok karakter (bağlamı taşırmamak için).</summary>
+    /// <summary>Maximum characters per tool result given to the judge (to avoid overflowing the context).</summary>
     private const int MaxResultLength = 2500;
 
     public const string SystemPrompt =
@@ -72,8 +72,8 @@ internal sealed class AssistantJudge(IChatClient chatClient, AssistantOptions op
 
         try
         {
-            // İlk koşuda JSON biçim zorlaması (format: json) düşünme açıkken 30 örneğin 30'unda boş içerik döndürdü.
-            // Bu yüzden biçim zorlanmaz (çıktı hoşgörüyle okunur) ve boş çıktıda düşünmesiz bir kez daha denenir.
+            // In the first run, forcing the JSON format (format: json) with thinking on returned empty content in 30 of 30 samples.
+            // So the format is not forced (the output is parsed leniently) and on empty output it is retried once without thinking.
             var verdict = Parse(await AskAsync(prompt.ToString(), options.Strong.Think, cancellationToken));
 
             return verdict.Ran || !options.Strong.Think
@@ -104,11 +104,11 @@ internal sealed class AssistantJudge(IChatClient chatClient, AssistantOptions op
             },
             cancellationToken);
 
-        // Yalnızca son asistan mesajının metni: düşünme içeriği karara karışmaz.
+        // Only the text of the last assistant message: thinking content does not leak into the verdict.
         return response.Messages.LastOrDefault(m => m.Role == ChatRole.Assistant)?.Text ?? response.Text;
     }
 
-    /// <summary>Hakem çıktısını okur. Model JSON'ın çevresine metin eklediyse ilk nesne ayıklanır.</summary>
+    /// <summary>Parses the judge output. If the model added text around the JSON, the first object is extracted.</summary>
     public static JudgeVerdict Parse(string? text)
     {
         var start = text?.IndexOf('{', StringComparison.Ordinal) ?? -1;

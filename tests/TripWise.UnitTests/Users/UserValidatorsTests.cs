@@ -45,7 +45,7 @@ public sealed class UserValidatorsTests
         Assert.False(_roles.Validate(new SetUserRolesRequest([Roles.Admin, "Kaptan"])).IsValid);
         Assert.False(_roles.Validate(new SetUserRolesRequest([Roles.Admin, Roles.Admin])).IsValid);
 
-        // Rol adları büyük/küçük harfe duyarlıdır; "admin" bir rol değildir.
+        // Role names are case-sensitive; "admin" is not a role.
         Assert.False(_roles.Validate(new SetUserRolesRequest(["admin"])).IsValid);
     }
 

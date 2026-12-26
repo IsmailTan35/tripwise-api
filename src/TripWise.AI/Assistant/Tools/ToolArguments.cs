@@ -5,13 +5,13 @@ using Microsoft.Extensions.AI;
 namespace TripWise.AI.Assistant.Tools;
 
 /// <summary>
-/// Modelin gönderdiği araç parametrelerini hoşgörülü okur. Model çıktısı güvenilmez girdidir: sayı yerine "500",
-/// boolean yerine "true", boş değer yerine "" ya da "null" gelebilir. Bunlar burada tek biçime indirilir;
-/// anlamsal doğrulama (tarih, şehir, firma) araçların kendisindedir.
+/// Reads the tool parameters sent by the model leniently. Model output is untrusted input: "500" may arrive instead of a number,
+/// "true" instead of a boolean, "" or "null" instead of an empty value. These are normalized to one form here;
+/// semantic validation (date, city, company) is in the tools themselves.
 /// </summary>
 internal sealed class ToolArguments(AIFunctionArguments arguments)
 {
-    /// <summary>Metin değer; yoksa, boşsa ya da "null" ise null.</summary>
+    /// <summary>Text value; null if missing, empty or "null".</summary>
     public string? GetString(string name)
     {
         if (!arguments.TryGetValue(name, out var value) || value is null)
@@ -33,7 +33,7 @@ internal sealed class ToolArguments(AIFunctionArguments arguments)
         return string.IsNullOrEmpty(text) || text.Equals("null", StringComparison.OrdinalIgnoreCase) ? null : text;
     }
 
-    /// <summary>Sayı: 500, 500.0, "500", "500 TL". Değer yoksa <paramref name="value"/> null ve sonuç true.</summary>
+    /// <summary>Number: 500, 500.0, "500", "500 TL". If there is no value, <paramref name="value"/> is null and the result is true.</summary>
     public bool TryGetDecimal(string name, out decimal? value)
     {
         value = null;
@@ -56,8 +56,8 @@ internal sealed class ToolArguments(AIFunctionArguments arguments)
     }
 
     /// <summary>
-    /// Tam sayı listesi: [3, 4], ["3", "4"], "[3,4]", "3, 4" ya da tek sayı 3. Yinelenenler atılır. Değer yoksa ya da
-    /// içinde sayı olmayan bir öğe varsa null (çağıran hatayı modele anlatır).
+    /// Integer list: [3, 4], ["3", "4"], "[3,4]", "3, 4" or a single number 3. Duplicates are dropped. Null if there is no value or
+    /// it contains a non-numeric item (the caller explains the error to the model).
     /// </summary>
     public IReadOnlyList<int>? GetIntegerList(string name)
     {
@@ -80,7 +80,7 @@ internal sealed class ToolArguments(AIFunctionArguments arguments)
 
         foreach (var part in parts)
         {
-            // 14.0 gibi değerler de kabul edilir (bazı modeller tam sayıyı ondalıklı yazar); 14.5 edilmez.
+            // Values such as 14.0 are accepted too (some models write integers with decimals); 14.5 is not.
             if (!decimal.TryParse(part?.Trim(), NumberStyles.Number, CultureInfo.InvariantCulture, out var number) || number != decimal.Truncate(number) || number is < int.MinValue or > int.MaxValue)
             {
                 return null;
@@ -97,7 +97,7 @@ internal sealed class ToolArguments(AIFunctionArguments arguments)
         static string[] Split(string? text) => (text ?? string.Empty).Trim('[', ']', ' ').Split([',', ' ', ';'], StringSplitOptions.RemoveEmptyEntries);
     }
 
-    /// <summary>Boolean: true, "true", "evet", 1. Değer yoksa ya da tanınmıyorsa false.</summary>
+    /// <summary>Boolean: true, "true", "evet", 1. False if there is no value or it is not recognized.</summary>
     public bool GetBoolean(string name)
     {
         var text = GetString(name);

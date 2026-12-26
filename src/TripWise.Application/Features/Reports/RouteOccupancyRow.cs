@@ -1,8 +1,8 @@
 namespace TripWise.Application.Features.Reports;
 
 /// <summary>
-/// Doluluk raporunun tek satırı: bir firmanın bir güzergâhı. Alan adları <c>usp_GetRouteOccupancyReport</c>
-/// sonuç kümesinin sütun adlarıyla aynıdır; EF Core satırları bu adlarla eşler.
+/// One row of the occupancy report: one route of one company. The field names are the same as the column names of the
+/// <c>usp_GetRouteOccupancyReport</c> result set; EF Core maps the rows by these names.
 /// </summary>
 public sealed record RouteOccupancyRow
 {
@@ -20,16 +20,16 @@ public sealed record RouteOccupancyRow
 
     public string CompanyName { get; init; } = null!;
 
-    /// <summary>İptal edilmemiş sefer sayısı.</summary>
+    /// <summary>Number of trips that are not cancelled.</summary>
     public int TripCount { get; init; }
 
     public int TotalSeats { get; init; }
 
     public int SoldSeats { get; init; }
 
-    /// <summary>Satılan / toplam koltuk; 0 ile 1 arasında, dört ondalık basamak.</summary>
+    /// <summary>Sold / total seats; between 0 and 1, four decimal places.</summary>
     public decimal OccupancyRate { get; init; }
 
-    /// <summary>Satılmış koltukların fiyat toplamı (TRY).</summary>
+    /// <summary>Sum of the prices of the sold seats (TRY).</summary>
     public decimal Revenue { get; init; }
 }

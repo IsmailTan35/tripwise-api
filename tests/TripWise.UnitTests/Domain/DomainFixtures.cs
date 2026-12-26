@@ -4,7 +4,7 @@ using TripWise.Domain.Trips;
 
 namespace TripWise.UnitTests.Domain;
 
-/// <summary>Alan testlerinde tekrar eden hazır nesneler.</summary>
+/// <summary>Ready-made objects reused across the domain tests.</summary>
 internal static class DomainFixtures
 {
     public static readonly DateTime Now = new(2026, 12, 26, 9, 0, 0, DateTimeKind.Utc);

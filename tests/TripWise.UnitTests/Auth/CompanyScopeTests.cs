@@ -53,8 +53,8 @@ public sealed class CompanyScopeTests
         Assert.True(new FakeCurrentUser(Roles.CompanyAdmin, null).ResolveCompanyFilter().IsFailure);
     }
 
-    // ICurrentUser'ın bellekteki sahte uygulaması: servisler HttpContext'e değil arayüze bağlı olduğu için
-    // yetki kuralları web sunucusu olmadan sınanabilir.
+    // An in-memory fake implementation of ICurrentUser: because the services depend on the interface, not on HttpContext,
+    // the authorization rules can be tested without a web server.
     private sealed class FakeCurrentUser(string role, Guid? companyId) : ICurrentUser
     {
         public bool IsAuthenticated => true;

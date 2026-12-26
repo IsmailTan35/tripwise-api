@@ -1,3 +1,3 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- Alan katmanı: hiçbir projeye ve hiçbir NuGet paketine başvurmaz. Mimari testi bunu doğrular. -->
+  <!-- Domain layer: references no project and no NuGet package. The architecture test verifies this. -->
 </Project>

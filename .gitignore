@@ -1,4 +1,4 @@
-# Derleme çıktıları
+# Build outputs
 bin/
 obj/
 artifacts/
@@ -9,12 +9,12 @@ TestResults/
 .idea/
 *.swp
 
-# Gizli bilgiler: yalnızca .env.example repoya girer
+# Secrets: only .env.example goes into the repository
 .env
 .env.*
 !.env.example
 
-# Günlükler ve geçici dosyalar
+# Logs and temporary files
 *.log
 logs/
 coverage*/

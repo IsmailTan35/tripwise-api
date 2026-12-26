@@ -3,8 +3,8 @@ using TripWise.Domain.Companies;
 namespace TripWise.Application.Features.Buses;
 
 /// <summary>
-/// Koltuk düzeninin API'deki yazımı: "2+1" ve "2+2". Enum adı (<c>TwoPlusOne</c>) yerine yolcunun ve arayüzün
-/// kullandığı gösterim döner; arayüzün <c>BusLayout</c> tipi de bu iki değerdir.
+/// How the seat layout is written in the API: "2+1" and "2+2". Instead of the enum name (<c>TwoPlusOne</c>) the notation
+/// used by passengers and the UI is returned; the UI's <c>BusLayout</c> type is these two values as well.
 /// </summary>
 public static class BusLayoutCodes
 {
@@ -13,7 +13,7 @@ public static class BusLayoutCodes
 
     public static string ToCode(BusLayout layout) => layout == BusLayout.TwoPlusOne ? TwoPlusOne : TwoPlusTwo;
 
-    // "out" parametresi: metot hem başarıyı (bool) hem de değeri döner; int.TryParse ile aynı kalıp.
+    // "out" parameter: the method returns both success (bool) and the value; the same pattern as int.TryParse.
     public static bool TryParse(string? code, out BusLayout layout)
     {
         switch (code?.Trim())

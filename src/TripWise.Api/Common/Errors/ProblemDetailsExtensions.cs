@@ -2,6 +2,6 @@ namespace TripWise.Api.Common.Errors;
 
 internal static class ProblemDetailsExtensions
 {
-    /// <summary>ProblemDetails gövdesindeki makinece okunur hata kodu alanının adı (ör. "station.not_found").</summary>
+    /// <summary>Name of the machine-readable error code field in the ProblemDetails body (e.g. "station.not_found").</summary>
     public const string CodeKey = "code";
 }

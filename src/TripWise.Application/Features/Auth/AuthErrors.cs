@@ -5,14 +5,14 @@ namespace TripWise.Application.Features.Auth;
 public static class AuthErrors
 {
     /// <summary>
-    /// Bilinmeyen e-posta, yanlış parola ve kilitli hesap için <b>aynı</b> hata döner: yanıt, e-postanın kayıtlı
-    /// olup olmadığını ya da kilit sırasında doğru parolanın bulunduğunu ele vermez.
+    /// The <b>same</b> error is returned for an unknown e-mail, a wrong password and a locked account: the response does
+    /// not reveal whether the e-mail is registered or that the correct password was found during a lockout.
     /// </summary>
     public static readonly AppError InvalidCredentials = AppError.Unauthorized(
         "auth.invalid_credentials",
         "E-posta ya da parola hatalı. Art arda hatalı denemelerde hesap bir süreliğine kilitlenir.");
 
-    /// <summary>Yalnızca doğru parolayı bilen kişiye gösterilir; e-posta sızdırmaz.</summary>
+    /// <summary>Shown only to someone who knows the correct password; does not leak the e-mail.</summary>
     public static readonly AppError AccountDisabled = AppError.Forbidden(
         "auth.account_disabled",
         "Hesabınız devre dışı bırakılmış. Destek ile iletişime geçin.");
@@ -21,12 +21,12 @@ public static class AuthErrors
         "auth.email_taken",
         "Bu e-posta adresiyle kayıtlı bir hesap var.");
 
-    /// <summary>Bilinmeyen, süresi dolmuş, iptal edilmiş ya da yeniden kullanılmış yenileme belirteci.</summary>
+    /// <summary>An unknown, expired, revoked or reused refresh token.</summary>
     public static readonly AppError InvalidRefreshToken = AppError.Unauthorized(
         "auth.invalid_refresh_token",
         "Oturumunuz sona erdi. Lütfen yeniden giriş yapın.");
 
-    /// <summary>Belirteç geçerli ama kullanıcı artık yok ya da devre dışı.</summary>
+    /// <summary>The token is valid but the user no longer exists or is disabled.</summary>
     public static readonly AppError SessionInvalid = AppError.Unauthorized(
         "auth.session_invalid",
         "Oturumunuz geçersiz. Lütfen yeniden giriş yapın.");

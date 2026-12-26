@@ -2,13 +2,13 @@ using TripWise.Domain.Common;
 
 namespace TripWise.Domain.Companies;
 
-/// <summary>Otobüs firması.</summary>
+/// <summary>Bus company.</summary>
 public sealed class Company : Entity
 {
     private readonly List<Bus> _buses = [];
 
-    // EF Core, satırı nesneye çevirirken bu parametresiz kurucuyu kullanır.
-    // "null!" derleyiciye "bu alan EF tarafından doldurulacak" demenin yoludur (TypeScript'teki "!" gibi).
+    // EF Core uses this parameterless constructor when materializing a row into an object.
+    // "null!" is the way to tell the compiler "this field will be filled by EF" (like "!" in TypeScript).
     private Company()
     {
     }
@@ -23,7 +23,7 @@ public sealed class Company : Entity
 
     public string Name { get; private set; } = null!;
 
-    /// <summary>URL ve araç parametrelerinde kullanılan kısa ad (ör. "poyraz").</summary>
+    /// <summary>Short name used in URLs and tool parameters (e.g. "poyraz").</summary>
     public string Slug { get; private set; } = null!;
 
     public string? SupportEmail { get; private set; }
@@ -35,8 +35,8 @@ public sealed class Company : Entity
     public DateTime CreatedAt { get; private set; } = DateTime.UtcNow;
 
     /// <summary>
-    /// İyimser eşzamanlılık damgası: SQL Server satır her değiştiğinde kendisi artırır. Yönetim ekranı okuduğu
-    /// değeri güncellemeyle geri gönderir; arada başkası değiştirdiyse güncelleme 409 ile reddedilir.
+    /// Optimistic concurrency stamp: SQL Server increments it itself every time the row changes. The admin screen sends
+    /// the value it read back with the update; if someone else changed the row in between, the update is rejected with 409.
     /// </summary>
     public byte[] RowVersion { get; private set; } = [];
 

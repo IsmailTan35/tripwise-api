@@ -4,7 +4,7 @@ namespace TripWise.Application.Features.Knowledge;
 
 public static class KnowledgeErrors
 {
-    /// <summary>Model sunucusuna ulaşılamadı → 503. İstemci bir süre sonra yeniden deneyebilir.</summary>
+    /// <summary>The model server could not be reached → 503. The client can retry after a while.</summary>
     public static AppError AiUnavailable() => AppError.Unavailable(
         "knowledge.ai_unavailable",
         "Yapay zekâ servisine şu an ulaşılamıyor. Lütfen biraz sonra yeniden deneyin.");

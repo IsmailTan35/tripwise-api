@@ -3,7 +3,7 @@ using TripWise.Application.Features.Reports;
 
 namespace TripWise.UnitTests.Application;
 
-/// <summary>Firma kapsamı: Admin her firmayı, CompanyAdmin yalnızca belirtecindeki firmayı görür.</summary>
+/// <summary>Company scope: Admin sees every company, CompanyAdmin only the company in their token.</summary>
 public sealed class CompanyScopeTests
 {
     private static readonly Guid Own = Guid.NewGuid();
@@ -49,7 +49,7 @@ public sealed class CompanyScopeTests
         Assert.True(result.IsSuccess);
         Assert.Equal(Own, reader.CompanyId);
 
-        // Günler Türkiye saatiyle: 27 Aralık 00:00 (+03) = 26 Aralık 21:00 UTC; bitiş günü dahil.
+        // Days are in Türkiye time: 27 December 00:00 (+03) = 26 December 21:00 UTC; the end day is inclusive.
         Assert.Equal(new DateTime(2026, 12, 26, 21, 0, 0, DateTimeKind.Utc), reader.FromUtc);
         Assert.Equal(new DateTime(2026, 12, 28, 21, 0, 0, DateTimeKind.Utc), reader.ToUtc);
     }
@@ -83,8 +83,8 @@ public sealed class CompanyScopeTests
         Assert.Equal(Other, reader.CompanyId);
     }
 
-    // Arayüzün elle yazılmış sahte uygulaması: ICurrentUser Application'da tanımlı olduğu için test,
-    // HTTP ya da JWT olmadan istediği kullanıcıyı verebilir.
+    // A hand-written fake implementation of the interface: because ICurrentUser is defined in Application, the test
+    // can supply any user it wants without HTTP or JWT.
     private sealed class FakeUser(string role, Guid? companyId) : ICurrentUser
     {
         public bool IsAuthenticated => true;

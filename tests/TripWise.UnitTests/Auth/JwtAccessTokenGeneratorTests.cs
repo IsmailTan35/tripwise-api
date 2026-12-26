@@ -61,7 +61,7 @@ public sealed class JwtAccessTokenGeneratorTests
         var access = Generator(new FixedTimeProvider(now)).Create(CompanyAdmin);
         var token = new JsonWebToken(access.Value);
 
-        // Saniye altı kesilir: yanıttaki expiresAt ile belirteçteki "exp" birebir aynıdır.
+        // Sub-second precision is truncated: expiresAt in the response and "exp" in the token are exactly the same.
         var expected = new DateTime(2026, 12, 26, 10, 45, 15, DateTimeKind.Utc);
         Assert.Equal(expected, access.ExpiresAt);
         Assert.Equal(DateTimeKind.Utc, access.ExpiresAt.Kind);
@@ -112,7 +112,7 @@ public sealed class JwtAccessTokenGeneratorTests
         Assert.NotEqual(first.Id, second.Id);
     }
 
-    // Api katmanındaki AuthenticationInstaller ile aynı parametreler.
+    // The same parameters as AuthenticationInstaller in the Api layer.
     private static TokenValidationParameters ValidationParameters(string signingKey) => new()
     {
         ValidateIssuer = true,

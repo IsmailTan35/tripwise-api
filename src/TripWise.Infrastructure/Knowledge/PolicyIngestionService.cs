@@ -15,8 +15,8 @@ using TripWise.Domain.Knowledge;
 namespace TripWise.Infrastructure.Knowledge;
 
 /// <summary>
-/// İçe aktarma hattı: dosyayı oku → ön bilgiyi ve bölümleri ayrıştır → bölüm içinde parçala → göm → yaz.
-/// İdempotenttir: belge başına bir içerik özeti saklanır; özet aynıysa belgeye hiç dokunulmaz (gömme çağrısı da yok).
+/// Ingestion pipeline: read the file → parse the front matter and sections → chunk within a section → embed → write.
+/// Idempotent: a content hash is stored per document; if the hash is unchanged the document is not touched at all (no embedding call either).
 /// </summary>
 internal sealed partial class PolicyIngestionService(
     IApplicationDbContext db,
@@ -40,7 +40,7 @@ internal sealed partial class PolicyIngestionService(
         }
         catch (AiUnavailableException exception)
         {
-            // O ana kadar yazılan belgeler yerinde kalır; sonraki çalıştırma kaldığı yerden devam eder.
+            // Documents written up to that point stay in place; the next run continues where it left off.
             LogAiUnavailable(logger, exception);
             return KnowledgeErrors.AiUnavailable();
         }
@@ -56,8 +56,8 @@ internal sealed partial class PolicyIngestionService(
         var directory = locator.FindDirectory();
         var files = directory is null ? [] : PolicyFileLocator.ListDocuments(directory);
 
-        // Klasör yoksa ya da boşsa hata dönülür; "hiç dosya yok" durumunu "bütün belgeler kaldırıldı" diye
-        // yorumlayıp derlemi silmek, yanlış bir yol ayarının bedelini çok ağır yapardı.
+        // An error is returned if the folder is missing or empty; interpreting "no files at all" as "all documents
+        // were removed" and deleting the corpus would make a wrong path setting far too costly.
         if (files.Count == 0)
         {
             return KnowledgeErrors.PoliciesNotFound(locator.ConfiguredPath);
@@ -112,7 +112,7 @@ internal sealed partial class PolicyIngestionService(
 
             var pieces = BuildChunks(document, settings);
 
-            // Gömme çağrısı transaction dışında yapılır: model yavaşsa veritabanı kilidi açık beklemez.
+            // The embedding call is made outside the transaction: if the model is slow, no database lock is held open meanwhile.
             var embedStarted = Stopwatch.GetTimestamp();
             var embeddings = await embedder.GenerateAsync(pieces.Select(p => p.EmbeddingText), cancellationToken: cancellationToken);
             embeddingTicks += Stopwatch.GetTimestamp() - embedStarted;
@@ -154,17 +154,17 @@ internal sealed partial class PolicyIngestionService(
                 chunks.ForEach(added.AddChunk);
                 db.KnowledgeDocuments.Add(added);
 
-                // Belge ve parçaları tek SaveChanges içinde, yani tek transaction'da yazılır.
+                // The document and its chunks are written in a single SaveChanges, i.e. in one transaction.
                 await db.SaveChangesAsync(cancellationToken);
                 outcomes.Add(new IngestedDocument(fileName, IngestionStatus.Added, chunks.Count));
             }
             else
             {
-                // Eski parçaların silinmesi ve yenilerinin yazılması tek transaction'dadır:
-                // arama hiçbir an belgenin yarım hâlini görmez.
+                // Deleting the old chunks and writing the new ones happens in one transaction:
+                // search never sees a half-written document.
                 await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-                // ExecuteDeleteAsync: satırları belleğe yüklemeden tek DELETE çalıştırır.
+                // ExecuteDeleteAsync: runs a single DELETE without loading the rows into memory.
                 await db.KnowledgeChunks.Where(c => c.DocumentId == stored.Id).ExecuteDeleteAsync(cancellationToken);
 
                 stored.Title = document.Title;
@@ -187,7 +187,7 @@ internal sealed partial class PolicyIngestionService(
             embeddedChunks += chunks.Count;
         }
 
-        // Klasörde artık olmayan belgeler silinir; parçaları yabancı anahtardaki ON DELETE CASCADE ile gider.
+        // Documents no longer in the folder are deleted; their chunks go with them via ON DELETE CASCADE on the foreign key.
         foreach (var (path, stale) in existing.Where(pair => !seen.Contains(pair.Key)))
         {
             db.KnowledgeDocuments.Remove(stale);
@@ -211,7 +211,7 @@ internal sealed partial class PolicyIngestionService(
         return report;
     }
 
-    /// <summary>Bölümleri parçalara çevirir. Parça hiçbir zaman bölüm sınırını aşmaz: her bölüm ayrı bölünür.</summary>
+    /// <summary>Turns sections into chunks. A chunk never crosses a section boundary: each section is split separately.</summary>
     internal static List<ChunkDraft> BuildChunks(PolicyDocument document, KnowledgeOptions settings)
     {
         var drafts = new List<ChunkDraft>();
@@ -232,8 +232,8 @@ internal sealed partial class PolicyIngestionService(
     }
 
     /// <summary>
-    /// Özet yalnızca dosya içeriğini değil, vektörü etkileyen ayarları da kapsar: parça boyutu ya da gömme modeli
-    /// değişirse içerik aynı kalsa bile belge yeniden işlenir (eski ayarla üretilmiş vektörler derlemde kalmaz).
+    /// The hash covers not only the file content but also the settings that affect the vector: if the chunk size or the
+    /// embedding model changes, the document is reprocessed even if the content is the same (no vectors produced with the old settings remain in the corpus).
     /// </summary>
     internal static string ComputeHash(string text, KnowledgeOptions settings, string modelId)
     {
@@ -245,7 +245,7 @@ internal sealed partial class PolicyIngestionService(
         return Convert.ToHexStringLower(SHA256.HashData(bytes));
     }
 
-    /// <summary>Kaba tahmin (Türkçe metinde belirteç başına yaklaşık 3 karakter); yalnızca bilgi amaçlı saklanır.</summary>
+    /// <summary>Rough estimate (about 3 characters per token in Turkish text); stored for information only.</summary>
     private static int EstimateTokens(string content) => Math.Max(1, content.Length / 3);
 
     [LoggerMessage(Level = LogLevel.Information, Message = "Politika belgeleri içe aktarıldı: {Added} eklendi, {Updated} güncellendi, {Unchanged} değişmedi, {Removed} silindi, {Failed} hatalı; {Chunks} parça gömüldü ({DurationMs} ms).")]

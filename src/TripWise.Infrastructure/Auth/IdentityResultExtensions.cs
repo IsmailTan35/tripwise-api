@@ -7,8 +7,8 @@ namespace TripWise.Infrastructure.Auth;
 internal static class IdentityResultExtensions
 {
     /// <summary>
-    /// Identity'nin hata listesini uygulamanın hata tipine çevirir: yinelenen e-posta → 409, diğerleri alan
-    /// bazında 400. Identity'nin İngilizce açıklamaları yerine Türkçe mesaj döner.
+    /// Converts Identity's error list to the application's error type: duplicate e-mail → 409, the others a
+    /// per-field 400. Returns Turkish messages instead of Identity's English descriptions.
     /// </summary>
     public static AppError ToAppError(this IdentityResult result)
     {

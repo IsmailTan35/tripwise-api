@@ -8,8 +8,8 @@ using TripWise.Infrastructure.Persistence;
 namespace TripWise.Infrastructure.Identity;
 
 /// <summary>
-/// Identity çekirdeği: UserManager, RoleManager ve EF Core depoları. Çerez tabanlı oturum (AddIdentity) bilerek
-/// kullanılmaz; kimlik JWT ile taşınır. Kayıt/giriş akışı ve belirteç üretimi kimlik özelliğinin işidir.
+/// Identity core: UserManager, RoleManager and the EF Core stores. Cookie-based sessions (AddIdentity) are deliberately
+/// not used; identity is carried by JWT. The register/login flow and token generation belong to the auth feature.
 /// </summary>
 internal sealed class IdentityInstaller : IServiceInstaller
 {

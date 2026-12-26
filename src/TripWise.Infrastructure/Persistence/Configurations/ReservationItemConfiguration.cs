@@ -12,7 +12,7 @@ internal sealed class ReservationItemConfiguration : IEntityTypeConfiguration<Re
 
         builder.HasIndex(i => new { i.ReservationId, i.TripSeatId }).IsUnique();
 
-        // Bilet numarası onaydan önce boştur; benzersizlik yalnızca dolu değerler için geçerlidir.
+        // The ticket number is empty before confirmation; uniqueness applies only to non-null values.
         builder.HasIndex(i => i.TicketNumber).IsUnique().HasFilter("[TicketNumber] IS NOT NULL");
 
         builder.HasOne(i => i.TripSeat)

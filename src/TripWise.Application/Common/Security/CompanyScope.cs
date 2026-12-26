@@ -3,34 +3,34 @@ using TripWise.Application.Common.Results;
 namespace TripWise.Application.Common.Security;
 
 /// <summary>
-/// Firma kapsamı: <c>CompanyAdmin</c> yalnızca kendi firmasının kaynaklarına dokunabilir, <c>Admin</c> hepsine.
-/// Rol politikaları (<see cref="Policies"/>) "bu rol bu uç noktaya girebilir mi" sorusunu yanıtlar; buradaki
-/// yardımcılar ise "bu kullanıcı <b>bu firmanın</b> kaydına dokunabilir mi" sorusunu. İkisi birlikte kullanılır.
+/// Company scope: a <c>CompanyAdmin</c> may touch only their own company's resources, an <c>Admin</c> all of them.
+/// Role policies (<see cref="Policies"/>) answer "may this role enter this endpoint"; the helpers here answer
+/// "may this user touch <b>this company's</b> record". The two are used together.
 /// </summary>
 /// <example>
-/// Serviste (kaynak veritabanından yüklendikten sonra):
+/// In a service (after the resource has been loaded from the database):
 /// <code>
 /// var scope = currentUser.EnsureCanManageCompany(bus.CompanyId);
 /// if (scope.IsFailure) return scope.Error;
 /// </code>
-/// Liste/rapor sorgusunda:
+/// In a list/report query:
 /// <code>
 /// var filter = currentUser.ResolveCompanyFilter(query.CompanyId);
 /// if (filter.IsFailure) return filter.Error;
 /// if (filter.Value is { } companyId) trips = trips.Where(t => t.CompanyId == companyId);
 /// </code>
-/// Firma kimliği yolun içindeyse controller'da tek satır:
-/// <code>[Authorize(Policy = CompanyScope.PolicyName)]  // yol: api/admin/companies/{companyId:guid}/buses</code>
+/// If the company id is in the route, a single line in the controller:
+/// <code>[Authorize(Policy = CompanyScope.PolicyName)]  // route: api/admin/companies/{companyId:guid}/buses</code>
 /// </example>
 public static class CompanyScope
 {
     /// <summary>
-    /// Yoldaki <c>{companyId}</c> değerine göre firma kapsamını denetleyen politika. Giriş yoksa 401, firma
-    /// kullanıcının değilse 403 döner. Yolda <c>companyId</c> yoksa güvenli tarafta kalır ve reddeder.
+    /// Policy that checks company scope against the <c>{companyId}</c> route value. Returns 401 when not signed in,
+    /// 403 when the company is not the user's. If the route has no <c>companyId</c> it fails closed and denies.
     /// </summary>
     public const string PolicyName = "CompanyScope";
 
-    /// <summary><see cref="PolicyName"/> politikasının okuduğu yol parametresinin adı.</summary>
+    /// <summary>Name of the route parameter read by the <see cref="PolicyName"/> policy.</summary>
     public const string RouteParameter = "companyId";
 
     public static readonly AppError Forbidden = AppError.Forbidden(
@@ -38,11 +38,11 @@ public static class CompanyScope
         "Bu firmanın kayıtlarını yönetme yetkiniz yok.");
 
     /// <summary>
-    /// Kullanıcı bu firmayı yönetebiliyorsa başarı, yönetemiyorsa 403'e çevrilen hata döner.
-    /// <see cref="ICurrentUser.CanManageCompany"/> çağrısının <c>Result</c> döndüren biçimidir.
+    /// Returns success if the user can manage this company, otherwise an error that maps to 403.
+    /// It is the <c>Result</c>-returning form of <see cref="ICurrentUser.CanManageCompany"/>.
     /// </summary>
-    // "this ICurrentUser": uzantı metodu (extension method). currentUser.EnsureCanManageCompany(id) diye çağrılır;
-    // arayüze metot eklemeden davranış kazandırır (TypeScript'te karşılığı yok, en yakını yardımcı fonksiyon).
+    // "this ICurrentUser": extension method. Called as currentUser.EnsureCanManageCompany(id); it adds behaviour
+    // without adding a method to the interface (no TypeScript equivalent; the closest is a helper function).
     public static Result EnsureCanManageCompany(this ICurrentUser user, Guid companyId)
     {
         ArgumentNullException.ThrowIfNull(user);
@@ -50,11 +50,11 @@ public static class CompanyScope
     }
 
     /// <summary>
-    /// Liste ve rapor sorgularında uygulanacak firma süzgecini belirler.
+    /// Determines the company filter to apply in list and report queries.
     /// <list type="bullet">
-    /// <item><c>Admin</c>: istediği firmayı süzer; <paramref name="requestedCompanyId"/> boşsa süzgeç yoktur (null döner).</item>
-    /// <item><c>CompanyAdmin</c>: her zaman kendi firması döner; başka bir firma isterse hata.</item>
-    /// <item>Diğerleri: hata.</item>
+    /// <item><c>Admin</c>: filters by any company they ask for; if <paramref name="requestedCompanyId"/> is empty there is no filter (returns null).</item>
+    /// <item><c>CompanyAdmin</c>: always returns their own company; an error if they ask for another one.</item>
+    /// <item>Others: error.</item>
     /// </list>
     /// </summary>
     public static Result<Guid?> ResolveCompanyFilter(this ICurrentUser user, Guid? requestedCompanyId = null)

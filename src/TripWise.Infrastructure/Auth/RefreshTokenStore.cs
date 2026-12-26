@@ -5,8 +5,8 @@ using TripWise.Infrastructure.Persistence;
 namespace TripWise.Infrastructure.Auth;
 
 /// <summary>
-/// Yenileme belirteçlerinin veritabanı işlemleri. Durum değiştiren işlemler tek bir <c>UPDATE ... WHERE</c>
-/// cümlesidir (ExecuteUpdate): "oku, karar ver, yaz" arasına başka bir istek giremez.
+/// Database operations for refresh tokens. State-changing operations are a single <c>UPDATE ... WHERE</c>
+/// statement (ExecuteUpdate): no other request can get in between "read, decide, write".
 /// </summary>
 internal sealed class RefreshTokenStore(TripWiseDbContext db)
 {
@@ -20,13 +20,13 @@ internal sealed class RefreshTokenStore(TripWiseDbContext db)
     }
 
     /// <summary>
-    /// Belirteci "kullanıldı" olarak işaretler ve yerine geçen belirteci kaydeder. Yalnızca hâlâ etkinse
-    /// günceller; dönen değer false ise belirteç bu arada başka bir istek tarafından tüketilmiştir.
+    /// Marks the token as "used" and records the token that replaces it. Updates only if it is still active;
+    /// if the return value is false, the token was consumed by another request in the meantime.
     /// </summary>
     public async Task<bool> TryConsumeAsync(Guid tokenId, Guid replacedByTokenId, DateTime utcNow, CancellationToken cancellationToken)
     {
         // SQL: UPDATE RefreshTokens SET RevokedAt = @now, ReplacedByTokenId = @new WHERE Id = @id AND RevokedAt IS NULL
-        // Aynı belirteçle iki paralel istek gelirse satırı yalnızca biri günceller (etkilenen satır sayısı 1 ve 0).
+        // If two parallel requests arrive with the same token, only one updates the row (affected row counts are 1 and 0).
         var affected = await db.RefreshTokens
             .Where(t => t.Id == tokenId && t.RevokedAt == null)
             .ExecuteUpdateAsync(
@@ -38,21 +38,21 @@ internal sealed class RefreshTokenStore(TripWiseDbContext db)
         return affected == 1;
     }
 
-    /// <summary>Çıkış: belirteci iptal eder. Yerine geçen belirteç yoktur (ReplacedByTokenId boş kalır).</summary>
+    /// <summary>Logout: revokes the token. There is no replacement token (ReplacedByTokenId stays empty).</summary>
     public Task<int> RevokeAsync(string tokenHash, DateTime utcNow, CancellationToken cancellationToken) =>
         db.RefreshTokens
             .Where(t => t.TokenHash == tokenHash && t.RevokedAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.RevokedAt, utcNow), cancellationToken);
 
-    /// <summary>Kullanıcının tüm etkin belirteçlerini iptal eder (yeniden kullanım saptandığında, hesap kapatıldığında).</summary>
+    /// <summary>Revokes all of the user's active tokens (when reuse is detected, when the account is disabled).</summary>
     public Task<int> RevokeAllForUserAsync(Guid userId, DateTime utcNow, CancellationToken cancellationToken) =>
         db.RefreshTokens
             .Where(t => t.UserId == userId && t.RevokedAt == null)
             .ExecuteUpdateAsync(setters => setters.SetProperty(t => t.RevokedAt, utcNow), cancellationToken);
 
     /// <summary>
-    /// Süresi dolmuş belirteçleri siler; tablo sınırsız büyümesin. İptal edilmiş ama süresi dolmamış olanlar
-    /// kalır: yeniden kullanımı saptamak için onlara ihtiyaç var.
+    /// Deletes expired tokens so the table does not grow without bound. Revoked but not yet expired ones
+    /// stay: they are needed to detect reuse.
     /// </summary>
     public Task<int> DeleteExpiredForUserAsync(Guid userId, DateTime utcNow, CancellationToken cancellationToken) =>
         db.RefreshTokens

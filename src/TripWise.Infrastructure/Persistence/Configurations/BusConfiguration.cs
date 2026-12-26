@@ -13,17 +13,17 @@ internal sealed class BusConfiguration : IEntityTypeConfiguration<Bus>
 
         builder.HasIndex(b => b.PlateNumber).IsUnique();
 
-        // rowversion: yönetim güncellemelerinde "kayıp güncelleme"yi (lost update) engeller; bkz. TripSeatConfiguration.
+        // rowversion: prevents lost updates in admin updates; see TripSeatConfiguration.
         builder.Property(b => b.RowVersion).IsRowVersion();
 
-        // Koltuklar otobüsün parçasıdır; otobüs silinince onlar da silinir (Cascade).
+        // Seats are part of the bus; when the bus is deleted they are deleted too (Cascade).
         builder.HasMany(b => b.Seats)
             .WithOne()
             .HasForeignKey(s => s.BusId)
             .OnDelete(DeleteBehavior.Cascade);
 
-        // Çoka-çok: ara tablo (BusAmenities) için ayrı bir sınıf yazılmaz; EF iki yabancı anahtarlı tabloyu
-        // kendisi yönetir. Amenity tarafında geri gezinme (navigation) yoktur.
+        // Many-to-many: no separate class is written for the join table (BusAmenities); EF manages the table with
+        // the two foreign keys itself. There is no back navigation on the Amenity side.
         builder.HasMany(b => b.Amenities)
             .WithMany()
             .UsingEntity<Dictionary<string, object>>(

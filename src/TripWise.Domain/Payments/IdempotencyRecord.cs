@@ -3,8 +3,8 @@ using TripWise.Domain.Common;
 namespace TripWise.Domain.Payments;
 
 /// <summary>
-/// Idempotency-Key başlığıyla gelen isteğin kaydı. (UserId, Key) benzersizdir: aynı anahtar ikinci kez
-/// gelirse işlem yeniden yapılmaz, saklanan yanıt döner. İstek özeti farklıysa anahtar yanlış kullanılmıştır.
+/// Record of a request that came with an Idempotency-Key header. (UserId, Key) is unique: if the same key arrives a second
+/// time the operation is not repeated, the stored response is returned. If the request hash differs, the key was misused.
 /// </summary>
 public sealed class IdempotencyRecord : Entity
 {
@@ -12,12 +12,12 @@ public sealed class IdempotencyRecord : Entity
 
     public required string Key { get; set; }
 
-    /// <summary>İstek gövdesinin SHA-256 özeti (hex).</summary>
+    /// <summary>SHA-256 hash of the request body (hex).</summary>
     public required string RequestHash { get; set; }
 
     public required string RequestPath { get; set; }
 
-    /// <summary>İşlem bitene kadar boştur; boşken gelen ikinci istek "işlem sürüyor" anlamına gelir.</summary>
+    /// <summary>Empty until the operation finishes; a second request arriving while it is empty means "operation in progress".</summary>
     public int? ResponseStatusCode { get; set; }
 
     public string? ResponseBody { get; set; }

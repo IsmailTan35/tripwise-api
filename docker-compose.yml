@@ -1,6 +1,6 @@
-# TripWise yerel yığını. Çalıştırmadan önce: .env.example dosyasını .env olarak kopyalayın.
+# TripWise local stack. Before running: copy .env.example to .env.
 #   docker compose up -d --build
-# Volume'ları silmeyin ("down -v" kullanmayın); veritabanı ve Redis verisi tripwise_* volume'larında durur.
+# Do not delete the volumes (do not use "down -v"); the database and Redis data live in the tripwise_* volumes.
 name: tripwise
 
 services:
@@ -14,9 +14,9 @@ services:
     environment:
       ASPNETCORE_ENVIRONMENT: Development
       Log__Format: json
-      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=TripWise;User Id=sa;Password=${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD .env icinde tanimli olmali};TrustServerCertificate=True"
+      ConnectionStrings__SqlServer: "Server=sqlserver,1433;Database=TripWise;User Id=sa;Password=${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD must be set in .env};TrustServerCertificate=True"
       ConnectionStrings__Redis: "redis:6379"
-      Jwt__SigningKey: "${JWT_SIGNING_KEY:?JWT_SIGNING_KEY .env icinde tanimli olmali}"
+      Jwt__SigningKey: "${JWT_SIGNING_KEY:?JWT_SIGNING_KEY must be set in .env}"
       Seed__Enabled: "true"
       Seed__AdminPassword: "${SEED_ADMIN_PASSWORD:-}"
       Seed__CompanyAdminPassword: "${SEED_COMPANY_ADMIN_PASSWORD:-}"
@@ -41,13 +41,13 @@ services:
     environment:
       ACCEPT_EULA: "Y"
       MSSQL_PID: Developer
-      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD .env icinde tanimli olmali}"
+      MSSQL_SA_PASSWORD: "${MSSQL_SA_PASSWORD:?MSSQL_SA_PASSWORD must be set in .env}"
     ports:
       - "127.0.0.1:14333:1433"
     volumes:
       - sqlserver_data:/var/opt/mssql
     healthcheck:
-      # $$ : compose değil, konteynerin kabuğu genişletsin.
+      # $$ : let the container shell expand it, not compose.
       test: ["CMD-SHELL", "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P \"$$MSSQL_SA_PASSWORD\" -C -b -Q 'SELECT 1' > /dev/null"]
       interval: 10s
       timeout: 5s
@@ -73,7 +73,7 @@ services:
     image: axllent/mailpit:latest
     ports:
       - "127.0.0.1:1026:1025"   # SMTP
-      - "127.0.0.1:8026:8025"   # web arayüzü
+      - "127.0.0.1:8026:8025"   # web UI
     healthcheck:
       test: ["CMD", "/mailpit", "readyz"]
       interval: 10s
@@ -81,25 +81,25 @@ services:
       retries: 5
     restart: unless-stopped
 
-  # Gözlemlenebilirlik: tek konteynerde OpenTelemetry Collector + Prometheus (metrik) + Tempo (iz) + Loki (günlük)
-  # + Grafana. Yaklaşık 1 GB bellek kullanır; bu yüzden "observability" profilindedir ve düz "up" onu açmaz:
+  # Observability: OpenTelemetry Collector + Prometheus (metrics) + Tempo (traces) + Loki (logs) + Grafana
+  # in a single container. Uses about 1 GB of memory, so it is in the "observability" profile and a plain "up" does not start it:
   #   docker compose --profile observability up -d
-  # API'nin veri göndermesi için .env içinde OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4317 olmalıdır.
-  # Veri konteynerin içinde durur; konteyner silinince gider (yerel deneme için yeterli).
+  # For the API to send data, .env must also contain OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4317.
+  # The data lives inside the container and is gone when the container is removed (enough for local experiments).
   lgtm:
     image: grafana/otel-lgtm:latest
     profiles: ["observability"]
     ports:
-      - "127.0.0.1:3200:3000"   # Grafana (giriş gerekmez)
+      - "127.0.0.1:3200:3000"   # Grafana (no login required)
       - "127.0.0.1:4317:4317"   # OTLP gRPC
       - "127.0.0.1:4318:4318"   # OTLP HTTP
     volumes:
-      # Sürümlenmiş pano: Grafana açılışta bu klasördeki JSON dosyalarını kendiliğinden yükler.
+      # Versioned dashboard: on startup Grafana automatically loads the JSON files in this folder.
       - ./observability/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/tripwise.yaml:ro
       - ./observability/grafana/dashboards:/otel-lgtm/tripwise-dashboards:ro
     restart: unless-stopped
 
-# Proje adı "tripwise" olduğu için gerçek volume adları tripwise_sqlserver_data ve tripwise_redis_data olur.
+# Because the project name is "tripwise", the actual volume names are tripwise_sqlserver_data and tripwise_redis_data.
 volumes:
   sqlserver_data:
   redis_data:

@@ -15,7 +15,7 @@ internal sealed record EvalReportInput(
     AnswerRun? Answers,
     AnswerRun? AnswersWithoutGate);
 
-/// <summary>Ölçüm sonuçlarını Markdown rapora çevirir. Tablolar mülakat notuna doğrudan kopyalanabilir.</summary>
+/// <summary>Renders the measurement results as a Markdown report. The tables can be copied straight into the interview notes.</summary>
 internal static class ReportWriter
 {
     private static readonly CultureInfo Tr = CultureInfo.GetCultureInfo("tr-TR");
@@ -269,7 +269,7 @@ internal static class ReportWriter
 
     private static void WriteLatency(StringBuilder report, RetrievalRun shipped, AnswerRun answers)
     {
-        // Soru gömmeleri ilk ayar denemesinde önbelleğe alınır; ölçüm için 0'dan büyük (gerçekten modele giden) çağrılar alınır.
+        // Question embeddings are cached in the first configuration trial; for the measurement, calls greater than 0 (those that actually reached the model) are taken.
         var embedding = CachingEmbeddingGenerator.QuestionEmbeddingMs.Order().ToList();
         var search = shipped.Observations.Select(o => o.SearchMs).ToList();
         var generated = answers.Observations.Where(o => o.Answer.Diagnostics.GenerationMs > 0).ToList();
@@ -326,7 +326,7 @@ internal static class ReportWriter
 
     private static string Percent(double ratio) => (ratio * 100).ToString("0.0", Tr) + "%";
 
-    /// <summary>Tablo hücresine girecek metni tek satıra indirir ve "|" işaretini kaçırır.</summary>
+    /// <summary>Collapses text destined for a table cell onto a single line and escapes the "|" character.</summary>
     private static string Cell(string text) =>
         text.Replace("\r", string.Empty, StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal).Replace("|", "\\|", StringComparison.Ordinal);
 }

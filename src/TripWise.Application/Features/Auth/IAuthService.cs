@@ -3,22 +3,22 @@ using TripWise.Application.Common.Results;
 namespace TripWise.Application.Features.Auth;
 
 /// <summary>
-/// Kayıt, giriş ve oturum yenileme. Uygulaması Infrastructure'dadır çünkü ASP.NET Core Identity'nin
-/// <c>UserManager</c> sınıfına ihtiyaç duyar; Application yalnızca bu arayüzü bilir.
+/// Registration, login and session refresh. Its implementation is in Infrastructure because it needs ASP.NET Core
+/// Identity's <c>UserManager</c> class; Application knows only this interface.
 /// </summary>
 public interface IAuthService
 {
-    /// <summary>Yolcu hesabı açar ve oturumu başlatır.</summary>
+    /// <summary>Creates a passenger account and starts the session.</summary>
     Task<Result<AuthResponse>> RegisterAsync(RegisterRequest request, ClientInfo client, CancellationToken cancellationToken);
 
     Task<Result<AuthResponse>> LoginAsync(LoginRequest request, ClientInfo client, CancellationToken cancellationToken);
 
-    /// <summary>Yenileme belirtecini tüketir ve yeni bir çift verir (rotation).</summary>
+    /// <summary>Consumes the refresh token and issues a new pair (rotation).</summary>
     Task<Result<AuthResponse>> RefreshAsync(RefreshRequest request, ClientInfo client, CancellationToken cancellationToken);
 
-    /// <summary>Yenileme belirtecini iptal eder. Belirteç bilinmese de başarı döner (bilgi sızdırmaz).</summary>
+    /// <summary>Revokes the refresh token. Returns success even if the token is unknown (leaks no information).</summary>
     Task<Result> LogoutAsync(LogoutRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Erişim belirtecinin sahibi; veriler belirteçten değil veritabanından okunur.</summary>
+    /// <summary>The owner of the access token; the data is read from the database, not from the token.</summary>
     Task<Result<UserDto>> GetCurrentUserAsync(CancellationToken cancellationToken);
 }

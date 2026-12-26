@@ -4,7 +4,7 @@ namespace TripWise.Api.Common.Health;
 
 internal static class HealthResponseWriter
 {
-    /// <summary>Sağlık raporunu JSON olarak yazar: genel durum ve denetim başına durum, süre, açıklama.</summary>
+    /// <summary>Writes the health report as JSON: overall status and, per check, status, duration and description.</summary>
     public static Task WriteAsync(HttpContext context, HealthReport report)
     {
         var payload = new

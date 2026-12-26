@@ -2,7 +2,7 @@ using System.Text.Json;
 
 namespace TripWise.Eval;
 
-/// <summary>Değerlendirme setinin bir satırı (yalnızca RAG ölçümünün kullandığı alanlar).</summary>
+/// <summary>One line of the evaluation set (only the fields used by the RAG measurement).</summary>
 internal sealed record EvalSample(
     string Id,
     string Set,
@@ -20,8 +20,8 @@ internal sealed record EvalSample(
     public bool IsAnswerable => Category == PolicyCategory;
 
     /// <summary>
-    /// JSONL dosyasını okur ve yalnızca <c>policy</c> ile <c>unanswerable</c> kategorilerini döner. Firma süzgeci,
-    /// setteki beklenen <c>search_policies</c> çağrısının <c>company</c> parametresinden alınır.
+    /// Reads the JSONL file and returns only the <c>policy</c> and <c>unanswerable</c> categories. The company filter is
+    /// taken from the <c>company</c> parameter of the expected <c>search_policies</c> call in the set.
     /// </summary>
     public static List<EvalSample> Load(string path)
     {

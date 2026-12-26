@@ -10,12 +10,12 @@ using TripWise.Infrastructure.Persistence.Seed;
 
 namespace TripWise.IntegrationTests.Auth;
 
-/// <summary>Kimlik testlerinin ortak yardımcıları: gerçek uç noktalar üzerinden kayıt, giriş ve yenileme.</summary>
+/// <summary>Shared helpers of the auth tests: register, login and refresh through the real endpoints.</summary>
 internal static class AuthApi
 {
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>Parola kurallarını sağlayan, her çağrıda farklı bir parola (koda sabit parola yazılmaz).</summary>
+    /// <summary>A password that satisfies the password rules and differs on every call (no password is hard-coded).</summary>
     public static string NewPassword() => $"Tw1{Guid.NewGuid():N}";
 
     public static string NewEmail() => $"user-{Guid.NewGuid():N}@test.local";
@@ -49,7 +49,7 @@ internal static class AuthApi
         return auth;
     }
 
-    /// <summary>Verilen erişim belirtecini taşıyan yeni istemci.</summary>
+    /// <summary>A new client carrying the given access token.</summary>
     public static HttpClient CreateClientWithToken(this TripWiseApiFactory factory, string accessToken)
     {
         var client = factory.CreateClient();
@@ -57,7 +57,7 @@ internal static class AuthApi
         return client;
     }
 
-    /// <summary>Seed kullanıcısıyla gerçek giriş yapar ve erişim belirtecini taşıyan istemci döner.</summary>
+    /// <summary>Performs a real login with the seed user and returns a client carrying the access token.</summary>
     public static async Task<HttpClient> LoginAsSeedUserAsync(this TripWiseApiFactory factory, string email)
     {
         var auth = await factory.CreateAnonymousClient().LoginAsync(email, factory.SeedUserPassword);

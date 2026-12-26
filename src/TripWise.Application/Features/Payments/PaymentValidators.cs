@@ -27,11 +27,11 @@ internal sealed class PayReservationRequestValidator : AbstractValidator<PayRese
 
 public static class CardNumbers
 {
-    /// <summary>Boşluk ve tireleri atar: "4242 4242 4242 4242" → "4242424242424242".</summary>
+    /// <summary>Strips spaces and hyphens: "4242 4242 4242 4242" → "4242424242424242".</summary>
     public static string Normalize(string? cardNumber) =>
         new((cardNumber ?? string.Empty).Where(c => c is not (' ' or '-')).ToArray());
 
-    /// <summary>12-19 rakam ve Luhn sağlaması (yazım hatasını sağlayıcıya gitmeden yakalar).</summary>
+    /// <summary>12-19 digits and the Luhn check (catches a typo before going to the provider).</summary>
     public static bool IsValid(string? cardNumber)
     {
         var digits = Normalize(cardNumber);
@@ -47,7 +47,7 @@ public static class CardNumbers
         {
             var digit = digits[digits.Length - 1 - i] - '0';
 
-            // Sağdan her ikinci rakam ikiye katlanır; 9'u aşarsa rakamları toplanır (ya da 9 çıkarılır).
+            // Every second digit from the right is doubled; if it exceeds 9 its digits are summed (or 9 is subtracted).
             if (i % 2 == 1)
             {
                 digit *= 2;

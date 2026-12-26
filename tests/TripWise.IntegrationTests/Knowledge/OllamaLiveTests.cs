@@ -10,8 +10,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Knowledge;
 
 /// <summary>
-/// Hattın gerçek modellerle uçtan uca duman testi: gerçek <c>bge-m3</c> gömmeleri, gerçek SQL Server vektör araması,
-/// gerçek <c>gemma3:4b</c> cevabı. Sayısal ölçüm burada değil, değerlendirme çalıştırıcısındadır (eval/README.md).
+/// End-to-end smoke test of the pipeline with real models: real <c>bge-m3</c> embeddings, real SQL Server vector search,
+/// a real <c>gemma3:4b</c> answer. Numeric measurement is not here but in the evaluation runner (eval/README.md).
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 [Trait("Category", "Ollama")]
@@ -62,7 +62,7 @@ public sealed class OllamaLiveTests(TripWiseApiFactory factory) : IAsyncLifetime
         (await _host.ClientAs(Roles.Admin).PostAsync("/api/knowledge/ingest", null, Ct)).EnsureSuccessStatusCode();
         var passenger = _host.ClientAs(Roles.Passenger);
 
-        // Belgede "sırt çantası" geçmez; anlamsal arama "El bagajı" bölümünü bulmalı.
+        // "sırt çantası" does not appear in the document; semantic search must find the "El bagajı" section.
         var searchResponse = await passenger.PostAsJsonAsync(
             "/api/knowledge/search",
             new { question = "Poyraz otobüsüne yanıma alacağım sırt çantası en çok kaç kilo olabilir?", company = "poyraz" },
@@ -100,8 +100,8 @@ public sealed class OllamaLiveTests(TripWiseApiFactory factory) : IAsyncLifetime
     }
 
     /// <summary>
-    /// Mülakatta gösterilecek üç gerçek soru, gerçek uç noktadan (HTTP → controller → arama → model) geçirilir ve
-    /// yanıtlar olduğu gibi <c>eval/reports/ask-endpoint-samples.md</c> dosyasına yazılır.
+    /// Three real questions to be shown in the interview are sent through the real endpoint (HTTP → controller → search → model) and
+    /// the responses are written as is to <c>eval/reports/ask-endpoint-samples.md</c>.
     /// </summary>
     [OllamaFact]
     public async Task Three_demo_questions_are_answered_through_the_endpoint_and_recorded()

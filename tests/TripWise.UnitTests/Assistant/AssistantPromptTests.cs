@@ -6,7 +6,7 @@ namespace TripWise.UnitTests.Assistant;
 
 public sealed class AssistantPromptTests
 {
-    // 26 Aralık 2026 Cumartesi 15:40 (Türkiye) = 12:40 UTC.
+    // Saturday 26 December 2026 15:40 (Türkiye) = 12:40 UTC.
     private static readonly FixedClock Clock = new(new DateTimeOffset(2026, 12, 26, 12, 40, 0, TimeSpan.Zero));
 
     [Fact]
@@ -35,7 +35,7 @@ public sealed class AssistantPromptTests
     [Fact]
     public void Day_rolls_over_at_midnight_in_turkey_not_in_utc()
     {
-        // 22:30 UTC = ertesi gün 01:30 Türkiye.
+        // 22:30 UTC = 01:30 the next day in Türkiye.
         var prompt = AssistantPrompt.Build(new FixedClock(new DateTimeOffset(2026, 12, 26, 22, 30, 0, TimeSpan.Zero)));
 
         Assert.Contains("Şu an: 2026-12-27 Pazar, saat 01:30.", prompt, StringComparison.Ordinal);

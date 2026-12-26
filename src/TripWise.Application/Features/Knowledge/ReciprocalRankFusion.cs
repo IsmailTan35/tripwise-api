@@ -1,16 +1,16 @@
 namespace TripWise.Application.Features.Knowledge;
 
 /// <summary>
-/// Reciprocal Rank Fusion: birbirine benzemeyen puanları (kosinüs uzaklığı, BM25) karşılaştırmak yerine yalnızca
-/// sıraları birleştirir. Bir öğenin puanı, geçtiği her sıralamadaki <c>1 / (k + sıra)</c> değerlerinin toplamıdır.
+/// Reciprocal Rank Fusion: instead of comparing dissimilar scores (cosine distance, BM25) it fuses only the
+/// ranks. An item's score is the sum of the <c>1 / (k + rank)</c> values over every ranking it appears in.
 /// </summary>
 public static class ReciprocalRankFusion
 {
     /// <summary>
-    /// Sıralamaları birleştirir; sonuç puana göre azalan sıradadır. Eşit puanda, ilk sıralamada önce gelen öndedir
-    /// (sonuç her çalıştırmada aynıdır).
+    /// Fuses the rankings; the result is in descending order of score. On a tie, the item that comes first in the first
+    /// ranking wins (the result is the same on every run).
     /// </summary>
-    // "where T : notnull": T bir sözlük anahtarı olarak kullanıldığı için null olamaz (TypeScript'teki NonNullable<T>).
+    // "where T : notnull": T cannot be null because it is used as a dictionary key (NonNullable<T> in TypeScript).
     public static IReadOnlyList<FusedItem<T>> Fuse<T>(IReadOnlyList<IReadOnlyList<T>> rankings, int k)
         where T : notnull
     {

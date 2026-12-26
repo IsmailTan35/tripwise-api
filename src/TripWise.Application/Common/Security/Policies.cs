@@ -1,20 +1,20 @@
 namespace TripWise.Application.Common.Security;
 
 /// <summary>
-/// Yetkilendirme politikası adları. Controller'larda <c>[Authorize(Policy = Policies.AdminOnly)]</c> biçiminde
-/// kullanılır. Politikaların tanımı Api katmanındaki <c>AuthenticationInstaller</c> içindedir.
+/// Authorization policy names. Used in controllers as <c>[Authorize(Policy = Policies.AdminOnly)]</c>.
+/// The policies are defined in <c>AuthenticationInstaller</c> in the Api layer.
 /// </summary>
 public static class Policies
 {
-    /// <summary>Giriş yapmış herhangi bir kullanıcı.</summary>
+    /// <summary>Any signed-in user.</summary>
     public const string Authenticated = "Authenticated";
 
-    /// <summary>Yalnızca Admin.</summary>
+    /// <summary>Admin only.</summary>
     public const string AdminOnly = "AdminOnly";
 
     /// <summary>
-    /// CompanyAdmin ya da Admin. Rol denetimi yalnızca kapıdır: CompanyAdmin'in <b>hangi</b> firmanın
-    /// kaydına dokunabildiği ayrıca <see cref="ICurrentUser.CanManageCompany"/> ile denetlenmelidir.
+    /// CompanyAdmin or Admin. The role check is only the gate: <b>which</b> company's records a CompanyAdmin
+    /// may touch must be checked separately with <see cref="ICurrentUser.CanManageCompany"/>.
     /// </summary>
     public const string CompanyStaff = "CompanyStaff";
 }

@@ -3,13 +3,13 @@ using TripWise.Application.Features.Trips;
 
 namespace TripWise.UnitTests.Application;
 
-/// <summary>API yalnızca <c>yyyy-MM-dd</c> tarih kabul eder; gün/ay sırası belirsiz biçimler reddedilir.</summary>
+/// <summary>The API accepts only <c>yyyy-MM-dd</c> dates; formats with an ambiguous day/month order are rejected.</summary>
 public sealed class IsoDateTests
 {
     [Theory]
     [InlineData("2027-01-02", 2027, 1, 2)]
     [InlineData("2026-12-31", 2026, 12, 31)]
-    [InlineData("2028-02-29", 2028, 2, 29)] // artık yıl
+    [InlineData("2028-02-29", 2028, 2, 29)] // leap year
     public void Accepts_iso_calendar_dates(string text, int year, int month, int day)
     {
         Assert.True(IsoDate.TryParse(text, out var date));
@@ -28,9 +28,9 @@ public sealed class IsoDateTests
     [InlineData("2027-1-2")]
     [InlineData("27-01-02")]
     [InlineData("20270102")]
-    [InlineData("2027-02-30")] // takvimde yok
+    [InlineData("2027-02-30")] // not in the calendar
     [InlineData("2027-13-01")]
-    [InlineData("2027-02-29")] // artık yıl değil
+    [InlineData("2027-02-29")] // not a leap year
     [InlineData("2027-01-02T10:00:00")]
     [InlineData("2027-01-02T00:00:00Z")]
     [InlineData("2027-01-02 10:00")]
@@ -46,14 +46,14 @@ public sealed class IsoDateTests
     [Theory]
     [InlineData("tr-TR")]
     [InlineData("en-US")]
-    [InlineData("ar-SA")] // varsayılan takvimi miladi olmayan bir kültür
+    [InlineData("ar-SA")] // a culture whose default calendar is not Gregorian
     public void Result_does_not_depend_on_the_server_culture(string cultureName)
     {
         var previous = CultureInfo.CurrentCulture;
 
         try
         {
-            // CurrentCulture iş parçacığına özgüdür; test bitince eski değere döner.
+            // CurrentCulture is per thread; it returns to the old value when the test ends.
             CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo(cultureName);
 
             Assert.True(IsoDate.TryParse("2027-01-02", out var date));

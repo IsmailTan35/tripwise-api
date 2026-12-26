@@ -12,9 +12,9 @@ using TripWise.IntegrationTests.Reservations;
 namespace TripWise.IntegrationTests.BackgroundJobs;
 
 /// <summary>
-/// Süresi dolan tutmaları bırakan iş. İki iddia: (1) çalışan iş, süresi dolan rezervasyonu kendiliğinden kapatır ve
-/// koltukları boşaltır; (2) birden çok API kopyası işi aynı anda çalıştırırsa sonuç tek kopya çalışmış gibidir
-/// (her rezervasyon tam bir kez kapanır, her koltuk tam bir kez bırakılır).
+/// The job that releases expired holds. Two claims: (1) the running job closes an expired reservation on its own and
+/// frees the seats; (2) if several API replicas run the job at the same time, the result is as if a single replica ran
+/// (each reservation is closed exactly once, each seat is released exactly once).
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class ReservationExpirationJobTests(TripWiseApiFactory factory) : BookingTestBase(factory)
@@ -35,7 +35,7 @@ public sealed class ReservationExpirationJobTests(TripWiseApiFactory factory) : 
         await ExpireHoldAsync(draft);
         await ExpireHoldAsync(pending);
 
-        // İşi açık, kısa aralıklı bir API kopyası: test servisi çağırmaz, yalnızca bekler.
+        // An API replica with the job enabled and a short interval: the test does not call the service, it only waits.
         await using var replica = Factory.WithWebHostBuilder(builder =>
         {
             builder.UseSetting("Jobs:ReservationExpiration:Enabled", "true");
@@ -54,7 +54,7 @@ public sealed class ReservationExpirationJobTests(TripWiseApiFactory factory) : 
             Assert.Null(seats[n].HeldByUserId);
         });
 
-        // Süresi dolmamış tutmaya dokunulmadı.
+        // The hold that has not expired was left untouched.
         Assert.Equal(TripSeatStatus.Held, seats[4].Status);
         Assert.Equal(ReservationStatus.Draft, (await GetReservationAsync(other.Client, live.Id)).Status);
     }
@@ -102,7 +102,7 @@ public sealed class ReservationExpirationJobTests(TripWiseApiFactory factory) : 
 
         listener.Start();
 
-        // Altı "kopya" aynı anda aynı süresi dolmuş rezervasyonları görür ve hepsini kapatmaya çalışır.
+        // Six "replicas" see the same expired reservations at the same time and all try to close them.
         using var start = new Barrier(Instances);
 
         var counts = await Task.WhenAll(Enumerable.Range(0, Instances).Select(_ => Task.Run(
@@ -116,7 +116,7 @@ public sealed class ReservationExpirationJobTests(TripWiseApiFactory factory) : 
             },
             Ct)));
 
-        // Kazananların toplamı tam rezervasyon sayısı: hiçbiri iki kez kapatılmadı, hiçbiri atlanmadı.
+        // The winners add up to exactly the number of reservations: none was closed twice, none was skipped.
         Assert.Equal(Reservations, counts.Sum());
 
         Assert.Equal(
@@ -126,11 +126,11 @@ public sealed class ReservationExpirationJobTests(TripWiseApiFactory factory) : 
         var seats = await SeatRowsAsync(tripId);
         Assert.All(Enumerable.Range(1, Reservations), n => Assert.Equal(TripSeatStatus.Available, seats[n].Status));
 
-        // Yan etki de tam bir kez: sayaçlar yalnızca yazımı kazanan örnekte arttı.
+        // The side effect also happens exactly once: the counters increased only in the instance that won the write.
         Assert.Equal(Reservations, Interlocked.Read(ref expiredMeasured));
         Assert.Equal(Reservations, Interlocked.Read(ref releasedMeasured));
 
-        // İkinci tur: yapacak iş kalmadı.
+        // Second round: no work left to do.
         Assert.Equal(0, await ExpireOnceAsync());
     }
 
@@ -144,14 +144,14 @@ public sealed class ReservationExpirationJobTests(TripWiseApiFactory factory) : 
         var stale = await HoldAsync(first.Client, tripId, 5);
         await ExpireHoldAsync(stale);
 
-        // Süre dolumu işi ile koltuğu yeniden tutan yolcu aynı anda çalışır.
+        // The expiration job and the passenger re-holding the seat run at the same time.
         var expire = Task.Run(ExpireOnceAsync, Ct);
         var hold = Task.Run(() => PostHoldAsync(second.Client, tripId, 5), Ct);
 
         await expire;
         var response = await hold;
 
-        // İş hemen ya da bir sonraki turda eski rezervasyonu kapatır.
+        // The job closes the old reservation right away or on the next round.
         await ExpireOnceAsync();
         Assert.Equal(ReservationStatus.Expired, (await GetReservationAsync(first.Client, stale.Id)).Status);
 
@@ -159,13 +159,13 @@ public sealed class ReservationExpirationJobTests(TripWiseApiFactory factory) : 
 
         if (response.IsSuccessStatusCode)
         {
-            // Yeni tutma kazandıysa koltuk onundur; iş onu bırakmamıştır.
+            // If the new hold won, the seat is theirs; the job did not release it.
             Assert.Equal(TripSeatStatus.Held, seat.Status);
             Assert.Equal(second.UserId, seat.HeldByUserId);
         }
         else
         {
-            // Yarışı iş kazandıysa yolcu 409 almıştır ve koltuk boştur; yeniden denerse alır.
+            // If the job won the race, the passenger got 409 and the seat is free; if they retry they get it.
             Assert.Equal(System.Net.HttpStatusCode.Conflict, response.StatusCode);
             Assert.Equal(TripSeatStatus.Available, seat.Status);
         }

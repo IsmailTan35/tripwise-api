@@ -1,15 +1,15 @@
 namespace TripWise.Application.Features.Trips;
 
 /// <summary>
-/// Bir otobüsün sefer takvimini, içinde bulunulan transaction bitene kadar kilitler. "Çakışan sefer var mı?"
-/// denetimi ile INSERT arasına aynı otobüs için ikinci bir istek giremesin diye kullanılır.
+/// Locks a bus's trip schedule until the current transaction ends. Used so that a second request for the same bus
+/// cannot slip in between the "is there an overlapping trip?" check and the INSERT.
 /// </summary>
 /// <remarks>
-/// Uygulaması Infrastructure'dadır (SQL Server'ın <c>sp_getapplock</c> procedure'ü). Kilit bir satırı değil,
-/// bir adı ("otobüs X'in takvimi") kilitler; henüz var olmayan satırlar için satır kilidi alınamaz.
+/// Its implementation is in Infrastructure (SQL Server's <c>sp_getapplock</c> procedure). The lock locks not a row but
+/// a name ("bus X's schedule"); a row lock cannot be taken for rows that do not exist yet.
 /// </remarks>
 public interface IBusScheduleLock
 {
-    /// <summary>Açık bir transaction içinde çağrılmalıdır; kilit commit ya da rollback ile bırakılır.</summary>
+    /// <summary>Must be called inside an open transaction; the lock is released on commit or rollback.</summary>
     Task AcquireAsync(Guid busId, CancellationToken cancellationToken);
 }
