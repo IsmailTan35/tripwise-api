@@ -31,6 +31,8 @@ RUN apt-get update \
 
 WORKDIR /app
 COPY --from=build /app/publish .
+# RAG içe aktarması politika belgelerini çalışma klasöründen (docs/policies) okur.
+COPY docs/policies/ docs/policies/
 
 ENV ASPNETCORE_HTTP_PORTS=8080
 EXPOSE 8080
