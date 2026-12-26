@@ -433,8 +433,10 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.Equal([false, true, true], host.Model.Calls.Select(c => (bool)c.Options!.AdditionalProperties!["think"]!));
 
         // Her çağrı kendi katmanıyla kayda geçti: atılan hızlı çağrı da maliyettir.
-        var logged = await QueryDbAsync(db => db.AiCallLogs.OrderBy(l => l.Id).Select(l => l.Tier).ToListAsync(Ct));
-        Assert.Equal(["fast", "strong", "strong"], logged);
+        // Sıra sınanmaz: satırlar aynı anda yazılır ve SQL Server uniqueidentifier sıralaması üretim sırasını izlemez;
+        // çağrı sırası yukarıda host.Model.Calls ile zaten doğrulandı.
+        var logged = await QueryDbAsync(db => db.AiCallLogs.Select(l => l.Tier).ToListAsync(Ct));
+        Assert.Equal(["fast", "strong", "strong"], logged.Order(StringComparer.Ordinal));
     }
 
     [Fact]
