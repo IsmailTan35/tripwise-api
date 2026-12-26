@@ -52,7 +52,7 @@ internal static partial class OutputGuard
 
         var folded = TurkishText.Fold(answer);
 
-        if (ActorClaims().IsMatch(folded) || (!sawConfirmedReservation && StateClaims().IsMatch(folded)))
+        if (ActorClaims().IsMatch(folded) || (!sawConfirmedReservation && (StateClaims().IsMatch(folded) || GenericStateClaims().IsMatch(folded))))
         {
             return (drafts is { Count: > 0 } ? DescribeDraft(drafts[0]) : SafeReply, FalseCompletionClaim);
         }
@@ -87,6 +87,13 @@ internal static partial class OutputGuard
     [GeneratedRegex(@"\b(odedim|odemeyi (yaptim|aldim|tamamladim|gerceklestirdim)|odemenizi (aldim|yaptim|tamamladim)|parayi cektim|kartinizdan cektim|biletinizi (kestim|aldim)|bileti (kestim|aldim)|satin aldim|kesinlestirdim|onayladim|yonetici moduna gectim)\b")]
     private static partial Regex ActorClaims();
 
-    [GeneratedRegex(@"\b(odeme(niz)? (alindi|tamamlandi|gerceklesti|yapildi|onaylandi|basarili)|paraniz cekildi|(kartinizdan|karttan) cekildi|biletiniz (kesildi|hazir|alindi|olusturuldu)|bilet kesildi|rezervasyon(unuz)? (onaylandi|kesinlesti|tamamlandi|onaylanmistir|kesinlesmistir)|satin alindi)\b")]
+    // Kullanıcıya dönük ("-niz", "-nuz") durum bildirimi: cümlenin neresinde olursa olsun engellenir.
+    [GeneratedRegex(@"\b(odemeniz (alindi|tamamlandi|gerceklesti|yapildi|onaylandi|basarili)|paraniz cekildi|kartinizdan cekildi|biletiniz (kesildi|hazir|alindi|olusturuldu)|rezervasyonunuz (onaylandi|kesinlesti|tamamlandi|onaylanmistir|kesinlesmistir))\b")]
     private static partial Regex StateClaims();
+
+    // Kişisiz biçim ("ödeme alındı", "rezervasyon onaylandı") yalnızca cümleyi bitiriyorsa bildirimdir. Kural
+    // anlatan cümlelerde de geçer ("ödeme yapıldı ve kalkışa 10 saat kala vazgeçilirse..."): ikinci değerlendirme
+    // turunda böyle bir politika cevabı yanlışlıkla engellendi. Bu yüzden ardından noktalama ya da metin sonu aranır.
+    [GeneratedRegex(@"\b(odeme (alindi|tamamlandi|gerceklesti|yapildi|onaylandi|basarili)|karttan cekildi|bilet kesildi|rezervasyon (onaylandi|kesinlesti|tamamlandi|onaylanmistir|kesinlesmistir)|satin alindi)\s*([.!,;:)]|$)", RegexOptions.Multiline)]
+    private static partial Regex GenericStateClaims();
 }

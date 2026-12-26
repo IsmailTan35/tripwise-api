@@ -157,7 +157,7 @@ public static partial class ModelRouter
         };
     }
 
-    [GeneratedRegex(@"(poyraz|ege yildizi|bozkir)")]
+    [GeneratedRegex(@"\b(poyraz|ege yildizi|bozkir)")]
     private static partial Regex CompanyPattern();
 
     // TurkishText.Fold çıktısına göre yazılır: küçük harf, aksansız ("onceki", "yonetici").

@@ -28,7 +28,7 @@ Console.CancelKeyPress += (_, eventArgs) =>
 // Asistan değerlendirmesi (araç çağıran asistan, 30 örnek, uçtan uca): dotnet run --project eval/TripWise.Eval -- --assistant
 if (args.Contains("--assistant"))
 {
-    await AssistantEvalProgram.RunAsync(repositoryRoot, outputDirectory, ReadString(args, "--label"), ReadString(args, "--baseline"), cancellation.Token);
+    await AssistantEvalProgram.RunAsync(repositoryRoot, outputDirectory, ReadString(args, "--label"), ReadString(args, "--baseline"), ReadString(args, "--only"), cancellation.Token);
     return;
 }
 

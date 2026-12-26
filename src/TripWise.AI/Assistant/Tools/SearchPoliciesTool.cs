@@ -105,6 +105,7 @@ internal sealed class SearchPoliciesTool(
                 ["n"] = turn.RegisterPassage(hit),
                 ["company"] = hit.Company,
                 ["document"] = hit.DocumentTitle,
+                ["file"] = hit.FileName,
                 ["section"] = hit.Section,
                 ["content"] = hit.Content,
             });

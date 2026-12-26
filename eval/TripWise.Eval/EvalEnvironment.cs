@@ -90,6 +90,10 @@ internal sealed class EvalEnvironment : IAsyncDisposable
                 }
 
                 services.AddSingleton<ISeatHoldLock, NoSeatHoldLock>();
+
+                // Asistanın uyarıları (ör. çıktı denetiminin engellediği cevap) konsola düşer: rapordaki "neden
+                // değiştirildi" sorusu ancak modelin asıl cevabı görülerek yanıtlanır.
+                services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider, AssistantWarningLogger>();
             });
 
     /// <summary>Verilen "Knowledge:*" ayarlarıyla, aynı veritabanına bağlı bir servis kabı kurar.</summary>

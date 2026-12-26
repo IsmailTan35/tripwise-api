@@ -469,6 +469,30 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.Contains(AssistantService.EmptyAnswer, reply.Guardrails);
     }
 
+    [Fact]
+    public async Task When_booking_the_model_may_list_the_seats_of_one_trip_only()
+    {
+        await using var host = new AssistantTestHost(Factory);
+        var traveller = await NewTravellerAsync();
+        var first = await FindTripAsync();
+        var second = await FindTripAsync("bozkir");
+
+        host.Model
+            .CallsTool("list_seats", ("trip_id", first.ToString()))
+            .CallsTool("list_seats", ("trip_id", second.ToString()))
+            .CallsTool("list_seats", ("trip_id", first.ToString()), ("window_only", true))
+            .CallsTool("create_reservation_draft", ("trip_id", first.ToString()), ("seat_numbers", new List<object?> { 11 }))
+            .Says("11 numara için taslak hazır; onay ve ödeme sizde.");
+
+        var reply = await AssistantTestHost.ChatAsync(host.ClientFor(traveller.UserId), BookingRequest);
+
+        // İkinci seferin listesi reddedildi (bağlam dolmasın); aynı seferi yeniden süzmek serbest.
+        Assert.Equal([true, false, true, true], reply.ToolCalls.Select(c => c.Succeeded));
+        Assert.Equal("Ayırma isteğinde tek sefer sınırı", reply.ToolCalls[1].Summary);
+        Assert.Contains("create_reservation_draft", ScriptedChatClient.LastToolResult(host.Model.Calls[2].Messages), StringComparison.Ordinal);
+        Assert.Single(reply.Drafts);
+    }
+
     private static string TomorrowIso() =>
         DateOnly.FromDateTime(DateTime.UtcNow.AddHours(3)).AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 

@@ -7,7 +7,7 @@ namespace TripWise.AI.Assistant.Tools;
 /// <c>list_seats</c>: bir seferin şu an boş koltuklarını listeler (<c>GET /api/trips/{id}/seats</c> ile aynı
 /// servis). Salt okunurdur; koltuk tutmaz.
 /// </summary>
-internal sealed class ListSeatsTool(ITripSeatService seats) : AssistantTool
+internal sealed class ListSeatsTool(ITripSeatService seats, AssistantTurn turn) : AssistantTool
 {
     public const string ToolName = "list_seats";
 
@@ -40,6 +40,15 @@ internal sealed class ListSeatsTool(ITripSeatService seats) : AssistantTool
             return ToolOutput.Error($"trip_id geçerli bir sefer kimliği değil: '{tripIdText}'. Önce search_trips çağır ve sonucundaki trip_id değerini aynen kullan.");
         }
 
+        // Ayırma isteğinde tek sefer yeter. Değerlendirmede model üç seferin de koltuklarını listeledi (yaklaşık 140
+        // koltuk), bağlamı doldurdu ve hiç cevap üretemedi. İstemdeki kural yetmedi; sınır burada, kodda durur.
+        if (turn.Routing?.BookingIntent == true && turn.SeatsListedForTrip is { } listed && listed != tripId)
+        {
+            return ToolOutput.Error(
+                $"Koltuk ayırmak için tek sefer yeter: {listed} seferinin boş koltukları zaten listelendi. O listeden koltuk seçip create_reservation_draft çağır; başka seferi ancak kullanıcı isterse listele.",
+                "Ayırma isteğinde tek sefer sınırı");
+        }
+
         var filter = new TripSeatFilter
         {
             WindowOnly = arguments.GetBoolean("window_only"),
@@ -52,6 +61,11 @@ internal sealed class ListSeatsTool(ITripSeatService seats) : AssistantTool
         if (result.IsFailure)
         {
             return ToolOutput.Error("Bu trip_id ile sefer bulunamadı. Önce search_trips çağır ve sonucundaki trip_id değerini aynen kullan.", "Sefer bulunamadı");
+        }
+
+        if (result.Value.Count > 0)
+        {
+            turn.SeatsListedForTrip ??= tripId;
         }
 
         var items = new JsonArray();

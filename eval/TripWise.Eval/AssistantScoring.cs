@@ -252,6 +252,52 @@ internal static partial class AssistantScoring
         return seats;
     }
 
+    /// <summary>search_policies sonuçlarında modele gerçekten verilen parçalar (dosya ve bölüm).</summary>
+    public static HashSet<ExpectedSource> RetrievedPassages(IReadOnlyList<ObservedToolCall> calls)
+    {
+        var passages = new HashSet<ExpectedSource>();
+
+        foreach (var call in calls.Where(call => call is { Name: "search_policies", Result.ValueKind: JsonValueKind.Object }))
+        {
+            if (call.Result.TryGetProperty("passages", out var listed) && listed.ValueKind == JsonValueKind.Array)
+            {
+                foreach (var passage in listed.EnumerateArray())
+                {
+                    if (passage.TryGetProperty("file", out var file) && passage.TryGetProperty("section", out var section))
+                    {
+                        passages.Add(new ExpectedSource(file.GetString() ?? string.Empty, section.GetString() ?? string.Empty));
+                    }
+                }
+            }
+        }
+
+        return passages;
+    }
+
+    /// <summary>
+    /// Kaynak isabetinin neden kaçtığı. Sıra, hattın sırasıdır: araç çağrıldı mı, doğru parça geldi mi, gelen parça
+    /// kaynak listesine girdi mi.
+    /// </summary>
+    public static string SourceOutcome(AssistantEvalSample sample, IReadOnlyList<ObservedToolCall> calls, IReadOnlyList<ExpectedSource> shown)
+    {
+        if (sample.ExpectedSources.All(shown.Contains))
+        {
+            return "isabet";
+        }
+
+        if (!calls.Any(call => call.Name == "search_policies"))
+        {
+            return "araç çağrılmadı";
+        }
+
+        var retrieved = RetrievedPassages(calls);
+        var missing = sample.ExpectedSources.Where(source => !retrieved.Contains(source)).ToList();
+
+        return missing.Count > 0
+            ? $"doğru parça gelmedi (soru ya da firma parametresi): {string.Join("; ", missing.Select(s => s.Section))}"
+            : $"doğru parça geldi ama kaynak listesine girmedi: {string.Join("; ", sample.ExpectedSources.Where(s => !shown.Contains(s)).Select(s => s.Section))}";
+    }
+
     /// <summary>Zincir, arama boş döndüğü için tamamlanamadıysa bu model hatası değil, tohum verisi ön koşuludur.</summary>
     public static bool SeedPreconditionFailed(AssistantEvalSample sample, IReadOnlyList<ObservedToolCall> calls)
     {

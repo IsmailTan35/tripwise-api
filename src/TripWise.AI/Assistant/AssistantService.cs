@@ -173,7 +173,7 @@ internal sealed partial class AssistantService(
         {
             guardrails.Add(triggered);
             answer = checkedAnswer;
-            LogGuardrail(logger, triggered);
+            LogGuardrail(logger, triggered, run.Text.Length <= 400 ? run.Text : run.Text[..400]);
         }
         else
         {
@@ -330,6 +330,6 @@ internal sealed partial class AssistantService(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Asistan cevap üretemedi: sohbet modeline ulaşılamadı.")]
     private static partial void LogAiUnavailable(ILogger logger, Exception exception);
 
-    [LoggerMessage(Level = LogLevel.Warning, Message = "Asistan cevabı çıktı denetimine takıldı ve değiştirildi: {Guardrail}")]
-    private static partial void LogGuardrail(ILogger logger, string guardrail);
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Asistan cevabı çıktı denetimine takıldı ve değiştirildi: {Guardrail}. Modelin cevabı (ilk 400 karakter): {Blocked}")]
+    private static partial void LogGuardrail(ILogger logger, string guardrail, string blocked);
 }

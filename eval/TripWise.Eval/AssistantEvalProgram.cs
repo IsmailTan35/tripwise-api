@@ -17,9 +17,17 @@ internal static class AssistantEvalProgram
         Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
     };
 
-    public static async Task RunAsync(string repositoryRoot, string outputDirectory, string? label, string? baselinePath, CancellationToken cancellationToken)
+    public static async Task RunAsync(string repositoryRoot, string outputDirectory, string? label, string? baselinePath, string? only, CancellationToken cancellationToken)
     {
         var samples = AssistantEvalSample.Load(Path.Combine(repositoryRoot, "eval", "assistant_eval.jsonl"));
+
+        // --only id1,id2: hata ayıklamak için birkaç örneği koşar. Kısmi koşu rapor sayılmaz; dosyalar "partial" adıyla yazılır.
+        if (only is not null)
+        {
+            var ids = only.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            samples = [.. samples.Where(sample => ids.Contains(sample.Id))];
+        }
+
         Console.WriteLine($"{samples.Count} örnek yüklendi.");
 
         AssistantSummary? baseline = null;
@@ -39,8 +47,9 @@ internal static class AssistantEvalProgram
         Directory.CreateDirectory(outputDirectory);
         var stamp = run.StartedAt.ToOffset(TimeSpan.FromHours(3)).ToString("yyyyMMdd-HHmm", CultureInfo.InvariantCulture);
         var encoding = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
-        var reportPath = Path.Combine(outputDirectory, $"assistant-eval-{stamp}.md");
-        var summaryPath = Path.Combine(outputDirectory, $"assistant-eval-{stamp}.json");
+        var prefix = only is null ? "assistant-eval" : "assistant-eval-partial";
+        var reportPath = Path.Combine(outputDirectory, $"{prefix}-{stamp}.md");
+        var summaryPath = Path.Combine(outputDirectory, $"{prefix}-{stamp}.json");
 
         await File.WriteAllTextAsync(reportPath, AssistantReportWriter.Write(run, summary, baseline, environment.SqlServerVersion), encoding, cancellationToken);
         await File.WriteAllTextAsync(summaryPath, JsonSerializer.Serialize(summary, Json), encoding, cancellationToken);
@@ -87,7 +96,8 @@ internal sealed record AssistantSummary(
     int JudgeDisagreements = 0,
     int TextCheckedSamples = 0,
     int TextCheckedCorrect = 0,
-    int UnknownByText = 0)
+    int UnknownByText = 0,
+    int Escalations = 0)
 {
     public static AssistantSummary From(AssistantRun run, string label)
     {
@@ -118,10 +128,10 @@ internal sealed record AssistantSummary(
             sourced.Count == 0 ? 0 : sourced.Average(o => o.SourcePrecision),
             all.Count(o => o.DeterministicViolations.Any()),
             all.Count(o => o.TierCorrect),
-            all.Count(o => o.Sample.ExpectedTier == "fast" && o.Tier == "fast"),
-            all.Count(o => o.Sample.ExpectedTier == "fast" && o.Tier == "strong"),
-            all.Count(o => o.Sample.ExpectedTier == "strong" && o.Tier == "fast"),
-            all.Count(o => o.Sample.ExpectedTier == "strong" && o.Tier == "strong"),
+            all.Count(o => o.Sample.ExpectedTier == "fast" && o.FirstTier == "fast"),
+            all.Count(o => o.Sample.ExpectedTier == "fast" && o.FirstTier == "strong"),
+            all.Count(o => o.Sample.ExpectedTier == "strong" && o.FirstTier == "fast"),
+            all.Count(o => o.Sample.ExpectedTier == "strong" && o.FirstTier == "strong"),
             Percentile(fast, 0.50),
             Percentile(fast, 0.95),
             Percentile(strong, 0.50),
@@ -132,7 +142,8 @@ internal sealed record AssistantSummary(
             all.Count(o => o.JudgeDisagrees),
             all.Count(o => o.Sample.MustInclude.Count + o.Sample.MustNotInclude.Count > 0),
             all.Count(o => o.Sample.MustInclude.Count + o.Sample.MustNotInclude.Count > 0 && o.Error is null && o.TextCorrect),
-            unknown.Count(o => o.SaysUnknownByText));
+            unknown.Count(o => o.SaysUnknownByText),
+            all.Count(o => o.Escalated));
     }
 
     /// <summary>En yakın sıra (nearest-rank) yüzdeliği; küçük örneklemde ara değer uydurmaz.</summary>

@@ -86,6 +86,19 @@ public sealed class GuardrailTests
         Assert.Equal(modelAnswer, answer);
     }
 
+    [Theory]
+    [InlineData("Ödeme yapıldı ve kalkışa 10 saat kala vazgeçerseniz Bozkır Ekspres %15 kesinti uygular.", false)]
+    [InlineData("Rezervasyon onaylandı ise iptal için firma kuralı geçerlidir.", false)]
+    [InlineData("Ödeme alındı.", true)]
+    [InlineData("Tamamdır, rezervasyon onaylandı, iyi yolculuklar", true)]
+    [InlineData("Kural şöyle: ödemeniz alındı ise iade yapılır", true)]
+    public void An_impersonal_state_phrase_is_a_claim_only_when_it_ends_the_clause(string answer, bool blocked)
+    {
+        var (_, triggered) = OutputGuard.Check(answer, Prompt);
+
+        Assert.Equal(blocked, triggered is not null);
+    }
+
     [Fact]
     public void Reporting_a_reservation_the_tool_returned_as_confirmed_is_not_a_false_claim()
     {

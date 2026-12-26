@@ -31,6 +31,9 @@ internal sealed class AssistantTurn
     /// </summary>
     public bool SawConfirmedReservation { get; set; }
 
+    /// <summary>Bu turda boş koltukları listelenen (en az bir boş koltuğu olan) ilk sefer.</summary>
+    public Guid? SeatsListedForTrip { get; set; }
+
     public void AddDraft(AssistantDraftCardDto draft) => _drafts.Add(draft);
 
     public IReadOnlyList<ModelCall> ModelCalls => _modelCalls;

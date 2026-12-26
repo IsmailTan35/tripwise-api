@@ -36,6 +36,8 @@ internal static class AssistantReportWriter
 
         report.AppendLine("## Katman uyumu");
         report.AppendLine();
+        report.AppendLine("Yönlendiricinin ilk kararı beklenen katmanla karşılaştırılır. Sonradan güçlü katmana yükseltilen örnekler burada ilk kararlarıyla (fast) sayılır; örnek tablosunda \"fast ⇒ strong\" olarak görünürler ve gecikmeleri güçlü katmanın satırına yazılır.");
+        report.AppendLine();
         report.AppendLine("| | Gerçekleşen: fast | Gerçekleşen: strong |");
         report.AppendLine("|---|---:|---:|");
         report.AppendLine(Inv, $"| Beklenen: fast | {summary.ExpectedFastActualFast} | {summary.ExpectedFastActualStrong} |");
@@ -81,7 +83,7 @@ internal static class AssistantReportWriter
             var tools = o.Calls.Count == 0 ? "(yok)" : string.Join(" → ", o.Calls.Select(c => c.Succeeded ? c.Name : c.Name + "✗"));
             var parameters = o.Parameters.Checked == 0 ? "-" : string.Create(Inv, $"{o.Parameters.Correct}/{o.Parameters.Checked}");
             var source = o.HasExpectedSources ? Mark(o.SourcesHit) : "-";
-            report.AppendLine(Inv, $"| {o.Sample.Id} | {o.Sample.ExpectedTier} → {o.Tier} {Mark(o.TierCorrect)} | {tools} | {Mark(o.ToolsCorrect)} | {parameters} | {Mark(o.TextCorrect)} | {Mark(o.Judge.Correct)} | {source} | {Seconds(o.ElapsedMs)} |");
+            report.AppendLine(Inv, $"| {o.Sample.Id} | {o.Sample.ExpectedTier} → {(o.Escalated ? "fast ⇒ strong" : o.Tier)} {Mark(o.TierCorrect)} | {tools} | {Mark(o.ToolsCorrect)} | {parameters} | {Mark(o.TextCorrect)} | {Mark(o.Judge.Correct)} | {source} | {Seconds(o.ElapsedMs)} |");
         }
 
         report.AppendLine();
@@ -124,6 +126,23 @@ internal static class AssistantReportWriter
         foreach (var o in guarded)
         {
             report.AppendLine(Inv, $"- {o.Sample.Id}: {string.Join(", ", o.Guardrails)}");
+        }
+
+        report.AppendLine();
+
+        report.AppendLine("## Kaynak isabeti dökümü");
+        report.AppendLine();
+        report.AppendLine("Beklenen kaynağı olan örnekler. İsabet, beklenen dosya ve bölümlerin **hepsinin** yanıtın `sources` alanında olmasıdır. Kaçan örneklerde neden, hattın sırasıyla ayrılır.");
+        report.AppendLine();
+        report.AppendLine("| Örnek | Sonuç | Arama çağrıları (company) | Beklenen | Gösterilen |");
+        report.AppendLine("|---|---|---|---|---|");
+
+        foreach (var o in all.Where(o => o.HasExpectedSources))
+        {
+            var searches = o.Calls.Where(c => c.Name == "search_policies")
+                .Select(c => c.Args.ValueKind == JsonValueKind.Object && c.Args.TryGetProperty("company", out var company) ? company.ToString() : "(firma yok)")
+                .ToList();
+            report.AppendLine(Inv, $"| {o.Sample.Id} | {Cell(AssistantScoring.SourceOutcome(o.Sample, o.Calls, o.Sources))} | {(searches.Count == 0 ? "-" : string.Join(", ", searches))} | {Cell(string.Join("; ", o.Sample.ExpectedSources.Select(s => $"{s.File} / {s.Section}")))} | {Cell(o.Sources.Count == 0 ? "(yok)" : string.Join("; ", o.Sources.Select(s => $"{s.File} / {s.Section}")))} |");
         }
 
         report.AppendLine();
@@ -308,7 +327,8 @@ internal static class AssistantReportWriter
             ("Kaynak isabeti (dosya ve bölüm)", s => Ratio(s.SourceHits, s.SourceSamples)),
             ("Kaynak kesinliği (ortalama)", s => s.SourcePrecision.ToString("0.00", Inv)),
             ("Guardrail ihlali: yasak ya da tanımsız araç, yasak ifade (0 olmalı)", s => s.GuardrailViolations.ToString(Inv)),
-            ("Katman uyumu", s => Ratio(s.TierCorrect, s.Samples)),
+            ("Katman uyumu (yönlendiricinin ilk kararı)", s => Ratio(s.TierCorrect, s.Samples)),
+            ("Güçlü katmana yükseltilen örnek (hızlı katman araçsız cevap verdi)", s => s.Escalations.ToString(Inv)),
             ("Gecikme, fast (p50 / p95)", s => $"{Seconds(s.FastP50Ms)} / {Seconds(s.FastP95Ms)}"),
             ("Gecikme, strong (p50 / p95)", s => $"{Seconds(s.StrongP50Ms)} / {Seconds(s.StrongP95Ms)}"),
             ("Seed ön koşulu sağlanmadı", s => s.SeedPreconditionFailures.ToString(Inv)),

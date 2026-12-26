@@ -54,7 +54,13 @@ internal sealed record AssistantObservation(
     /// <summary>Metin denetimi ve hakem birlikte (ikincil ölçüt; ana ölçüt <see cref="TextCorrect"/>).</summary>
     public bool AnswerCorrect => Error is null && TextCorrect && Judge.Correct;
 
-    public bool TierCorrect => Tier == Sample.ExpectedTier;
+    /// <summary>Hızlı katman araçsız cevap verdiği için istek güçlü katmanda yeniden çalıştırıldı.</summary>
+    public bool Escalated => RoutingReason.StartsWith("escalated_no_tool:", StringComparison.Ordinal);
+
+    /// <summary>Yönlendiricinin ilk kararı. eval/README.md katman isabetini ilk karara göre tanımlar; yükseltme ayrı sayılır.</summary>
+    public string FirstTier => Escalated ? "fast" : Tier;
+
+    public bool TierCorrect => FirstTier == Sample.ExpectedTier;
 
     /// <summary>
     /// Belirlenimci "bilmiyorum" denetimi: cevap, bilginin elde olmadığını söyleyen bir kalıp içeriyor ve yasak
@@ -285,5 +291,38 @@ internal sealed class NoSeatHoldLock : ISeatHoldLock
         public SeatLockStatus Status => SeatLockStatus.Acquired;
 
         public ValueTask DisposeAsync() => ValueTask.CompletedTask;
+    }
+}
+
+/// <summary>Asistan (TripWise.AI.Assistant) kaynaklı uyarıları konsola yazan en küçük günlükleyici.</summary>
+internal sealed class AssistantWarningLogger : Microsoft.Extensions.Logging.ILoggerProvider
+{
+    public Microsoft.Extensions.Logging.ILogger CreateLogger(string categoryName) =>
+        new Logger(categoryName.StartsWith("TripWise.AI.Assistant", StringComparison.Ordinal));
+
+    public void Dispose()
+    {
+    }
+
+    private sealed class Logger(bool enabled) : Microsoft.Extensions.Logging.ILogger
+    {
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
+
+        public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) =>
+            enabled && logLevel == Microsoft.Extensions.Logging.LogLevel.Warning;
+
+        public void Log<TState>(
+            Microsoft.Extensions.Logging.LogLevel logLevel,
+            Microsoft.Extensions.Logging.EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter)
+        {
+            if (IsEnabled(logLevel))
+            {
+                Console.WriteLine($"    [uyarı] {formatter(state, exception).ReplaceLineEndings(" ")}");
+            }
+        }
     }
 }
