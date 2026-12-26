@@ -131,6 +131,7 @@ Katmanların neden böyle ayrıldığı: [docs/architecture.md](docs/architectur
      `FromResult(await service.GetByIdAsync(...))`. Hata → `ProblemDetails` çevirisi tabandadır.
    - Yetki: `[Authorize(Policy = Policies.AdminOnly)]` (`Policies` ve `Roles` sabitleri Application'dadır).
      Firma kapsamı için serviste `ICurrentUser.CanManageCompany(companyId)` denetleyin.
+     Hazır yardımcılar ve örnekler: [Kimlik ve yetkilendirme](#kimlik-ve-yetkilendirme).
 
 3. **Infrastructure (gerekiyorsa): `src/TripWise.Infrastructure/Companies/`**
    - Dış dünyaya dokunan uygulamalar buraya gelir (ödeme sağlayıcısı, SMTP, Redis kilidi, arka plan işi). Arayüz
@@ -157,12 +158,72 @@ Katmanların neden böyle ayrıldığı: [docs/architecture.md](docs/architectur
 - **Günlük:** `ILogger<T>` ve `[LoggerMessage]` ile yapılandırılmış günlük yazın; metne değişken gömmeyin.
 - **Dil:** yorumlar ve kullanıcıya dönen mesajlar Türkçe; adlar ve hata kodları İngilizce.
 
+## Kimlik ve yetkilendirme
+
+| Uç nokta | Ne |
+|---|---|
+| `POST /api/auth/register` | Yolcu hesabı açar; `{ accessToken, refreshToken, expiresAt, user }` döner |
+| `POST /api/auth/login` | Giriş; aynı yanıt. Hatalı e-posta, hatalı parola ve kilitli hesap aynı 401 yanıtını alır |
+| `POST /api/auth/refresh` | `{ refreshToken }` → yeni çift. Belirteç tek kullanımlıktır; eskisi yeniden gelirse kullanıcının tüm oturumları kapanır |
+| `POST /api/auth/logout` | `{ refreshToken }` → 204; belirteci iptal eder |
+| `GET /api/auth/me` | Oturum sahibi `{ id, email, fullName, roles, companyId }` |
+| `GET /api/admin/users` | Sayfalı kullanıcı listesi (`search`, `role`, `companyId`, `isDisabled`); yalnızca Admin |
+| `PUT /api/admin/users/{id}/roles` | `{ roles: [...] }`: rolleri değiştirir |
+| `PUT` / `DELETE /api/admin/users/{id}/company` | `{ companyId }`: firmaya bağlar ve CompanyAdmin yapar / bağı kaldırır |
+| `POST /api/admin/users/{id}/disable`, `/enable` | Hesabı devre dışı bırakır (açık oturumları kapanır) / yeniden açar |
+
+Erişim belirteci 15 dakika, yenileme belirteci 14 gün geçerlidir. Art arda 5 hatalı girişte hesap 5 dakika kilitlenir.
+Giriş, kayıt ve yenileme IP ve uç nokta başına dakikada 10 istekle sınırlıdır (429 + `Retry-After`).
+
+### Uç noktayı korumak
+
+Rol politikaları (`Policies`) "bu rol bu uç noktaya girebilir mi" sorusunu yanıtlar:
+
+```csharp
+[Authorize(Policy = Policies.Authenticated)]  // giriş yapmış herkes
+[Authorize(Policy = Policies.CompanyStaff)]   // CompanyAdmin ya da Admin
+[Authorize(Policy = Policies.AdminOnly)]      // yalnızca Admin
+```
+
+Belirteç yoksa ya da geçersizse 401, rol yetmiyorsa 403 döner.
+
+### Firma kapsamı
+
+`CompanyStaff` politikası tek başına **yetmez**: CompanyAdmin'in *hangi* firmanın kaydına dokunduğu ayrıca
+denetlenmelidir, yoksa bir firmanın yöneticisi yoldaki kimliği değiştirerek başka firmanın kaydını düzenleyebilir.
+Kural tektir (Admin her firmayı, CompanyAdmin yalnızca kendi firmasını yönetir) ve üç biçimde kullanılır
+(`TripWise.Application.Common.Security.CompanyScope`):
+
+```csharp
+// 1. Firma kimliği yolda {companyId} adıyla duruyorsa: controller'da tek satır.
+[HttpGet("api/admin/companies/{companyId:guid}/buses")]
+[Authorize(Policy = CompanyScope.PolicyName)]
+
+// 2. Kaynak önce yüklenmek zorundaysa (yolda otobüs kimliği var): serviste tek satır + dönüş.
+var scope = currentUser.EnsureCanManageCompany(bus.CompanyId);
+if (scope.IsFailure) return scope.Error;   // 403, code: company.forbidden
+
+// 3. Liste ve raporlarda: Admin istediği firmayı süzer (boşsa hepsi), CompanyAdmin kendi firmasına sabitlenir.
+var filter = currentUser.ResolveCompanyFilter(query.CompanyId);
+if (filter.IsFailure) return filter.Error;
+if (filter.Value is { } companyId) trips = trips.Where(t => t.CompanyId == companyId);
+```
+
+1. biçim, yolunda `companyId` olmayan bir uç noktaya yazılırsa izin vermez, reddeder. 2. ve 3. biçim uç noktada
+`[Authorize(Policy = Policies.CompanyStaff)]` ile birlikte kullanılır. Firma kimliği her zaman belirteçteki
+`company_id` talebinden gelir; istek gövdesinden ya da sorgudan alınan bir firma kimliğine güvenmeyin.
+
+Testte: `factory.CreateClientAs(Roles.CompanyAdmin, companyId: firmaId)` ya da gerçek girişle
+`await factory.LoginAsSeedUserAsync(SeedUsers.CompanyAdminEmail)` (`TripWise.IntegrationTests.Auth.AuthApi`).
+
 ## Yapılandırma
 
 | Anahtar (ortam değişkeni) | Ne |
 |---|---|
 | `ConnectionStrings__SqlServer`, `ConnectionStrings__Redis` | Bağlantı dizeleri |
 | `Jwt__SigningKey` (en az 32 karakter), `Jwt__Issuer`, `Jwt__Audience` | JWT doğrulama |
+| `Jwt__AccessTokenMinutes` (15), `Jwt__RefreshTokenDays` (14) | Belirteç ömürleri |
+| `RateLimiting__Auth__Enabled`, `RateLimiting__Auth__PermitLimit` (10), `RateLimiting__Auth__WindowSeconds` (60) | Giriş, kayıt ve yenileme hız sınırı (IP ve uç nokta başına) |
 | `Database__MigrateOnStartup` | Açılışta migration uygula (varsayılan `true`) |
 | `Seed__Enabled`, `Seed__Days`, `Seed__AdminPassword`, `Seed__CompanyAdminPassword`, `Seed__PassengerPassword` | Örnek veri |
 | `Cors__AllowedOrigins__0` | İzinli arayüz kökeni (varsayılan `http://localhost:3100`) |
@@ -185,3 +246,4 @@ Migration'lar `src/TripWise.Infrastructure/Persistence/Migrations/` altındadır
 
 - [Clean Architecture katman kararları](docs/interview/01-clean-architecture-katmanlari.md)
 - [EF Core yapılandırma ve migration yaklaşımı](docs/interview/02-ef-core-yapilandirma-ve-migration.md)
+- [Kimlik doğrulama ve yetkilendirme](docs/interview/03-kimlik-dogrulama-ve-yetkilendirme.md)
