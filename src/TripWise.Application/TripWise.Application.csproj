@@ -12,5 +12,6 @@
   <ItemGroup>
     <!-- internal sınıflar (servisler, doğrulayıcılar) birim testlerinden görülebilsin. -->
     <InternalsVisibleTo Include="TripWise.UnitTests" />
+    <InternalsVisibleTo Include="TripWise.IntegrationTests" />
   </ItemGroup>
 </Project>
