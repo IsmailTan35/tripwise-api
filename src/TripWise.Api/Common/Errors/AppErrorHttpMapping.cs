@@ -14,6 +14,7 @@ internal static class AppErrorHttpMapping
         ErrorType.Conflict => StatusCodes.Status409Conflict,
         ErrorType.BusinessRule => StatusCodes.Status422UnprocessableEntity,
         ErrorType.Unavailable => StatusCodes.Status503ServiceUnavailable,
+        ErrorType.PaymentRequired => StatusCodes.Status402PaymentRequired,
         _ => StatusCodes.Status500InternalServerError,
     };
 }

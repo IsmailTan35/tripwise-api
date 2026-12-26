@@ -27,6 +27,8 @@ public sealed record AppError(
 
     public static AppError Unavailable(string code, string message) => new(code, message, ErrorType.Unavailable);
 
+    public static AppError PaymentRequired(string code, string message) => new(code, message, ErrorType.PaymentRequired);
+
     public static AppError Validation(string code, string message) => new(code, message, ErrorType.Validation);
 
     /// <summary>Alan bazında doğrulama hataları: anahtar alan adı, değer o alanın mesajları.</summary>
