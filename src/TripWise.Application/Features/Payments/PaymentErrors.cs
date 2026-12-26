@@ -7,6 +7,10 @@ public static class PaymentErrors
     public const string IdempotencyHeader = "Idempotency-Key";
     public const int MaxIdempotencyKeyLength = 100;
 
+    public const string DeclinedCode = "payment.declined";
+    public const string GatewayTimeoutCode = "payment.gateway_timeout";
+    public const string ReservationChangedCode = "payment.reservation_changed";
+
     public static AppError IdempotencyKeyInvalid(string message) =>
         AppError.Validation(new Dictionary<string, string[]> { [IdempotencyHeader] = [message] });
 
@@ -26,18 +30,18 @@ public static class PaymentErrors
     public static AppError NotPayable(string reason) => AppError.Conflict("payment.reservation_not_payable", reason);
 
     /// <summary>402: istek doğru, kart reddedildi. Yanıt saklanır; başka kartla denemek için yeni anahtar gerekir.</summary>
-    public static AppError Declined(string message) => AppError.PaymentRequired("payment.declined", message);
+    public static AppError Declined(string message) => AppError.PaymentRequired(DeclinedCode, message);
 
     /// <summary>
     /// 503: sonuç bilinmiyor (tahsilat yapılmış da olabilir). Yanıt saklanmaz; istemci AYNI anahtarla yeniden
     /// dener ve sağlayıcı aynı anahtar için ikinci tahsilat yapmaz.
     /// </summary>
     public static AppError GatewayTimeout() => AppError.Unavailable(
-        "payment.gateway_timeout",
+        GatewayTimeoutCode,
         "Ödeme sağlayıcısı zamanında yanıt vermedi. Aynı Idempotency-Key ile yeniden deneyin; kartınızdan iki kez çekim yapılmaz.");
 
     public static AppError ReservationChanged(bool refunded) => AppError.Conflict(
-        "payment.reservation_changed",
+        ReservationChangedCode,
         refunded
             ? "Ödeme sırasında rezervasyonun süresi doldu ya da rezervasyon değişti. Tahsilat iade edildi; lütfen yeniden koltuk seçin."
             : "Ödeme sırasında rezervasyonun süresi doldu ya da rezervasyon değişti. Tahsilat için müşteri hizmetleriyle iletişime geçin.");

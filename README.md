@@ -35,6 +35,25 @@ docker compose up -d --build
 Durdurmak için `docker compose stop`. **`docker compose down -v` kullanmayın**; veritabanı `tripwise_sqlserver_data`
 volume'unda durur.
 
+### İzler, metrikler ve Grafana (isteğe bağlı)
+
+Grafana yığını (`grafana/otel-lgtm`: OTel Collector, Prometheus, Tempo, Loki, Grafana; yaklaşık 1 GB bellek) ayrı bir
+profildedir; düz `docker compose up` onu açmaz. Açmak için `.env` içine `OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4317`
+yazın, sonra:
+
+```powershell
+docker compose --profile observability up -d
+```
+
+| Adres | Ne |
+|---|---|
+| http://localhost:3200/d/tripwise-overview | "TripWise" panosu: istek hızı ve gecikme, 409 oranı, ödeme sonuçları, outbox kuyruğu |
+| http://localhost:3200/explore | Tempo ile iz arama; hata yanıtındaki `traceId` ya da günlükteki `@tr` ile tek isteğin izi |
+| `localhost:4317`, `localhost:4318` | OTLP (gRPC, HTTP); API'yi konteyner dışında çalıştırırken `OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4317` |
+
+Pano repoda durur (`observability/grafana/dashboards/tripwise-overview.json`) ve açılışta kendiliğinden yüklenir.
+Özel metriklerin adları ve neyi yakaladıkları: [mülakat notu 10](docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md).
+
 ### Geliştirme kullanıcıları
 
 Seed üç kullanıcı oluşturur; parolaları `.env` dosyasındaki `SEED_*_PASSWORD` değerleridir.
@@ -224,9 +243,9 @@ Testte: `factory.CreateClientAs(Roles.CompanyAdmin, companyId: firmaId)` ya da g
 | `GET /api/reservations` | Oturum sahibinin rezervasyonları, sayfalı (`status`, `page`, `pageSize`) |
 | `GET /api/reservations/{id}` | Tek rezervasyon; başkasınınki 404 |
 | `POST /api/reservations/{id}/confirm` | `{ passengers: [{ seatNumber, firstName, lastName, gender }], contactEmail, contactPhone }` → ödeme bekliyor; her koltuk için yolcu zorunlu |
-| `POST /api/reservations/{id}/payments` | `Idempotency-Key` başlığı zorunlu; `{ cardNumber, cardHolderName, expiryMonth, expiryYear, cvv }`. Başarıda rezervasyon kesinleşir, bilet numaraları üretilir, `ticket.issued` outbox satırı yazılır. Yinelenen istekte saklanan yanıt + `Idempotent-Replayed: true` |
+| `POST /api/reservations/{id}/payments` | `Idempotency-Key` başlığı zorunlu; `{ cardNumber, cardHolderName, expiryMonth, expiryYear, cvv }`. Başarıda rezervasyon kesinleşir, bilet numaraları üretilir, `ticket.issued` outbox satırı yazılır (bilet e-postası buradan gider). Yinelenen istekte saklanan yanıt + `Idempotent-Replayed: true` |
 | `GET /api/reservations/{id}/cancellation-quote` | Şimdi iptal edilirse kesinti ve iade tutarı |
-| `POST /api/reservations/{id}/cancel` | İptal; ödenmişse firmanın kuralına göre iade |
+| `POST /api/reservations/{id}/cancel` | İptal; ödenmişse firmanın kuralına göre iade ve `reservation.cancelled` outbox satırı (iptal e-postası) |
 | `GET /api/admin/reservations` | Firma yöneticisi kendi firmasının, Admin hepsinin rezervasyonları (`companyId`, `tripId`, `status`) |
 
 Hata kodları: koltuk alınmış ya da süre dolmuş 409, iş kuralı ihlali ve anahtarın farklı istekle yeniden kullanımı 422,
@@ -240,6 +259,22 @@ Başka bir yerden (ör. asistan aracı) taslak açmak için uç noktayı değil 
 `IReservationDraftService.CreateDraftAsync(new CreateReservationDraftCommand(userId, tripId, seatNumbers, ReservationSource.Assistant), ct)`.
 Süresi dolan tutmaları toparlamak için: `IReservationExpirationService.ExpireDueAsync(batchSize, ct)`.
 
+### Arka plan işleri
+
+API süreci içinde iki iş çalışır (`BackgroundService`; her API kopyasında birer tane, aynı anda çalışmaları zararsızdır):
+
+| İş | Ne yapar |
+|---|---|
+| `reservation-expiration` | 30 saniyede bir, süresi dolan tutmaları `Expired` yapar ve koltuklarını bırakır |
+| `outbox-processor` | 5 saniyede bir, bekleyen outbox satırlarını sahiplenir ve e-postayı SMTP ile gönderir (geliştirmede Mailpit). Geçici hatada artan beklemeyle yeniden dener; kalıcı hatada ya da 8 denemeden sonra satıra `FailedAt` yazar |
+
+Gönderilemeyen mesajlar: `SELECT Id, Type, Attempts, LastError FROM OutboxMessages WHERE FailedAt IS NOT NULL`. Yeniden
+denetmek için satırın `FailedAt` ve `NextAttemptAt` sütunlarını `NULL`, `Attempts` sütununu `0` yapın.
+
+Yeni bir outbox mesaj türü eklemek için: mesajı `OutboxMessages.Create(type, payload, now)` ile iş verisiyle aynı
+`SaveChanges` içinde yazın, `IOutboxMessageHandler` uygulayan bir sınıf ekleyin (`MessageType` aynı tür adı) ve onu bir
+`IServiceInstaller` içinde kaydedin. Kalıcı hata için `OutboxPermanentException` fırlatın; başka her istisna yeniden denenir.
+
 ## Yapılandırma
 
 | Anahtar (ortam değişkeni) | Ne |
@@ -252,10 +287,13 @@ Süresi dolan tutmaları toparlamak için: `IReservationExpirationService.Expire
 | `Seed__Enabled`, `Seed__Days`, `Seed__AdminPassword`, `Seed__CompanyAdminPassword`, `Seed__PassengerPassword` | Örnek veri |
 | `SeatLock__TtlSeconds` (15), `SeatLock__CommandTimeoutMilliseconds` (500) | Koltuk tutma sırasındaki kısa Redis kilidi; Redis'e ulaşılamazsa koruma veritabanında (`RowVersion`) kalır |
 | `Payments__GatewayTimeoutMilliseconds` (10000), `Payments__ProcessingTimeoutSeconds` (60) | Ödeme sağlayıcısı zaman aşımı; yarım kalmış bir ödeme işleminin devralınabileceği süre |
+| `Smtp__Host` (`localhost`), `Smtp__Port` (1025), `Smtp__Security` (`None`, `StartTls`, `SslOnConnect`), `Smtp__Username`, `Smtp__Password`, `Smtp__FromAddress`, `Smtp__FromName`, `Smtp__TimeoutMilliseconds` (10000) | E-posta gönderimi; compose içinde Mailpit'e gider |
+| `Jobs__ReservationExpiration__Enabled` (`true`), `…__Interval` (`00:00:30`), `…__BatchSize` (100) | Süresi dolan tutmaları bırakan iş |
+| `Jobs__Outbox__Enabled` (`true`), `…__Interval` (`00:00:05`), `…__BatchSize` (10), `…__Lease` (`00:02:00`), `…__MaxAttempts` (8), `…__RetryBaseDelay` (`00:00:10`), `…__RetryMaxDelay` (`00:15:00`) | Outbox işleyici: yoklama aralığı, satırın bir işleyiciye ayrıldığı süre, yeniden deneme sınırı ve beklemesi |
 | `Refunds__Companies__<slug>__Tiers__<n>__MinHoursBeforeDeparture`, `…__DeductionPercent` | Firma bazında iptal kesintisi basamakları (`appsettings.json`; `docs/policies/*-iade-iptal.md` ile aynı olmalı, testi var) |
 | `Cors__AllowedOrigins__0` | İzinli arayüz kökeni (varsayılan `http://localhost:3100`) |
 | `Log__Format` | `json` (varsayılan) ya da `text` |
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | Verilirse iz ve metrikler OTLP ile gönderilir; boşsa dışa aktarım kapalıdır |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | Verilirse iz ve metrikler OTLP ile gönderilir (Grafana yığını için `http://lgtm:4317`); boşsa dışa aktarım kapalıdır |
 | `OLLAMA_BASE_URL` | Ollama sunucusu (varsayılan `http://localhost:11434`; compose içinden `http://host.docker.internal:11434`) |
 | `Ai__EmbeddingModel`, `Ai__ChatModel`, `Ai__KeepAlive` | Gömme modeli (`bge-m3`), sohbet modeli (`gemma3:4b`), isteğe bağlı Ollama `keep_alive` |
 | `Knowledge__PoliciesPath`, `Knowledge__IngestOnStartup` | Politika belgeleri klasörü (varsayılan `docs/policies`, yukarı doğru aranır) ve açılışta içe aktarma (varsayılan kapalı) |
@@ -285,3 +323,4 @@ Migration'lar `src/TripWise.Infrastructure/Persistence/Migrations/` altındadır
 - [Koltuk seçimi eşzamanlılığı: Redis kilidi ve RowVersion](docs/interview/07-koltuk-eszamanliligi.md)
 - [İdempotent ödeme, outbox ve telafi iadesi](docs/interview/08-idempotent-odeme.md)
 - [Araç çağıran asistan: Agent Framework, araç tasarımı, model yönlendirme, korumalar](docs/interview/09-arac-cagiran-asistan.md)
+- [Arka plan işleri, outbox işleyici ve gözlemlenebilirlik](docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md)

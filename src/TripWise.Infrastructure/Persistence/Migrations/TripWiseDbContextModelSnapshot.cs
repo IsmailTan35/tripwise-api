@@ -583,6 +583,9 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                     b.Property<int>("Attempts")
                         .HasColumnType("int");
 
+                    b.Property<DateTime?>("FailedAt")
+                        .HasColumnType("datetime2");
+
                     b.Property<string>("LastError")
                         .HasMaxLength(2000)
                         .HasColumnType("nvarchar(2000)");
@@ -600,6 +603,11 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                     b.Property<DateTime?>("ProcessedAt")
                         .HasColumnType("datetime2");
 
+                    b.Property<string>("TraceParent")
+                        .HasMaxLength(55)
+                        .IsUnicode(false)
+                        .HasColumnType("varchar(55)");
+
                     b.Property<string>("Type")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -608,7 +616,7 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                     b.HasKey("Id");
 
                     b.HasIndex("OccurredAt")
-                        .HasFilter("[ProcessedAt] IS NULL");
+                        .HasFilter("[ProcessedAt] IS NULL AND [FailedAt] IS NULL");
 
                     b.ToTable("OutboxMessages");
                 });

@@ -22,7 +22,7 @@ internal sealed class AdminCompanyService(IApplicationDbContext db, ICurrentUser
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var scope = CompanyAccess.ListScope(currentUser, requestedCompanyId: null);
+        var scope = currentUser.ResolveCompanyFilter();
 
         if (scope.IsFailure)
         {
@@ -47,9 +47,9 @@ internal sealed class AdminCompanyService(IApplicationDbContext db, ICurrentUser
 
     public async Task<Result<AdminCompanyDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken)
     {
-        if (CompanyAccess.Check(currentUser, id) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(id) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         var company = await db.Companies.AsNoTracking().Where(c => c.Id == id).Select(ToDto).FirstOrDefaultAsync(cancellationToken);
@@ -78,9 +78,9 @@ internal sealed class AdminCompanyService(IApplicationDbContext db, ICurrentUser
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (CompanyAccess.Check(currentUser, id) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(id) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         // Yazma yolunda varlık izlenerek (tracking) yüklenir: EF hangi sütunların değiştiğini kendisi bulur

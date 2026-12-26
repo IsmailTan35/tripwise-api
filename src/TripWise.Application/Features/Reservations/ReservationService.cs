@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TripWise.Application.Common.Messaging;
 using TripWise.Application.Common.Persistence;
 using TripWise.Application.Common.Results;
 using TripWise.Application.Common.Security;
+using TripWise.Application.Common.Telemetry;
+using TripWise.Application.Features.Notifications;
 using TripWise.Application.Features.Payments;
 using TripWise.Domain.Payments;
 using TripWise.Domain.Reservations;
@@ -148,7 +151,26 @@ internal sealed partial class ReservationService(
             }
 
             refund = refunded.Value;
+
+            // Outbox: iptal e-postası, iptalin kendisiyle AYNI transaction'da kuyruğa girer (bilet e-postasıyla aynı
+            // yol). Yalnızca kesinleşmiş rezervasyon için yazılır: ödenmemiş taslağın bileti ve iadesi yoktur.
+            db.OutboxMessages.Add(OutboxMessages.Create(
+                ReservationCancelledMessage.MessageType,
+                new ReservationCancelledMessage(
+                    reservation.Id,
+                    reservation.Pnr,
+                    reservation.UserId,
+                    reservation.ContactEmail,
+                    refund.PaidAmount,
+                    refund.DeductionPercent,
+                    refund.DeductionAmount,
+                    refund.RefundAmount,
+                    refund.Currency,
+                    now),
+                now));
         }
+
+        var releasedSeats = 0;
 
         foreach (var item in reservation.Items)
         {
@@ -158,6 +180,7 @@ internal sealed partial class ReservationService(
             if (seat.HeldByUserId == userId && seat.Status != TripSeatStatus.Available)
             {
                 seat.Release();
+                releasedSeats++;
             }
         }
 
@@ -175,6 +198,8 @@ internal sealed partial class ReservationService(
             // sağlayıcı ikinci kez iade etmez (bkz. RefundAsync).
             return ReservationErrors.ChangedConcurrently();
         }
+
+        BookingMetrics.SeatsReleased(releasedSeats, BookingMetrics.Reasons.Cancelled);
 
         var dto = await reader.FindAsync(reservationId, cancellationToken)
             ?? throw new InvalidOperationException("İptal edilen rezervasyon okunamadı.");

@@ -78,6 +78,11 @@ public sealed class TripWiseApiFactory : WebApplicationFactory<Program>, IAsyncL
         // WithWebHostBuilder ile kendi düşük sınırını verir.
         builder.UseSetting("RateLimiting:Auth:Enabled", "false");
 
+        // Arka plan işleri ortak örnekte kapalıdır: testler veriyi adım adım kurar ve işin ne zaman çalışacağına
+        // kendileri karar verir (servisi doğrudan çağırarak ya da WithWebHostBuilder ile işi açık bir kopya başlatarak).
+        builder.UseSetting("Jobs:ReservationExpiration:Enabled", "false");
+        builder.UseSetting("Jobs:Outbox:Enabled", "false");
+
         builder.UseSetting("Seed:Enabled", "true");
         builder.UseSetting("Seed:Days", SeedDays.ToString(System.Globalization.CultureInfo.InvariantCulture));
         builder.UseSetting("Seed:AdminPassword", SeedUserPassword);
