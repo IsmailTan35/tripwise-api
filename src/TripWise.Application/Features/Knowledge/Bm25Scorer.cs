@@ -1,0 +1,59 @@
+namespace TripWise.Application.Features.Knowledge;
+
+/// <summary>
+/// Küçük derlem için bellekte BM25: sorgu terimleri bir parçada ne kadar sık ve derlemde ne kadar seyrek geçiyorsa
+/// puan o kadar yüksek. SQL Server'ın tam metin araması (CONTAINSTABLE) konteyner imajında kurulu olmadığı ve
+/// indeksi migration gerektirdiği için sözcük sıralaması burada hesaplanır.
+/// </summary>
+public static class Bm25Scorer
+{
+    private const double K1 = 1.2;
+    private const double B = 0.75;
+
+    /// <summary>Her belge için puan döner (sıra, <paramref name="documents"/> ile aynı). Eşleşme yoksa 0.</summary>
+    public static double[] Score(string query, IReadOnlyList<string> documents)
+    {
+        ArgumentNullException.ThrowIfNull(query);
+        ArgumentNullException.ThrowIfNull(documents);
+
+        var scores = new double[documents.Count];
+        var queryTerms = TurkishTextTokenizer.Tokenize(query).Distinct(StringComparer.Ordinal).ToList();
+
+        if (queryTerms.Count == 0 || documents.Count == 0)
+        {
+            return scores;
+        }
+
+        var tokenized = documents.Select(TurkishTextTokenizer.Tokenize).ToList();
+        var averageLength = Math.Max(1, tokenized.Average(tokens => (double)tokens.Count));
+
+        foreach (var term in queryTerms)
+        {
+            var frequencies = tokenized.Select(tokens => tokens.Count(token => token == term)).ToList();
+            var documentsWithTerm = frequencies.Count(frequency => frequency > 0);
+
+            if (documentsWithTerm == 0)
+            {
+                continue;
+            }
+
+            // IDF: terim ne kadar az belgede geçiyorsa o kadar ayırt edici.
+            var idf = Math.Log(1 + ((documents.Count - documentsWithTerm + 0.5) / (documentsWithTerm + 0.5)));
+
+            for (var i = 0; i < documents.Count; i++)
+            {
+                var frequency = frequencies[i];
+
+                if (frequency == 0)
+                {
+                    continue;
+                }
+
+                var lengthNorm = 1 - B + (B * tokenized[i].Count / averageLength);
+                scores[i] += idf * (frequency * (K1 + 1)) / (frequency + (K1 * lengthNorm));
+            }
+        }
+
+        return scores;
+    }
+}
