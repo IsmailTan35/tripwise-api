@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using TripWise.Application.Common.DependencyInjection;
+using TripWise.Application.Features.Auth;
 using TripWise.Infrastructure.Persistence;
 
 namespace TripWise.Infrastructure.Identity;
@@ -18,7 +19,7 @@ internal sealed class IdentityInstaller : IServiceInstaller
             .AddIdentityCore<ApplicationUser>(options =>
             {
                 options.User.RequireUniqueEmail = true;
-                options.Password.RequiredLength = 8;
+                options.Password.RequiredLength = PasswordPolicy.MinLength;
                 options.Password.RequireNonAlphanumeric = false;
                 options.Lockout.MaxFailedAccessAttempts = 5;
                 options.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(5);
