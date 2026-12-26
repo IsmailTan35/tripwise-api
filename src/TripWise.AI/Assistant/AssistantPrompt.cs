@@ -46,7 +46,7 @@ internal static class AssistantPrompt
 
     /// <summary>
     /// Builds the prompt with the current date. Relative dates ("Cuma akşamı", "yarın") are resolved by the model; since the model cannot
-    /// know today's date and small models make mistakes in day arithmetic, a ready-made two-week calendar is supplied: the model's job
+    /// know today's date and small models make mistakes in day arithmetic, a ready-made one-week calendar is supplied: the model's job
     /// is not to calculate but to pick the right row from the list.
     /// </summary>
     public static string Build(TimeProvider timeProvider)

@@ -10,7 +10,7 @@ internal sealed class TripConfiguration : IEntityTypeConfiguration<Trip>
     {
         // Trip search is done by route + departure time; company screens by company + departure time.
         // INCLUDE columns are added to the index's leaf pages: the search reads all of a trip row's columns from the index
-        // without going back to the table (clustered index) via a key lookup. See docs/interview/03-ef-core-sorgu-performansi.md.
+        // without going back to the table (clustered index) via a key lookup. See docs/interview/03-ef-core-query-performance.md.
         builder.HasIndex(t => new { t.RouteId, t.DepartureAt })
             .IncludeProperties(t => new { t.Status, t.BasePrice, t.BusId, t.CompanyId, t.ArrivalAt });
         builder.HasIndex(t => new { t.CompanyId, t.DepartureAt });

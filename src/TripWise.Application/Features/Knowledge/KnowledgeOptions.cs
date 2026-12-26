@@ -2,7 +2,7 @@ namespace TripWise.Application.Features.Knowledge;
 
 /// <summary>
 /// The "Knowledge" configuration section: settings of the RAG pipeline. The defaults were chosen by measuring with the
-/// evaluation set (see docs/interview/06-rag-hatti.md); they can be changed with environment variables (e.g. <c>Knowledge__TopK=4</c>).
+/// evaluation set (see docs/interview/06-rag-pipeline.md); they can be changed with environment variables (e.g. <c>Knowledge__TopK=4</c>).
 /// </summary>
 public sealed class KnowledgeOptions
 {

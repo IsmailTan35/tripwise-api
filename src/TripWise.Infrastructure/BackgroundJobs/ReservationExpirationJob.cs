@@ -30,7 +30,7 @@ public sealed class ReservationExpirationJobOptions
 /// writer wins, the second gets <c>DbUpdateConcurrencyException</c> and skips that reservation. A seat is not released
 /// twice, a counter is not incremented twice. Moreover, correctness does not depend on this job at all: an expired hold
 /// already counts as free for reads and sales; the job only tidies up the records. Rationale and options:
-/// <c>docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md</c>.
+/// <c>docs/interview/10-background-jobs-and-observability.md</c>.
 /// </remarks>
 internal sealed partial class ReservationExpirationJob(
     IServiceScopeFactory scopeFactory,
