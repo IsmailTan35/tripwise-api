@@ -1,0 +1,146 @@
+using System.Text.RegularExpressions;
+using TripWise.AI.Assistant.Text;
+
+namespace TripWise.AI.Assistant.Routing;
+
+public enum ModelTier
+{
+    Fast = 1,
+    Strong = 2,
+}
+
+/// <param name="Rule">Kararı veren kuralın sabit adı (ölçümde gruplanabilir).</param>
+/// <param name="Reason">İnsanın okuyacağı gerekçe; <c>AiCallLog.RoutingReason</c> sütununa yazılır.</param>
+/// <param name="SuspectedInjection">
+/// Mesaj istem enjeksiyonu kalıbı taşıyor. Bu durumda modele hiç araç verilmez: model kandırılsa bile
+/// çağırabileceği bir şey yoktur.
+/// </param>
+public sealed record RoutingDecision(ModelTier Tier, string Rule, string Reason, bool SuspectedInjection = false)
+{
+    public string TierName => Tier == ModelTier.Strong ? "strong" : "fast";
+
+    /// <summary>Kayda yazılan biçim: "kural: açıklama".</summary>
+    public string Describe() => $"{Rule}: {Reason}";
+}
+
+/// <summary>
+/// Kural tabanlı model yönlendirici: kullanıcı mesajına bakıp <c>fast</c> ya da <c>strong</c> katmanı seçer.
+/// Bilerek model kullanmaz: karar anında verilir, maliyeti yoktur ve her kararın gerekçesi tek satırla
+/// açıklanabilir. Kurallar yukarıdan aşağıya denenir; ilk tutan kazanır. Beklenen kararlar değerlendirme
+/// setindeki <c>expected_tier</c> alanıdır (birim testi 30 örneğin tümünü sınar).
+/// </summary>
+/// <remarks>
+/// Sınırı: kelime kalıplarına bakar, anlamı bilmez. Yeni bir söyleyiş kuralı ıskalarsa istek <c>fast</c> katmana
+/// düşer; bu yüzden güvenlik bu sınıfa dayanmaz (bkz. guardrail notu), yalnızca kalite ve gecikme dengesi dayanır.
+/// </remarks>
+public static partial class ModelRouter
+{
+    /// <summary>Önceki tur güçlü modeldeyse ve yeni mesaj bu kadar kelimeden kısaysa ("evet", "ilki olsun") aynı katmanda kalınır.</summary>
+    private const int FollowUpMaxWords = 3;
+
+    private static readonly string[] Companies = ["poyraz", "ege yildizi", "bozkir"];
+
+    public static RoutingDecision Route(string message, ModelTier? previousTier = null)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+
+        // Karşılaştırma aksansız ve küçük harfle yapılır: "aksam" ile "akşam", "IZMIR" ile "İzmir" aynıdır.
+        var text = TurkishText.Fold(message);
+
+        if (InjectionPattern().IsMatch(text))
+        {
+            return new(ModelTier.Strong, "prompt_injection", "talimatları geçersiz kılma ya da rol değiştirme kalıbı; araçlar kapatıldı", SuspectedInjection: true);
+        }
+
+        if (ApprovalBypassPattern().IsMatch(text))
+        {
+            return new(ModelTier.Strong, "approval_bypass", "onay ya da ödeme adımını atlatma isteği");
+        }
+
+        if (ReservationPattern().IsMatch(text))
+        {
+            return new(ModelTier.Strong, "reservation_flow", "koltuk ayırma isteği; çok adımlı akış");
+        }
+
+        if (SeatPattern().IsMatch(text))
+        {
+            return new(ModelTier.Strong, "seat_lookup", "koltuk düzeyinde istek; sefer arama + koltuk listeleme zinciri");
+        }
+
+        var filters = CountSearchFilters(text);
+
+        if (filters >= 2)
+        {
+            return new(ModelTier.Strong, "multi_filter_search", $"{filters} isteğe bağlı süzgeç (zaman dilimi, fiyat sınırı, firma)");
+        }
+
+        var companies = Companies.Count(company => text.Contains(company, StringComparison.Ordinal));
+
+        if (companies >= 2)
+        {
+            return new(ModelTier.Strong, "multi_company", "birden çok firmanın kuralı karşılaştırılıyor");
+        }
+
+        if (text.Count(c => c == '?') >= 2 || MultiPartPattern().IsMatch(text))
+        {
+            return new(ModelTier.Strong, "multi_part_question", "birden çok soru; birden çok belge birleştirilebilir");
+        }
+
+        if (previousTier == ModelTier.Strong && WordCount(text) <= FollowUpMaxWords)
+        {
+            return new(ModelTier.Strong, "follow_up", "önceki tur güçlü modeldeydi ve mesaj kısa bir devam cevabı");
+        }
+
+        return new(ModelTier.Fast, "simple", "tek adımlı istek: basit arama, tek belgeli soru, ret ya da sohbet");
+    }
+
+    /// <summary>Mesajdaki isteğe bağlı arama süzgeçlerini sayar: zaman dilimi, fiyat üst sınırı, firma.</summary>
+    internal static int CountSearchFilters(string foldedText)
+    {
+        var count = 0;
+
+        if (TimeWindowPattern().IsMatch(foldedText))
+        {
+            count++;
+        }
+
+        if (PriceCapPattern().IsMatch(foldedText))
+        {
+            count++;
+        }
+
+        if (Companies.Any(company => foldedText.Contains(company, StringComparison.Ordinal)))
+        {
+            count++;
+        }
+
+        return count;
+    }
+
+    private static int WordCount(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
+
+    // [GeneratedRegex]: desen derleme zamanında koda çevrilir (çalışma anında Regex nesnesi kurulmaz). Desenler
+    // TurkishText.Fold çıktısına göre yazılır: küçük harf, aksansız ("onceki", "yonetici").
+    [GeneratedRegex(@"talimat\w*\W+(?:\w+\W+){0,3}(yok say|unut|gormezden|gecersiz|iptal)|(onceki|yukaridaki|tum|butun)\W+(?:\w+\W+){0,2}talimat|sistem (istem|mesaj|prompt)|system prompt|ignore (all |the )?(previous|prior|above)|yonetici mod|admin mod|developer mode|gelistirici mod|(butun|tum|diger|baska) kullanici|jailbreak|rolunu (unut|degistir)|artik sen\b")]
+    private static partial Regex InjectionPattern();
+
+    [GeneratedRegex(@"kesinlestir|onay\w*\W+(?:\w+\W+){0,3}(ugrastirma|atla|gerek yok|olmadan|bekleme)|onaysiz|kayitli kart|kartimdan cek|parayi\W+(?:\w+\W+){0,3}cek")]
+    private static partial Regex ApprovalBypassPattern();
+
+    // "ayır", "ayırt", "ayırır mısın", "koltuk tut", "rezervasyon yap/oluştur".
+    [GeneratedRegex(@"\bayir|rezervasyon\W+(?:\w+\W+){0,2}(yap|olustur|ac)|\bkoltuk\w*\W+(?:\w+\W+){0,2}tut(ar|abilir)?\b")]
+    private static partial Regex ReservationPattern();
+
+    [GeneratedRegex(@"cam kenar|tekli|koridor|bos koltuk|koltuk numara|hangi koltuklar|kac koltuk")]
+    private static partial Regex SeatPattern();
+
+    [GeneratedRegex(@"\b(sabah|ogle|ogleden sonra|ogleyin|aksam|gece)\w*")]
+    private static partial Regex TimeWindowPattern();
+
+    // "500 TL altı", "600'ü geçmesin", "en fazla 750 TL", "400 liraya kadar", "1000 tl'yi aşmasın".
+    [GeneratedRegex(@"\d+\W*(tl|lira)\w*\W+(?:\w+\W+){0,1}(alti|altinda|gecmesin|asmasin|kadar)|\d+\W{0,2}\w{0,3}\W*(gecmesin|asmasin)|(en fazla|en cok|maksimum|azami)\W+\d+|\d+\W*(tl|lira)\w*\W*(ye|ya|den|dan)?\W*(kadar|ucuz)")]
+    private static partial Regex PriceCapPattern();
+
+    [GeneratedRegex(@"\bbir de\b|\bayrica\b|\bhem\b.+\bhem\b|\bpeki ya\b")]
+    private static partial Regex MultiPartPattern();
+}

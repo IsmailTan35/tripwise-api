@@ -260,6 +260,7 @@ Süresi dolan tutmaları toparlamak için: `IReservationExpirationService.Expire
 | `Ai__EmbeddingModel`, `Ai__ChatModel`, `Ai__KeepAlive` | Gömme modeli (`bge-m3`), sohbet modeli (`gemma3:4b`), isteğe bağlı Ollama `keep_alive` |
 | `Knowledge__PoliciesPath`, `Knowledge__IngestOnStartup` | Politika belgeleri klasörü (varsayılan `docs/policies`, yukarı doğru aranır) ve açılışta içe aktarma (varsayılan kapalı) |
 | `Knowledge__TopK`, `Knowledge__MinSimilarity`, `Knowledge__HybridSearch`, `Knowledge__ChunkSize`, `Knowledge__ChunkOverlap` | RAG ayarları; varsayılanlar ölçülerek seçildi ([rapor](eval/README-rag.md)) |
+| `Assistant__Fast__Model`, `Assistant__Strong__Model`, `Assistant__Fast__Think`, `Assistant__Strong__Think`, `Assistant__KeepAlive`, `Assistant__MaxToolIterations` | Araç çağıran asistan: katman modelleri (varsayılan ikisi de `bonsai-2:9b`; `fast` düşünmesiz, `strong` düşünmeli), Ollama `keep_alive` (`2m`), araç döngüsü sınırı (6). Modeller Ollama'da `tools` yeteneği taşımalıdır ([not](docs/interview/09-arac-cagiran-asistan.md)) |
 
 ## Migration komutları
 
@@ -283,3 +284,4 @@ Migration'lar `src/TripWise.Infrastructure/Persistence/Migrations/` altındadır
 - [RAG hattı: içe aktarma, SQL Server vektör araması, kaynak gösteren cevap](docs/interview/06-rag-hatti.md)
 - [Koltuk seçimi eşzamanlılığı: Redis kilidi ve RowVersion](docs/interview/07-koltuk-eszamanliligi.md)
 - [İdempotent ödeme, outbox ve telafi iadesi](docs/interview/08-idempotent-odeme.md)
+- [Araç çağıran asistan: Agent Framework, araç tasarımı, model yönlendirme, korumalar](docs/interview/09-arac-cagiran-asistan.md)
