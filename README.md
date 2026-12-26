@@ -216,6 +216,30 @@ if (filter.Value is { } companyId) trips = trips.Where(t => t.CompanyId == compa
 Testte: `factory.CreateClientAs(Roles.CompanyAdmin, companyId: firmaId)` ya da gerçek girişle
 `await factory.LoginAsSeedUserAsync(SeedUsers.CompanyAdminEmail)` (`TripWise.IntegrationTests.Auth.AuthApi`).
 
+## Rezervasyon ve ödeme
+
+| Uç nokta | Ne yapar |
+|---|---|
+| `POST /api/reservations` | `{ tripId, seatNumbers: [..] }` → 201 taslak; koltukları 10 dakika tutar (en fazla 5 koltuk, 30 günlük satış ufku) |
+| `GET /api/reservations` | Oturum sahibinin rezervasyonları, sayfalı (`status`, `page`, `pageSize`) |
+| `GET /api/reservations/{id}` | Tek rezervasyon; başkasınınki 404 |
+| `POST /api/reservations/{id}/confirm` | `{ passengers: [{ seatNumber, firstName, lastName, gender }], contactEmail, contactPhone }` → ödeme bekliyor; her koltuk için yolcu zorunlu |
+| `POST /api/reservations/{id}/payments` | `Idempotency-Key` başlığı zorunlu; `{ cardNumber, cardHolderName, expiryMonth, expiryYear, cvv }`. Başarıda rezervasyon kesinleşir, bilet numaraları üretilir, `ticket.issued` outbox satırı yazılır. Yinelenen istekte saklanan yanıt + `Idempotent-Replayed: true` |
+| `GET /api/reservations/{id}/cancellation-quote` | Şimdi iptal edilirse kesinti ve iade tutarı |
+| `POST /api/reservations/{id}/cancel` | İptal; ödenmişse firmanın kuralına göre iade |
+| `GET /api/admin/reservations` | Firma yöneticisi kendi firmasının, Admin hepsinin rezervasyonları (`companyId`, `tripId`, `status`) |
+
+Hata kodları: koltuk alınmış ya da süre dolmuş 409, iş kuralı ihlali ve anahtarın farklı istekle yeniden kullanımı 422,
+kart reddi 402, ödeme sağlayıcısı yanıt vermedi 503. Gerekçeler mülakat notlarında (07 ve 08).
+
+Ödeme sahte bir servisten geçer (`IPaymentGateway` → `FakePaymentGateway`); sonuç kart numarasına göre belirlenir:
+`4242 4242 4242 4242` başarılı, `4000 0000 0000 0002` reddedilir, `4000 0000 0000 9995` yetersiz bakiye,
+`4000 0000 0000 0044` yanıt vermez, `4000 0000 0000 0051` tahsil eder ama yanıtı kaybolur, `4000 0000 0000 0069` yavaş.
+
+Başka bir yerden (ör. asistan aracı) taslak açmak için uç noktayı değil servisi çağırın:
+`IReservationDraftService.CreateDraftAsync(new CreateReservationDraftCommand(userId, tripId, seatNumbers, ReservationSource.Assistant), ct)`.
+Süresi dolan tutmaları toparlamak için: `IReservationExpirationService.ExpireDueAsync(batchSize, ct)`.
+
 ## Yapılandırma
 
 | Anahtar (ortam değişkeni) | Ne |
@@ -226,6 +250,9 @@ Testte: `factory.CreateClientAs(Roles.CompanyAdmin, companyId: firmaId)` ya da g
 | `RateLimiting__Auth__Enabled`, `RateLimiting__Auth__PermitLimit` (10), `RateLimiting__Auth__WindowSeconds` (60) | Giriş, kayıt ve yenileme hız sınırı (IP ve uç nokta başına) |
 | `Database__MigrateOnStartup` | Açılışta migration uygula (varsayılan `true`) |
 | `Seed__Enabled`, `Seed__Days`, `Seed__AdminPassword`, `Seed__CompanyAdminPassword`, `Seed__PassengerPassword` | Örnek veri |
+| `SeatLock__TtlSeconds` (15), `SeatLock__CommandTimeoutMilliseconds` (500) | Koltuk tutma sırasındaki kısa Redis kilidi; Redis'e ulaşılamazsa koruma veritabanında (`RowVersion`) kalır |
+| `Payments__GatewayTimeoutMilliseconds` (10000), `Payments__ProcessingTimeoutSeconds` (60) | Ödeme sağlayıcısı zaman aşımı; yarım kalmış bir ödeme işleminin devralınabileceği süre |
+| `Refunds__Companies__<slug>__Tiers__<n>__MinHoursBeforeDeparture`, `…__DeductionPercent` | Firma bazında iptal kesintisi basamakları (`appsettings.json`; `docs/policies/*-iade-iptal.md` ile aynı olmalı, testi var) |
 | `Cors__AllowedOrigins__0` | İzinli arayüz kökeni (varsayılan `http://localhost:3100`) |
 | `Log__Format` | `json` (varsayılan) ya da `text` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Verilirse iz ve metrikler OTLP ile gönderilir; boşsa dışa aktarım kapalıdır |
@@ -255,4 +282,6 @@ Migration'lar `src/TripWise.Infrastructure/Persistence/Migrations/` altındadır
 - [T-SQL view ve stored procedure ile doluluk raporu](docs/interview/04-tsql-view-ve-stored-procedure.md)
 - [Kimlik doğrulama ve yetkilendirme](docs/interview/05-kimlik-dogrulama-ve-yetkilendirme.md)
 - [RAG hattı: içe aktarma, SQL Server vektör araması, kaynak gösteren cevap](docs/interview/06-rag-hatti.md)
+- [Koltuk seçimi eşzamanlılığı: Redis kilidi ve RowVersion](docs/interview/07-koltuk-eszamanliligi.md)
+- [İdempotent ödeme, outbox ve telafi iadesi](docs/interview/08-idempotent-odeme.md)
 - [Araç çağıran asistan: Agent Framework, araç tasarımı, model yönlendirme, korumalar](docs/interview/09-arac-cagiran-asistan.md)
