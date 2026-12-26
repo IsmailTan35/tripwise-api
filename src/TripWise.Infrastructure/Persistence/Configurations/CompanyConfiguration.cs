@@ -15,6 +15,9 @@ internal sealed class CompanyConfiguration : IEntityTypeConfiguration<Company>
 
         builder.HasIndex(c => c.Slug).IsUnique();
 
+        // rowversion: yönetim güncellemelerinde "kayıp güncelleme"yi (lost update) engeller; bkz. TripSeatConfiguration.
+        builder.Property(c => c.RowVersion).IsRowVersion();
+
         // Firma silinince otobüsleri kendiliğinden silinmez (Restrict): yanlışlıkla toplu silmeyi engeller.
         builder.HasMany(c => c.Buses)
             .WithOne()

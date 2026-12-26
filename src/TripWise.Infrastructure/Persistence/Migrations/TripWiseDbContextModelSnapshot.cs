@@ -355,6 +355,12 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("nvarchar(20)");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<int>("SeatCount")
                         .HasColumnType("int");
 
@@ -384,6 +390,12 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                         .IsRequired()
                         .HasMaxLength(100)
                         .HasColumnType("nvarchar(100)");
+
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
 
                     b.Property<string>("Slug")
                         .IsRequired()
@@ -901,6 +913,12 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("OriginStationId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.HasKey("Id");
 
                     b.HasIndex("DestinationStationId");
@@ -1001,6 +1019,12 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                     b.Property<Guid>("RouteId")
                         .HasColumnType("uniqueidentifier");
 
+                    b.Property<byte[]>("RowVersion")
+                        .IsConcurrencyToken()
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("rowversion");
+
                     b.Property<string>("Status")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1016,6 +1040,8 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                     b.HasIndex("CompanyId", "DepartureAt");
 
                     b.HasIndex("RouteId", "DepartureAt");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("RouteId", "DepartureAt"), new[] { "Status", "BasePrice", "BusId", "CompanyId", "ArrivalAt" });
 
                     b.ToTable("Trips");
                 });
@@ -1066,6 +1092,8 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                         .IsUnique();
 
                     b.HasIndex("TripId", "Status");
+
+                    SqlServerIndexBuilderExtensions.IncludeProperties(b.HasIndex("TripId", "Status"), new[] { "SeatId", "HeldUntil", "Price" });
 
                     b.ToTable("TripSeats");
                 });

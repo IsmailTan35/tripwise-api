@@ -16,7 +16,9 @@ internal sealed class TripSeatConfiguration : IEntityTypeConfiguration<TripSeat>
 
         // Bir koltuk bir seferde yalnızca bir kez bulunur.
         builder.HasIndex(s => new { s.TripId, s.SeatId }).IsUnique();
-        builder.HasIndex(s => new { s.TripId, s.Status });
+        // Boş koltuk sayımı, koltuk listesi ve doluluk raporu bu indeksi tabloya dönmeden kullanır (covering).
+        builder.HasIndex(s => new { s.TripId, s.Status })
+            .IncludeProperties(s => new { s.SeatId, s.HeldUntil, s.Price });
 
         // Süresi dolan tutmaları bulan iş için: yalnızca Held satırlarını içeren küçük (filtreli) indeks.
         builder.HasIndex(s => s.HeldUntil).HasFilter("[Status] = N'Held'");
