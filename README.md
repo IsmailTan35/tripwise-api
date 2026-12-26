@@ -229,6 +229,10 @@ Testte: `factory.CreateClientAs(Roles.CompanyAdmin, companyId: firmaId)` ya da g
 | `Cors__AllowedOrigins__0` | İzinli arayüz kökeni (varsayılan `http://localhost:3100`) |
 | `Log__Format` | `json` (varsayılan) ya da `text` |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | Verilirse iz ve metrikler OTLP ile gönderilir; boşsa dışa aktarım kapalıdır |
+| `OLLAMA_BASE_URL` | Ollama sunucusu (varsayılan `http://localhost:11434`; compose içinden `http://host.docker.internal:11434`) |
+| `Ai__EmbeddingModel`, `Ai__ChatModel`, `Ai__KeepAlive` | Gömme modeli (`bge-m3`), sohbet modeli (`gemma3:4b`), isteğe bağlı Ollama `keep_alive` |
+| `Knowledge__PoliciesPath`, `Knowledge__IngestOnStartup` | Politika belgeleri klasörü (varsayılan `docs/policies`, yukarı doğru aranır) ve açılışta içe aktarma (varsayılan kapalı) |
+| `Knowledge__TopK`, `Knowledge__MinSimilarity`, `Knowledge__HybridSearch`, `Knowledge__ChunkSize`, `Knowledge__ChunkOverlap` | RAG ayarları; varsayılanlar ölçülerek seçildi ([rapor](eval/README-rag.md)) |
 
 ## Migration komutları
 
@@ -249,3 +253,4 @@ Migration'lar `src/TripWise.Infrastructure/Persistence/Migrations/` altındadır
 - [EF Core sorgu performansı: N+1, projeksiyon, sayfalama, indeks](docs/interview/03-ef-core-sorgu-performansi.md)
 - [T-SQL view ve stored procedure ile doluluk raporu](docs/interview/04-tsql-view-ve-stored-procedure.md)
 - [Kimlik doğrulama ve yetkilendirme](docs/interview/05-kimlik-dogrulama-ve-yetkilendirme.md)
+- [RAG hattı: içe aktarma, SQL Server vektör araması, kaynak gösteren cevap](docs/interview/06-rag-hatti.md)

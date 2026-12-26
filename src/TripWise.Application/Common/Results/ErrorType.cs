@@ -23,4 +23,7 @@ public enum ErrorType
 
     /// <summary>İstek biçimce doğru ama bir iş kuralını çiğniyor → 422.</summary>
     BusinessRule = 6,
+
+    /// <summary>Bağımlı bir servis (ör. model sunucusu) şu an yanıt vermiyor → 503.</summary>
+    Unavailable = 7,
 }

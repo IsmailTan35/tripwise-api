@@ -6,6 +6,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\TripWise.Api\TripWise.Api.csproj" />
+    <!-- Değerlendirme ölçütleri (İsabet@K, MRR, olgu eşleştirme) de birim testiyle doğrulanır. -->
+    <ProjectReference Include="..\..\eval\TripWise.Eval\TripWise.Eval.csproj" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="xunit.v3" />

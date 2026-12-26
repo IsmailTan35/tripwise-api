@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- RAG değerlendirme çalıştırıcısı. Test değil, konsol uygulamasıdır: gerçek Ollama ve Testcontainers ile
+       başlatılan geçici bir SQL Server'a karşı çalışır, eval/reports altına Markdown rapor yazar.
+       Nasıl çalıştırılır: eval/README-rag.md -->
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>TripWise.Eval</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\..\src\TripWise.Application\TripWise.Application.csproj" />
+    <ProjectReference Include="..\..\src\TripWise.Infrastructure\TripWise.Infrastructure.csproj" />
+    <ProjectReference Include="..\..\src\TripWise.AI\TripWise.AI.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Testcontainers.MsSql" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="TripWise.UnitTests" />
+  </ItemGroup>
+</Project>
