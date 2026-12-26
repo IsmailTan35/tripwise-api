@@ -3,9 +3,47 @@
 Otobüs biletleme API'si ve onun üzerinde çalışan AI seyahat asistanı. .NET 10, ASP.NET Core, EF Core 10,
 SQL Server 2025, Redis. Yerelde Docker Compose ile çalışır.
 
-Bu depo şu an **iskelet** aşamasındadır: katmanlar, tüm veritabanı şeması, örnek veri, kimlik doğrulama
-altyapısı, ortak hata/sayfalama/doğrulama katmanı ve bunların nasıl kullanılacağını gösteren tek bir örnek özellik
-(`GET /api/stations`) hazırdır. Rezervasyon, ödeme, kayıt/giriş, sefer arama ve asistan sonraki adımlarda eklenir.
+Arayüz ayrı depoda: [tripwise-next-web](https://github.com/IsmailTan35/tripwise-next-web).
+
+## Ne var
+
+| Alan | Nasıl çözüldü | Kanıt |
+|---|---|---|
+| Koltuk seçimi eşzamanlılığı | Kısa Redis kilidi + `TripSeat.RowVersion` ile iyimser eşzamanlılık; Redis düşse de çift satış olmaz | Paralel istek testleri (gerçek SQL Server ve Redis); [not 07](docs/interview/07-koltuk-eszamanliligi.md) |
+| İdempotent ödeme | `Idempotency-Key`; aynı anahtarla eşzamanlı isteklerden tek tahsilat, farklı istekle yeniden kullanım 422 | Yarış testleri; [not 08](docs/interview/08-idempotent-odeme.md) |
+| Arka plan işleri | Süresi dolan tutmaları bırakan iş; outbox ile en az bir kez teslim edilen bilet e-postası | İki kopyanın aynı satırı iki kez göndermediğini gösteren testler; [not 10](docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md) |
+| Kimlik | ASP.NET Core Identity + JWT, dönen yenileme belirteci, rol ve firma kapsamı | [not 05](docs/interview/05-kimlik-dogrulama-ve-yetkilendirme.md) |
+| Sorgu kalitesi | Sayfalama, projeksiyon, `AsNoTracking`; arama sabit 4 SQL komutu; kapsayan indeksler; T-SQL view ve stored procedure | Komut sayısı testleri, okuma ölçümü; notlar [03](docs/interview/03-ef-core-sorgu-performansi.md), [04](docs/interview/04-tsql-view-ve-stored-procedure.md) |
+| AI asistanı | Microsoft Agent Framework ile araç çağırma; model ödeme yapamaz, taslağı kullanıcı onaylar | 30 örnekli değerlendirme, guardrail ihlali 0; [not 09](docs/interview/09-arac-cagiran-asistan.md) |
+| RAG | Politika belgeleri, SQL Server 2025 vektör araması, kaynak gösteren cevap, "bilmiyorum" diyebilme | Arama ve cevap ölçümleri; [not 06](docs/interview/06-rag-hatti.md) |
+| Gözlemlenebilirlik | OpenTelemetry izleri ve metrikleri, Serilog, hazır Grafana panosu | [not 10](docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md) |
+
+AI katmanı yalnızca yerel modellerle çalışır (Ollama): gömme için `bge-m3`, asistan için `bonsai-2:9b`.
+Ölçülen sayılar küçük bir yerel modelin sayılarıdır; sınırları ilgili notlarda ve `eval/` raporlarında yazılıdır.
+
+## Mimari
+
+```mermaid
+flowchart LR
+    web["Next.js arayüzü"] --> api
+    subgraph api["TripWise.Api (ASP.NET Core)"]
+        direction TB
+        ctrl["Controller'lar"] --> app["Application: özellik servisleri, doğrulama"]
+        app --> dom["Domain: varlıklar, kurallar"]
+        jobs["Arka plan işleri: süre dolumu, outbox"] --> app
+    end
+    app --> infra["Infrastructure: EF Core, Redis, SMTP, sahte ödeme"]
+    app --> ai["TripWise.AI: asistan, araçlar, RAG"]
+    infra --> sql[("SQL Server 2025: veriler + vektörler")]
+    infra --> redis[("Redis: koltuk kilidi")]
+    infra --> smtp["Mailpit (SMTP)"]
+    ai --> ollama["Ollama: yerel modeller"]
+    api -. OTLP .-> lgtm["Grafana, Tempo, Prometheus"]
+```
+
+Bağımlılık yönü içe doğrudur: Domain hiçbir şeye, Application yalnızca Domain'e başvurur; Infrastructure ve AI,
+Application'da tanımlı arayüzleri uygular. Gerekçeler: [not 01](docs/interview/01-clean-architecture-katmanlari.md),
+[docs/architecture.md](docs/architecture.md).
 
 ## Hızlı başlangıç
 
@@ -27,7 +65,7 @@ docker compose up -d --build
 | http://localhost:5080/openapi/v1.json | OpenAPI belgesi (arayüz tiplerini buradan üretir) |
 | http://localhost:5080/health/ready | SQL Server ve Redis denetimi |
 | http://localhost:5080/health/live | Süreç ayakta mı |
-| http://localhost:5080/api/stations | Örnek uç nokta |
+| http://localhost:5080/api/stations | Örnek uç nokta (giriş gerektirmez) |
 | http://localhost:8026 | Mailpit (gönderilen e-postalar) |
 | `localhost,14333` | SQL Server (`sa`, parola `.env` içinde) |
 | `localhost:6380` | Redis |
