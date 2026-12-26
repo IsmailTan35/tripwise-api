@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using TripWise.Api.Common.OpenApi;
 using TripWise.Application.Common.DependencyInjection;
 
@@ -17,6 +18,15 @@ internal sealed class OpenApiInstaller : IServiceInstaller
         {
             options.AddDocumentTransformer<BearerSecuritySchemeTransformer>();
             options.AddOperationTransformer<AuthorizeOperationTransformer>();
+            options.AddSchemaTransformer<ProblemDetailsSchemaTransformer>();
+            options.AddSchemaTransformer<StringEnumSchemaTransformer>();
         });
+
+        // ASP.NET Core iki ayrı JSON ayarı tutar: controller yanıtları Mvc.JsonOptions ile yazılır (WebApiInstaller
+        // orada enum adlarını açar), OpenAPI üreticisi ise şemaları Http.Json.JsonOptions ayarından çıkarır. İkincisine
+        // dokunulmadığı için enumlar belgede "integer" görünüyor, yanıtta ise adlarıyla ("Confirmed") gidiyordu.
+        // Aynı dönüştürücü buraya da eklenir; belge gerçeği söyler: { "enum": ["Draft", "PendingPayment", ...] }.
+        // Controller yanıtlarının biçimi değişmez (onlar zaten adla gidiyordu).
+        services.ConfigureHttpJsonOptions(options => options.SerializerOptions.Converters.Add(new JsonStringEnumConverter()));
     }
 }
