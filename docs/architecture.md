@@ -94,8 +94,7 @@ Uncaught exceptions fall through to `GlobalExceptionHandler`: `DomainException` 
 
 - One `DbContext`, one database: the domain tables, the Identity tables and the vector column
   (`KnowledgeChunks.Embedding`, `vector(1024)`) are in the same place.
-- Details: [EF Core configuration and the migration approach](interview/02-ef-core-yapilandirma-ve-migration.md)
-  (the note is written in Turkish).
+- Details: [EF Core configuration and the migration approach](interview/02-ef-core-configuration-and-migrations.md).
 
 ## Observability
 

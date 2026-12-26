@@ -13,16 +13,16 @@ its user-facing messages in Turkish, the assistant answers in Turkish, and the p
 
 | Area | How it is solved | Evidence |
 |---|---|---|
-| Seat selection concurrency | A short Redis lock plus optimistic concurrency on `TripSeat.RowVersion`; no double sale even if Redis is down | Parallel request tests (real SQL Server and Redis); [note 07](docs/interview/07-koltuk-eszamanliligi.md) |
-| Idempotent payment | `Idempotency-Key`; concurrent requests with the same key produce a single charge, reusing the key with a different request returns 422 | Race tests; [note 08](docs/interview/08-idempotent-odeme.md) |
-| Background jobs | A job that releases expired seat holds; ticket e-mail delivered at least once through an outbox | Tests showing that two instances do not send the same row twice; [note 10](docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md) |
-| Identity | ASP.NET Core Identity + JWT, rotating refresh token, roles and company scope | [note 05](docs/interview/05-kimlik-dogrulama-ve-yetkilendirme.md) |
-| Query quality | Paging, projection, `AsNoTracking`; trip search is a fixed 4 SQL commands; covering indexes; a T-SQL view and a stored procedure | Command count tests, read measurements; notes [03](docs/interview/03-ef-core-sorgu-performansi.md), [04](docs/interview/04-tsql-view-ve-stored-procedure.md) |
-| AI assistant | Tool calling with Microsoft Agent Framework; the model cannot take a payment, the user confirms the draft | 30-sample evaluation, 0 guardrail violations; [note 09](docs/interview/09-arac-cagiran-asistan.md) |
-| RAG | Policy documents, SQL Server 2025 vector search, answers that cite their sources, the ability to say "I don't know" | Retrieval and answer measurements; [note 06](docs/interview/06-rag-hatti.md) |
-| Observability | OpenTelemetry traces and metrics, Serilog, a ready-made Grafana dashboard | [note 10](docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md) |
+| Seat selection concurrency | A short Redis lock plus optimistic concurrency on `TripSeat.RowVersion`; no double sale even if Redis is down | Parallel request tests (real SQL Server and Redis); [note 07](docs/interview/07-seat-concurrency.md) |
+| Idempotent payment | `Idempotency-Key`; concurrent requests with the same key produce a single charge, reusing the key with a different request returns 422 | Race tests; [note 08](docs/interview/08-idempotent-payment.md) |
+| Background jobs | A job that releases expired seat holds; ticket e-mail delivered at least once through an outbox | Tests showing that two instances do not send the same row twice; [note 10](docs/interview/10-background-jobs-and-observability.md) |
+| Identity | ASP.NET Core Identity + JWT, rotating refresh token, roles and company scope | [note 05](docs/interview/05-authentication-and-authorization.md) |
+| Query quality | Paging, projection, `AsNoTracking`; trip search is a fixed 4 SQL commands; covering indexes; a T-SQL view and a stored procedure | Command count tests, read measurements; notes [03](docs/interview/03-ef-core-query-performance.md), [04](docs/interview/04-tsql-view-and-stored-procedure.md) |
+| AI assistant | Tool calling with Microsoft Agent Framework; the model cannot take a payment, the user confirms the draft | 30-sample evaluation, 0 guardrail violations; [note 09](docs/interview/09-tool-calling-assistant.md) |
+| RAG | Policy documents, SQL Server 2025 vector search, answers that cite their sources, the ability to say "I don't know" | Retrieval and answer measurements; [note 06](docs/interview/06-rag-pipeline.md) |
+| Observability | OpenTelemetry traces and metrics, Serilog, a ready-made Grafana dashboard | [note 10](docs/interview/10-background-jobs-and-observability.md) |
 
-The linked notes are the author's study notes and are written in Turkish (see [Interview notes](#interview-notes)).
+The linked notes explain each decision in detail (see [Interview notes](#interview-notes)).
 
 The AI layer runs on local models only (Ollama): `bge-m3` for embeddings, `bonsai-2:9b` for the assistant.
 The measured numbers are those of a small local model; the limits are written down in the related notes and in the
@@ -49,7 +49,7 @@ flowchart LR
 ```
 
 Dependencies point inwards: Domain references nothing, Application references only Domain; Infrastructure and AI
-implement the interfaces defined in Application. Rationale: [note 01](docs/interview/01-clean-architecture-katmanlari.md),
+implement the interfaces defined in Application. Rationale: [note 01](docs/interview/01-clean-architecture-layers.md),
 [docs/architecture.md](docs/architecture.md).
 
 ## Quick start
@@ -139,7 +139,7 @@ docker compose --profile observability up -d
 
 The dashboard is kept in the repository (`observability/grafana/dashboards/tripwise-overview.json`) and is loaded
 automatically on startup. The names of the custom metrics and what each one catches:
-[interview note 10](docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md).
+[interview note 10](docs/interview/10-background-jobs-and-observability.md).
 
 ### Running the API outside the container
 
@@ -201,7 +201,7 @@ tripwise-api/
 ├── tests/
 │   ├── TripWise.UnitTests/
 │   └── TripWise.IntegrationTests/
-├── docs/                         architecture.md, interview/ (study notes, Turkish), policies/ (RAG corpus, Turkish)
+├── docs/                         architecture.md, interview/ (design notes), policies/ (RAG corpus, Turkish)
 ├── eval/                         evaluation sets (*.jsonl), TripWise.Eval/ (runner), reports/
 ├── observability/grafana/        dashboard provisioning and the dashboard JSON
 ├── scripts/run-local.ps1
@@ -453,7 +453,7 @@ the variables in `.env`: `MSSQL_SA_PASSWORD` (goes into `ConnectionStrings__SqlS
 | `Ai__EmbeddingModel`, `Ai__ChatModel`, `Ai__KeepAlive` | Embedding model (`bge-m3`), chat model used by the RAG answer endpoint (`gemma3:4b`), optional Ollama `keep_alive` |
 | `Knowledge__PoliciesPath`, `Knowledge__IngestOnStartup` | Policy documents folder (default `docs/policies`, searched upwards from the working directory) and ingestion on startup (off by default) |
 | `Knowledge__TopK`, `Knowledge__MinSimilarity`, `Knowledge__HybridSearch`, `Knowledge__ChunkSize`, `Knowledge__ChunkOverlap` | RAG settings; the defaults were chosen by measurement ([report](eval/README-rag.md)) |
-| `Assistant__Fast__Model`, `Assistant__Strong__Model`, `Assistant__Fast__Think`, `Assistant__Strong__Think`, `Assistant__KeepAlive`, `Assistant__MaxToolIterations` | Tool-calling assistant: tier models (both default to `bonsai-2:9b`; `fast` without thinking, `strong` with thinking), Ollama `keep_alive` (`2m`), tool loop limit (6). The models must have the `tools` capability in Ollama ([note](docs/interview/09-arac-cagiran-asistan.md)) |
+| `Assistant__Fast__Model`, `Assistant__Strong__Model`, `Assistant__Fast__Think`, `Assistant__Strong__Think`, `Assistant__KeepAlive`, `Assistant__MaxToolIterations` | Tool-calling assistant: tier models (both default to `bonsai-2:9b`; `fast` without thinking, `strong` with thinking), Ollama `keep_alive` (`2m`), tool loop limit (6). The models must have the `tools` capability in Ollama ([note](docs/interview/09-tool-calling-assistant.md)) |
 
 ## Migration commands
 
@@ -469,16 +469,16 @@ The migrations are under `src/TripWise.Infrastructure/Persistence/Migrations/` a
 
 ## Interview notes
 
-The author's study notes on the design decisions in this project. The notes themselves are written in Turkish; the
-file names are kept as they are.
+Notes on the design decisions in this project: the problem, the options considered, the choice made and the
+questions it raises.
 
-- [Clean Architecture layering decisions](docs/interview/01-clean-architecture-katmanlari.md)
-- [EF Core configuration and the migration approach](docs/interview/02-ef-core-yapilandirma-ve-migration.md)
-- [EF Core query performance: N+1, projection, paging, indexes](docs/interview/03-ef-core-sorgu-performansi.md)
-- [Occupancy report with a T-SQL view and a stored procedure](docs/interview/04-tsql-view-ve-stored-procedure.md)
-- [Authentication and authorization](docs/interview/05-kimlik-dogrulama-ve-yetkilendirme.md)
-- [RAG pipeline: ingestion, SQL Server vector search, answers that cite their sources](docs/interview/06-rag-hatti.md)
-- [Seat selection concurrency: Redis lock and RowVersion](docs/interview/07-koltuk-eszamanliligi.md)
-- [Idempotent payment, outbox and compensating refund](docs/interview/08-idempotent-odeme.md)
-- [Tool-calling assistant: Agent Framework, tool design, model routing, guardrails](docs/interview/09-arac-cagiran-asistan.md)
-- [Background jobs, outbox processor and observability](docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md)
+- [Clean Architecture layering decisions](docs/interview/01-clean-architecture-layers.md)
+- [EF Core configuration and the migration approach](docs/interview/02-ef-core-configuration-and-migrations.md)
+- [EF Core query performance: N+1, projection, paging, indexes](docs/interview/03-ef-core-query-performance.md)
+- [Occupancy report with a T-SQL view and a stored procedure](docs/interview/04-tsql-view-and-stored-procedure.md)
+- [Authentication and authorization](docs/interview/05-authentication-and-authorization.md)
+- [RAG pipeline: ingestion, SQL Server vector search, answers that cite their sources](docs/interview/06-rag-pipeline.md)
+- [Seat selection concurrency: Redis lock and RowVersion](docs/interview/07-seat-concurrency.md)
+- [Idempotent payment, outbox and compensating refund](docs/interview/08-idempotent-payment.md)
+- [Tool-calling assistant: Agent Framework, tool design, model routing, guardrails](docs/interview/09-tool-calling-assistant.md)
+- [Background jobs, outbox processor and observability](docs/interview/10-background-jobs-and-observability.md)

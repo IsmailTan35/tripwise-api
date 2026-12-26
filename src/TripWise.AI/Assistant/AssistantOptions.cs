@@ -4,7 +4,7 @@ namespace TripWise.AI.Assistant;
 
 /// <summary>
 /// The "Assistant" configuration section. Can be overridden with environment variables (e.g. <c>Assistant__Strong__Model=qwen3:8b</c>, <c>Assistant__Strong__Think=false</c>).
-/// The models were chosen by measurement (docs/interview/09-arac-cagiran-asistan.md); both must have the "tools" capability
+/// The models were chosen by measurement (docs/interview/09-tool-calling-assistant.md); both must have the "tools" capability
 /// in Ollama (<c>ollama show &lt;model&gt;</c>), otherwise the server rejects a request with tools.
 /// </summary>
 public sealed class AssistantOptions
