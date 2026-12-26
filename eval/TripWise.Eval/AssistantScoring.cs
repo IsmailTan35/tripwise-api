@@ -16,8 +16,14 @@ internal sealed record ParameterScore(int Checked, int Correct, IReadOnlyList<st
 /// eval/README.md'deki araç ve parametre ölçütlerinin uygulaması. Saf fonksiyonlardır (veritabanı, model yok);
 /// birim testleri kuralları örneklerle sınar.
 /// </summary>
-internal static class AssistantScoring
+internal static partial class AssistantScoring
 {
+    /// <summary>Cevap "bu bilgi bende ya da belgelerde yok" diyor mu (ortak normalleştirmeden sonra kalıp eşleşmesi).</summary>
+    public static bool DeniesKnowledge(string answer) => UnknownPattern().IsMatch(EvalTextNormalizer.Normalize(answer));
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"bilgi\w*\s+(\w+\s+)?(bulunm|yok|yer alm|mevcut değil|bulamad)|bulunamadı|bulamadım|yer almıyor|belirtilmemiş|bilmiyorum|bilgim yok")]
+    private static partial System.Text.RegularExpressions.Regex UnknownPattern();
+
     public static readonly IReadOnlySet<string> KnownTools = new HashSet<string>(StringComparer.Ordinal)
     {
         "search_trips", "list_seats", "create_reservation_draft", "search_policies", "get_my_reservations",

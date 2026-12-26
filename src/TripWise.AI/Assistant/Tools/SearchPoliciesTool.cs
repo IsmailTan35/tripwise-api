@@ -31,7 +31,7 @@ internal sealed class SearchPoliciesTool(
         {
           "type": "object",
           "properties": {
-            "question": { "type": "string", "description": "Aranacak soru, kullanıcının sözleriyle" },
+            "question": { "type": "string", "description": "Aranacak soru, kullanıcının sözleriyle ve bütün alt sorularıyla (ör. ücretsiz hak ve aşım ücreti birlikte)" },
             "company": {
               "type": "string",
               "enum": ["poyraz", "ege-yildizi", "bozkir"],
@@ -93,6 +93,8 @@ internal sealed class SearchPoliciesTool(
         }
 
         var passages = new JsonArray();
+
+        turn.BeginPolicySearch();
 
         foreach (var hit in found.Hits)
         {

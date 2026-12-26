@@ -15,6 +15,8 @@ internal sealed class AssistantTurn
     private readonly List<ModelCall> _modelCalls = [];
     private readonly List<ToolCall> _toolCalls = [];
     private readonly List<PolicyChunkHit> _passages = [];
+    private readonly List<int> _passageSearches = [];
+    private int _policySearches;
 
     private readonly List<AssistantDraftCardDto> _drafts = [];
 
@@ -43,6 +45,21 @@ internal sealed class AssistantTurn
     public void Add(ToolCall call) => _toolCalls.Add(call);
 
     /// <summary>Parçayı kaydeder ve numarasını döner; aynı parça ikinci kez gelirse aynı numarayı alır.</summary>
+    /// <summary>Yeni bir politika araması başladığını bildirir; sonraki parçalar bu aramaya yazılır.</summary>
+    public void BeginPolicySearch() => _policySearches++;
+
+    /// <summary>
+    /// Her politika aramasının en iyi (ilk) parçaları. Model atıf yazmadığında kaynak seçimi bundan yapılır: iki
+    /// firma ayrı ayrı arandıysa her aramanın en iyi parçası alınır, yalnızca ilk aramanınkiler değil.
+    /// </summary>
+    public IReadOnlyList<PolicyChunkHit> TopPassagesPerSearch(int perSearch) =>
+        [.. _passages
+            .Select((hit, index) => (Hit: hit, Search: _passageSearches[index]))
+            .GroupBy(entry => entry.Search)
+            .SelectMany(group => group.Take(perSearch).Select(entry => entry.Hit))];
+
+    public int PolicySearchCount => _passageSearches.Distinct().Count();
+
     public int RegisterPassage(PolicyChunkHit hit)
     {
         var index = _passages.FindIndex(p => p.FileName == hit.FileName && p.Section == hit.Section && p.Content == hit.Content);
@@ -53,6 +70,7 @@ internal sealed class AssistantTurn
         }
 
         _passages.Add(hit);
+        _passageSearches.Add(_policySearches);
         return _passages.Count;
     }
 }

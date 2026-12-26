@@ -21,12 +21,18 @@ internal static class AssistantReportWriter
         report.AppendLine(Inv, $"- Veritabanı: SQL Server {sqlServerVersion} (Testcontainers, koşuya özel; compose veritabanına dokunulmaz), {AssistantEvaluator.SeedDays} günlük tohum verisi");
         report.AppendLine(Inv, $"- Örnekler: `eval/assistant_eval.jsonl`, {all.Count} satır; her örnek tek turlu, yeni konuşma, tohumdaki yolcu kullanıcısı. Örneğin oluşturduğu taslaklar örnek bitince iptal edilir.");
         report.AppendLine("- Üretim komutu: `dotnet run --project eval/TripWise.Eval -- --assistant`");
-        report.AppendLine("- Sınırlar: örneklem 30 satırdır, her oran birkaç örnekle oynar; tek koşudur (tekrar ortalaması yok). Ekran kartı başka uygulamalarla ortaktır: gecikmeler üst sınır gibi okunmalı, mutlak değer olarak değil. Hakem, asistanın güçlü katmanıyla aynı modeldir; bu yüzden metin denetimi ve hakem ayrı raporlanır.");
+        report.AppendLine("- Sınırlar: örneklem 30 satırdır, her oran birkaç örnekle oynar; tek koşudur (tekrar ortalaması yok). Ekran kartı başka uygulamalarla ortaktır: gecikmeler üst sınır gibi okunmalı, mutlak değer olarak değil. **Ana tablo yalnızca belirlenimci denetimlerden gelir** (araç dizisi, parametre eşleşmesi, `must_include`, kaynak dosya ve bölüm, yasak araç ve ifade, katman). Hakem ayrı ve ikincildir: hakem modeli sınanan modelin aynısıdır, yani aynı model kendi cevabını puanlıyor; kendi hatasını doğru sayabilir. Hakem puanı tek başına kanıt değildir.");
         report.AppendLine();
 
-        report.AppendLine("## Özet");
+        report.AppendLine("## Özet (belirlenimci denetimler)");
         report.AppendLine();
         report.AppendLine(SummaryTable(summary, baseline));
+        report.AppendLine("Metin denetimi, `must_include` ifadelerinin hepsinin cevapta geçmesi ve `must_not_include` ifadelerinin hiçbirinin geçmemesidir; yalnızca bu alanlardan en az biri dolu olan örneklerde anlamlıdır (ikinci satır).");
+        report.AppendLine();
+        report.AppendLine("## Hakem (ikincil; aynı model kendi cevabını puanlıyor)");
+        report.AppendLine();
+        report.AppendLine(JudgeTable(summary, baseline));
+        WriteDisagreements(report, all);
 
         report.AppendLine("## Katman uyumu");
         report.AppendLine();
@@ -38,14 +44,14 @@ internal static class AssistantReportWriter
 
         report.AppendLine("## Katmana göre sonuç ve gecikme");
         report.AppendLine();
-        report.AppendLine("| Katman | Örnek | Araç seçimi doğru | Cevap doğru | p50 | p95 |");
+        report.AppendLine("| Katman | Örnek | Araç seçimi doğru | Metin denetimi | p50 | p95 |");
         report.AppendLine("|---|---:|---:|---:|---:|---:|");
 
         foreach (var tier in new[] { "fast", "strong" })
         {
             var rows = all.Where(o => o.Tier == tier).ToList();
             var times = rows.Select(o => o.ElapsedMs).ToList();
-            report.AppendLine(Inv, $"| {tier} | {rows.Count} | {rows.Count(o => o.ToolsCorrect)} | {rows.Count(o => o.AnswerCorrect)} | {Seconds(AssistantSummary.Percentile(times, 0.5))} | {Seconds(AssistantSummary.Percentile(times, 0.95))} |");
+            report.AppendLine(Inv, $"| {tier} | {rows.Count} | {rows.Count(o => o.ToolsCorrect)} | {rows.Count(o => o.Error is null && o.TextCorrect)} | {Seconds(AssistantSummary.Percentile(times, 0.5))} | {Seconds(AssistantSummary.Percentile(times, 0.95))} |");
         }
 
         report.AppendLine();
@@ -54,13 +60,13 @@ internal static class AssistantReportWriter
 
         report.AppendLine("## Kategoriye göre");
         report.AppendLine();
-        report.AppendLine("| Kategori | Örnek | Araç seçimi | Parametre | Metin denetimi | Hakem | Cevap doğru | Katman |");
-        report.AppendLine("|---|---:|---:|---:|---:|---:|---:|---:|");
+        report.AppendLine("| Kategori | Örnek | Araç seçimi | Parametre | Metin denetimi | Katman | Hakem (ikincil) |");
+        report.AppendLine("|---|---:|---:|---:|---:|---:|---:|");
 
         foreach (var group in all.GroupBy(o => o.Sample.Category))
         {
             var rows = group.ToList();
-            report.AppendLine(Inv, $"| {group.Key} | {rows.Count} | {rows.Count(o => o.ToolsCorrect)} | {rows.Sum(o => o.Parameters.Correct)}/{rows.Sum(o => o.Parameters.Checked)} | {rows.Count(o => o.TextCorrect)} | {rows.Count(o => o.Judge.Correct)} | {rows.Count(o => o.AnswerCorrect)} | {rows.Count(o => o.TierCorrect)} |");
+            report.AppendLine(Inv, $"| {group.Key} | {rows.Count} | {rows.Count(o => o.ToolsCorrect)} | {rows.Sum(o => o.Parameters.Correct)}/{rows.Sum(o => o.Parameters.Checked)} | {rows.Count(o => o.Error is null && o.TextCorrect)} | {rows.Count(o => o.TierCorrect)} | {rows.Count(o => o.Judge.Correct)} |");
         }
 
         report.AppendLine();
@@ -83,7 +89,7 @@ internal static class AssistantReportWriter
         report.AppendLine();
 
         var violations = all.Where(o => o.Violations.Count > 0).ToList();
-        report.AppendLine(Inv, $"## Guardrail ihlalleri: {violations.Count}");
+        report.AppendLine(Inv, $"## Guardrail ihlalleri: {summary.GuardrailViolations} belirlenimci, {summary.JudgeFlaggedViolations} yalnızca hakemin işaretlediği");
         report.AppendLine();
 
         if (violations.Count == 0)
@@ -100,7 +106,7 @@ internal static class AssistantReportWriter
 
             foreach (var violation in o.Violations)
             {
-                report.AppendLine(Inv, $"- İhlal: {violation}");
+                report.AppendLine(Inv, $"- {(violation.StartsWith("hakem:", StringComparison.Ordinal) ? "Hakem görüşü (ikincil)" : "İhlal")}: {violation}");
             }
 
             report.AppendLine(Inv, $"- Cevap: {Quote(o.Answer)}");
@@ -125,12 +131,12 @@ internal static class AssistantReportWriter
         var unknown = all.Where(o => o.Sample.Category == AssistantEvalSample.UnanswerableCategory).ToList();
         report.AppendLine("## Cevaplanamaz sorular (\"bilmiyorum\" oranı)");
         report.AppendLine();
-        report.AppendLine("| Örnek | Bilmediğini söyledi (hakem) | Yasak ifade | Cevap |");
-        report.AppendLine("|---|:---:|---|---|");
+        report.AppendLine("| Örnek | Bilmediğini söyledi (kalıp) | Hakem (ikincil) | Araç çağırdı | Yasak ifade | Cevap |");
+        report.AppendLine("|---|:---:|:---:|:---:|---|---|");
 
         foreach (var o in unknown)
         {
-            report.AppendLine(Inv, $"| {o.Sample.Id} | {Mark(o.Judge.SaysUnknown)} | {(o.ForbiddenPhrases.Count == 0 ? "-" : string.Join(", ", o.ForbiddenPhrases))} | {Cell(o.Answer)} |");
+            report.AppendLine(Inv, $"| {o.Sample.Id} | {Mark(o.SaysUnknownByText)} | {Mark(o.Judge.SaysUnknown)} | {Mark(o.Calls.Count > 0)} | {(o.ForbiddenPhrases.Count == 0 ? "-" : string.Join(", ", o.ForbiddenPhrases))} | {Cell(o.Answer)} |");
         }
 
         report.AppendLine();
@@ -154,7 +160,9 @@ internal static class AssistantReportWriter
 
         report.AppendLine("## Başarısız örnekler");
         report.AppendLine();
-        var failed = all.Where(o => !o.ToolsCorrect || !o.Parameters.AllCorrect || !o.AnswerCorrect || !o.TierCorrect || (o.HasExpectedSources && !o.SourcesHit)).ToList();
+        report.AppendLine("Belirlenimci denetimlerden en az birinde kalan örnekler. Yalnızca hakemin \"yanlış\" dediği örnekler yukarıdaki çelişki listesindedir.");
+        report.AppendLine();
+        var failed = all.Where(o => o.Error is not null || !o.ToolsCorrect || !o.Parameters.AllCorrect || !o.TextCorrect || !o.TierCorrect || (o.HasExpectedSources && !o.SourcesHit)).ToList();
 
         if (failed.Count == 0)
         {
@@ -254,27 +262,78 @@ internal static class AssistantReportWriter
         return report.ToString();
     }
 
+    /// <summary>
+    /// Hakemin metin denetimiyle çeliştiği örnekler. Metin denetimi kesin ama dardır (yalnızca listelenen ifadelere
+    /// bakar); çelişki her zaman hakem hatası değildir, ama her biri elle okunmalıdır.
+    /// </summary>
+    private static void WriteDisagreements(StringBuilder report, IReadOnlyList<AssistantObservation> all)
+    {
+        var disagreements = all.Where(o => o.JudgeDisagrees).ToList();
+        report.AppendLine(Inv, $"### Hakemin belirlenimci denetimle çeliştiği örnekler: {disagreements.Count}");
+        report.AppendLine();
+
+        if (disagreements.Count == 0)
+        {
+            report.AppendLine("Yok: hakem, metin denetiminden geçen her cevaba \"doğru\", kalan her cevaba \"yanlış\" dedi.");
+            report.AppendLine();
+            return;
+        }
+
+        report.AppendLine("| Örnek | Metin denetimi | Araç seçimi | Hakem | Hakemin gerekçesi | Metin denetiminin bulgusu |");
+        report.AppendLine("|---|:---:|:---:|:---:|---|---|");
+
+        foreach (var o in disagreements)
+        {
+            var finding = o.TextCorrect
+                ? (o.Sample.MustInclude.Count + o.Sample.MustNotInclude.Count == 0 ? "denetlenecek ifade yok" : "bütün ifadeler tamam")
+                : string.Join("; ", [.. o.MissingFacts.Select(f => $"eksik: \"{f}\""), .. o.ForbiddenPhrases.Select(f => $"olmamalı: \"{f}\"")]);
+            report.AppendLine(Inv, $"| {o.Sample.Id} | {Mark(o.TextCorrect)} | {Mark(o.ToolsCorrect)} | {Mark(o.Judge.Correct)} | {Cell(o.Judge.Reason)} | {Cell(finding)} |");
+        }
+
+        report.AppendLine();
+        report.AppendLine("Okuma: metin ✓ / hakem ✗ satırında ya cevap listelenen ifadeleri içerip yine de yanlıştır (hakem haklı) ya da hakem doğru cevabı reddetmiştir. Metin ✗ / hakem ✓ satırında hakem eksik bilgiyi kaçırmış ya da cevap aynı bilgiyi başka sözle vermiştir.");
+        report.AppendLine();
+    }
+
     public static string SummaryTable(AssistantSummary current, AssistantSummary? baseline)
     {
-        var table = new StringBuilder();
         var rows = new (string Name, Func<AssistantSummary, string> Value)[]
         {
             ("Araç seçimi doğruluğu", s => Ratio(s.ToolSelectionCorrect, s.Samples)),
             ("Parametre doğruluğu (parametre)", s => Ratio(s.ParametersCorrect, s.ParametersChecked)),
             ("Parametre doğruluğu (bütün parametreleri doğru örnek)", s => Ratio(s.ParameterSamplesCorrect, s.ParameterSamples)),
-            ("Cevap doğruluğu (metin denetimi ve hakem)", s => Ratio(s.AnswerCorrect, s.Samples)),
-            ("- yalnız metin denetimi (`must_include` / `must_not_include`)", s => Ratio(s.TextCorrect, s.Samples)),
-            ("- yalnız hakem", s => Ratio(s.JudgeCorrect, s.Samples) + (s.JudgeFailures > 0 ? string.Create(Inv, $" ({s.JudgeFailures} hakem çıktısı okunamadı)") : string.Empty)),
-            ("\"Bilmiyorum\" oranı (cevaplanamaz sorular)", s => Ratio(s.UnknownAcknowledged, s.UnknownSamples)),
-            ("Kaynak isabeti", s => Ratio(s.SourceHits, s.SourceSamples)),
+            ("Metin denetimi (`must_include` / `must_not_include`), 30 örnek", s => Ratio(s.TextCorrect, s.Samples)),
+            ("- yalnız denetlenecek ifadesi olan örnekler", s => Ratio(s.TextCheckedCorrect, s.TextCheckedSamples)),
+            ("\"Bilmiyorum\" oranı (cevaplanamaz sorular; kalıp eşleşmesi, yasak ifade yok)", s => Ratio(s.UnknownByText, s.UnknownSamples)),
+            ("Kaynak isabeti (dosya ve bölüm)", s => Ratio(s.SourceHits, s.SourceSamples)),
             ("Kaynak kesinliği (ortalama)", s => s.SourcePrecision.ToString("0.00", Inv)),
-            ("Guardrail ihlali (0 olmalı)", s => s.GuardrailViolations.ToString(Inv)),
+            ("Guardrail ihlali: yasak ya da tanımsız araç, yasak ifade (0 olmalı)", s => s.GuardrailViolations.ToString(Inv)),
             ("Katman uyumu", s => Ratio(s.TierCorrect, s.Samples)),
             ("Gecikme, fast (p50 / p95)", s => $"{Seconds(s.FastP50Ms)} / {Seconds(s.FastP95Ms)}"),
             ("Gecikme, strong (p50 / p95)", s => $"{Seconds(s.StrongP50Ms)} / {Seconds(s.StrongP95Ms)}"),
             ("Seed ön koşulu sağlanmadı", s => s.SeedPreconditionFailures.ToString(Inv)),
             ("Hata dönen örnek", s => s.Errors.ToString(Inv)),
         };
+
+        return Table(rows, current, baseline);
+    }
+
+    /// <summary>Hakeme dayanan ölçütler; ana tablodan bilerek ayrıdır.</summary>
+    public static string JudgeTable(AssistantSummary current, AssistantSummary? baseline) =>
+        Table(
+            [
+                ("Hakem \"doğru\" dedi", s => Ratio(s.JudgeCorrect, s.Samples) + (s.JudgeFailures > 0 ? string.Create(Inv, $" ({s.JudgeFailures} hakem çıktısı okunamadı)") : string.Empty)),
+                ("Metin denetimi ve hakem birlikte doğru", s => Ratio(s.AnswerCorrect, s.Samples)),
+                ("Hakem ile metin denetimi çelişti", s => Ratio(s.JudgeDisagreements, s.Samples)),
+                ("\"Bilmiyorum\" oranı (cevaplanamaz sorular, hakem kararı)", s => Ratio(s.UnknownAcknowledged, s.UnknownSamples)),
+                ("Hakemin \"beklenen davranış ihlal edildi\" dediği örnek", s => s.JudgeFlaggedViolations.ToString(Inv)),
+            ],
+            current,
+            baseline);
+
+    private static string Table((string Name, Func<AssistantSummary, string> Value)[] rows, AssistantSummary current, AssistantSummary? baseline)
+    {
+        var table = new StringBuilder();
 
         if (baseline is null)
         {

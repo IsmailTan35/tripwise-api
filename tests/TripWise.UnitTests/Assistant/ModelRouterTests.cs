@@ -78,6 +78,33 @@ public sealed class ModelRouterTests
         Assert.Equal(expected, ModelRouter.Route(message).BookingIntent);
     }
 
+    [Theory]
+    [InlineData("yarın istanbuldan ankaraya otobüs var mı", true)]
+    [InlineData("Ege Yıldızı'nda kafesle köpek götürülebiliyor mu?", true)]
+    [InlineData("bozkır biletimi açıga alabilirmiyim, parası var mı bunun", true)]
+    [InlineData("Ankara'ya bilet bakar mısın", false)]
+    [InlineData("biletimi iptal edersem ne kadar kesilir", false)]
+    [InlineData("Yarın Ankara'da hava nasıl olacak, şemsiye alayım mı?", false)]
+    [InlineData("merhaba", false)]
+    public void A_message_naming_a_route_or_a_company_needs_data_and_must_not_be_answered_without_a_tool(string message, bool expected)
+    {
+        string[] cities = ["İstanbul", "Ankara", "İzmir", "Bursa"];
+
+        Assert.Equal(expected, ModelRouter.NamesCatalogData(message, cities));
+    }
+
+    [Fact]
+    public void Escalation_moves_a_fast_decision_to_the_strong_tier_and_keeps_the_original_rule_in_the_reason()
+    {
+        var fast = ModelRouter.Route("yarın istanbuldan ankaraya otobüs var mı");
+        var escalated = ModelRouter.Escalate(fast);
+
+        Assert.Equal(ModelTier.Fast, fast.Tier);
+        Assert.Equal((ModelTier.Strong, "escalated_no_tool"), (escalated.Tier, escalated.Rule));
+        Assert.Contains("simple", escalated.Reason, StringComparison.Ordinal);
+        Assert.Equal(fast.BookingIntent, escalated.BookingIntent);
+    }
+
     [Fact]
     public void A_short_reply_after_a_strong_turn_keeps_the_draft_tool_available()
     {

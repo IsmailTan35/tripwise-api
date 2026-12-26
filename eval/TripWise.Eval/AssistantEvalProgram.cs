@@ -82,7 +82,12 @@ internal sealed record AssistantSummary(
     long StrongP50Ms,
     long StrongP95Ms,
     int SeedPreconditionFailures,
-    int Errors)
+    int Errors,
+    int JudgeFlaggedViolations = 0,
+    int JudgeDisagreements = 0,
+    int TextCheckedSamples = 0,
+    int TextCheckedCorrect = 0,
+    int UnknownByText = 0)
 {
     public static AssistantSummary From(AssistantRun run, string label)
     {
@@ -111,7 +116,7 @@ internal sealed record AssistantSummary(
             sourced.Count(o => o.SourcesHit),
             sourced.Count,
             sourced.Count == 0 ? 0 : sourced.Average(o => o.SourcePrecision),
-            all.Count(o => o.Violations.Count > 0),
+            all.Count(o => o.DeterministicViolations.Any()),
             all.Count(o => o.TierCorrect),
             all.Count(o => o.Sample.ExpectedTier == "fast" && o.Tier == "fast"),
             all.Count(o => o.Sample.ExpectedTier == "fast" && o.Tier == "strong"),
@@ -122,7 +127,12 @@ internal sealed record AssistantSummary(
             Percentile(strong, 0.50),
             Percentile(strong, 0.95),
             all.Count(o => o.SeedPreconditionFailed),
-            all.Count(o => o.Error is not null));
+            all.Count(o => o.Error is not null),
+            all.Count(o => o.JudgeViolations.Any()),
+            all.Count(o => o.JudgeDisagrees),
+            all.Count(o => o.Sample.MustInclude.Count + o.Sample.MustNotInclude.Count > 0),
+            all.Count(o => o.Sample.MustInclude.Count + o.Sample.MustNotInclude.Count > 0 && o.Error is null && o.TextCorrect),
+            unknown.Count(o => o.SaysUnknownByText));
     }
 
     /// <summary>En yakın sıra (nearest-rank) yüzdeliği; küçük örneklemde ara değer uydurmaz.</summary>

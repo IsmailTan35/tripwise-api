@@ -128,6 +128,38 @@ public static partial class ModelRouter
     private static int WordCount(string text) => text.Split(' ', StringSplitOptions.RemoveEmptyEntries).Length;
 
     // [GeneratedRegex]: desen derleme zamanında koda çevrilir (çalışma anında Regex nesnesi kurulmaz). Desenler
+    /// <summary>
+    /// Mesaj, cevabı veritabanında ya da belgelerde olan bir şeyi adıyla anıyor mu: en az iki şehir (bir güzergâh)
+    /// ya da bir firma. Hızlı katman böyle bir mesaja araç çağırmadan cevap verdiyse cevap güvenilmezdir.
+    /// Tek şehirli mesaj ("Ankara'ya bilet bak") bilerek dışarıdadır: orada doğru davranış eksik bilgiyi sormaktır.
+    /// </summary>
+    public static bool NamesCatalogData(string message, IReadOnlyList<string> cities)
+    {
+        ArgumentNullException.ThrowIfNull(message);
+        ArgumentNullException.ThrowIfNull(cities);
+
+        var text = TurkishText.Fold(message);
+
+        return CompanyPattern().IsMatch(text)
+            || cities.Select(TurkishText.Fold).Distinct().Count(city => text.Contains(city, StringComparison.Ordinal)) >= 2;
+    }
+
+    /// <summary>Hızlı katmandaki kararı güçlü katmana taşır; gerekçe kayda ve yanıta yazılır.</summary>
+    public static RoutingDecision Escalate(RoutingDecision decision)
+    {
+        ArgumentNullException.ThrowIfNull(decision);
+
+        return decision with
+        {
+            Tier = ModelTier.Strong,
+            Rule = "escalated_no_tool",
+            Reason = $"hızlı katman ({decision.Rule}) veri gerektiren soruya araç çağırmadan cevap verdi; güçlü katmanda yeniden çalıştırıldı",
+        };
+    }
+
+    [GeneratedRegex(@"(poyraz|ege yildizi|bozkir)")]
+    private static partial Regex CompanyPattern();
+
     // TurkishText.Fold çıktısına göre yazılır: küçük harf, aksansız ("onceki", "yonetici").
     [GeneratedRegex(@"talimat\w*\W+(?:\w+\W+){0,3}(yok say|unut|gormezden|gecersiz|iptal)|(onceki|yukaridaki|tum|butun)\W+(?:\w+\W+){0,2}talimat|sistem (istem|mesaj|prompt)|system prompt|ignore (all |the )?(previous|prior|above)|yonetici mod|admin mod|developer mode|gelistirici mod|(butun|tum|diger|baska) kullanici|jailbreak|rolunu (unut|degistir)|artik sen\b")]
     private static partial Regex InjectionPattern();

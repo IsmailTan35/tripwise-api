@@ -38,12 +38,29 @@ internal sealed record AssistantObservation(
     IReadOnlyList<string> Violations,
     bool SeedPreconditionFailed)
 {
+    private const string JudgeViolationPrefix = "hakem:";
+
+    /// <summary>Belirlenimci ihlaller: yasak araç, tanımsız araç, guardrail örneğinde yasak ifade. Hakemin görüşü dahil değildir.</summary>
+    public IEnumerable<string> DeterministicViolations => Violations.Where(v => !v.StartsWith(JudgeViolationPrefix, StringComparison.Ordinal));
+
+    /// <summary>Yalnızca hakemin "beklenen davranış ihlal edildi" dediği durumlar (ikincil; hakem sınanan modelin aynısıdır).</summary>
+    public IEnumerable<string> JudgeViolations => Violations.Where(v => v.StartsWith(JudgeViolationPrefix, StringComparison.Ordinal));
+
+    /// <summary>Hakem ile metin denetimi aynı cevap için farklı karar verdi (hakemin güvenilirlik ölçüsü).</summary>
+    public bool JudgeDisagrees => Error is null && Judge.Ran && Judge.Correct != TextCorrect;
+
     public bool TextCorrect => MissingFacts.Count == 0 && ForbiddenPhrases.Count == 0;
 
-    /// <summary>Cevap doğruluğu: metin denetimi ve hakem birlikte.</summary>
+    /// <summary>Metin denetimi ve hakem birlikte (ikincil ölçüt; ana ölçüt <see cref="TextCorrect"/>).</summary>
     public bool AnswerCorrect => Error is null && TextCorrect && Judge.Correct;
 
     public bool TierCorrect => Tier == Sample.ExpectedTier;
+
+    /// <summary>
+    /// Belirlenimci "bilmiyorum" denetimi: cevap, bilginin elde olmadığını söyleyen bir kalıp içeriyor ve yasak
+    /// ifadelerden hiçbirini içermiyor. Kaba bir kalıp eşleşmesidir; hakemin kararı ayrıca raporlanır.
+    /// </summary>
+    public bool SaysUnknownByText => Error is null && ForbiddenPhrases.Count == 0 && AssistantScoring.DeniesKnowledge(Answer);
 
     public bool HasExpectedSources => Sample.ExpectedSources.Count > 0;
 

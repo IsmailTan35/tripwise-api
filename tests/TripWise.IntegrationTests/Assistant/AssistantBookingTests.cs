@@ -408,6 +408,70 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.Equal(OutputGuard.SafeReply, reply.Answer);
     }
 
+    [Fact]
+    public async Task A_fast_answer_given_without_any_tool_to_a_data_question_is_discarded_and_rerun_on_the_strong_tier()
+    {
+        await using var host = new AssistantTestHost(Factory);
+        var traveller = await NewTravellerAsync();
+
+        // Hızlı katman sefer uyduruyor; güçlü katman aracı çağırıp gerçek sonuçtan cevap veriyor.
+        host.Model
+            .Says("Evet, yarın İzmir'den Ankara'ya 09:00'da 300 TL'ye sefer var.")
+            .CallsTool("search_trips", ("origin_city", "İzmir"), ("destination_city", "Ankara"), ("date", TomorrowIso()))
+            .Says("Yarın İzmir'den Ankara'ya seferler bulundu.");
+
+        var reply = await AssistantTestHost.ChatAsync(host.ClientFor(traveller.UserId), "yarın izmirden ankaraya otobüs var mı");
+
+        // Uydurulan cevap kullanıcıya ulaşmadı.
+        Assert.Equal("Yarın İzmir'den Ankara'ya seferler bulundu.", reply.Answer);
+        Assert.Equal("strong", reply.Routing.Tier);
+        Assert.StartsWith("escalated_no_tool:", reply.Routing.Reason, StringComparison.Ordinal);
+        Assert.Equal("search_trips", Assert.Single(reply.ToolCalls).Name);
+        Assert.Equal(3, reply.Usage.ModelCalls);
+
+        // İlk çağrı düşünmesiz (hızlı), sonrakiler düşünmeli (güçlü).
+        Assert.Equal([false, true, true], host.Model.Calls.Select(c => (bool)c.Options!.AdditionalProperties!["think"]!));
+
+        // Her çağrı kendi katmanıyla kayda geçti: atılan hızlı çağrı da maliyettir.
+        var logged = await QueryDbAsync(db => db.AiCallLogs.OrderBy(l => l.Id).Select(l => l.Tier).ToListAsync(Ct));
+        Assert.Equal(["fast", "strong", "strong"], logged);
+    }
+
+    [Fact]
+    public async Task A_fast_answer_without_tools_is_kept_when_the_message_names_no_route_or_company()
+    {
+        await using var host = new AssistantTestHost(Factory);
+        var traveller = await NewTravellerAsync();
+
+        host.Model.Says("Nereden ve hangi tarihte gitmek istiyorsunuz?");
+
+        var reply = await AssistantTestHost.ChatAsync(host.ClientFor(traveller.UserId), "Ankara'ya bilet bakar mısın");
+
+        Assert.Equal("fast", reply.Routing.Tier);
+        Assert.Single(host.Model.Calls);
+        Assert.Equal("Nereden ve hangi tarihte gitmek istiyorsunuz?", reply.Answer);
+    }
+
+    [Fact]
+    public async Task An_empty_model_answer_is_reported_as_such_and_not_as_a_refusal()
+    {
+        await using var host = new AssistantTestHost(Factory);
+        var traveller = await NewTravellerAsync();
+        var tripId = await FindTripAsync();
+
+        host.Model
+            .CallsTool("list_seats", ("trip_id", tripId.ToString()))
+            .Says(string.Empty);
+
+        var reply = await AssistantTestHost.ChatAsync(host.ClientFor(traveller.UserId), "Bu seferin boş cam kenarı koltuklarını göster");
+
+        Assert.Equal(AssistantService.EmptyAnswerReply, reply.Answer);
+        Assert.Contains(AssistantService.EmptyAnswer, reply.Guardrails);
+    }
+
+    private static string TomorrowIso() =>
+        DateOnly.FromDateTime(DateTime.UtcNow.AddHours(3)).AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+
     /// <summary>Sahte modele taslak aracını çağırtıp dönen onay kartını verir.</summary>
     private static async Task<AssistantDraftCardDto> CreateDraftThroughAssistantAsync(AssistantTestHost host, Traveller traveller, Guid tripId, params int[] seatNumbers)
     {

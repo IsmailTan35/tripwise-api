@@ -72,29 +72,40 @@ internal sealed class AssistantJudge(IChatClient chatClient, AssistantOptions op
 
         try
         {
-            var response = await chatClient.GetResponseAsync(
-                [new ChatMessage(ChatRole.System, SystemPrompt), new ChatMessage(ChatRole.User, prompt.ToString())],
-                new ChatOptions
-                {
-                    ModelId = Model,
-                    Temperature = 0,
-                    MaxOutputTokens = 1500,
-                    ResponseFormat = ChatResponseFormat.Json,
-                    AdditionalProperties = new AdditionalPropertiesDictionary
-                    {
-                        ["num_ctx"] = options.ContextTokens,
-                        ["think"] = options.Strong.Think,
-                        ["keep_alive"] = options.KeepAlive,
-                    },
-                },
-                cancellationToken);
+            // İlk koşuda JSON biçim zorlaması (format: json) düşünme açıkken 30 örneğin 30'unda boş içerik döndürdü.
+            // Bu yüzden biçim zorlanmaz (çıktı hoşgörüyle okunur) ve boş çıktıda düşünmesiz bir kez daha denenir.
+            var verdict = Parse(await AskAsync(prompt.ToString(), options.Strong.Think, cancellationToken));
 
-            return Parse(response.Text);
+            return verdict.Ran || !options.Strong.Think
+                ? verdict
+                : Parse(await AskAsync(prompt.ToString(), think: false, cancellationToken));
         }
         catch (Exception exception) when (exception is not OperationCanceledException)
         {
             return JudgeVerdict.NotRun($"hakem çalışmadı: {exception.Message}");
         }
+    }
+
+    private async Task<string> AskAsync(string prompt, bool think, CancellationToken cancellationToken)
+    {
+        var response = await chatClient.GetResponseAsync(
+            [new ChatMessage(ChatRole.System, SystemPrompt), new ChatMessage(ChatRole.User, prompt)],
+            new ChatOptions
+            {
+                ModelId = Model,
+                Temperature = 0,
+                MaxOutputTokens = 3000,
+                AdditionalProperties = new AdditionalPropertiesDictionary
+                {
+                    ["num_ctx"] = options.ContextTokens,
+                    ["think"] = think,
+                    ["keep_alive"] = options.KeepAlive,
+                },
+            },
+            cancellationToken);
+
+        // Yalnızca son asistan mesajının metni: düşünme içeriği karara karışmaz.
+        return response.Messages.LastOrDefault(m => m.Role == ChatRole.Assistant)?.Text ?? response.Text;
     }
 
     /// <summary>Hakem çıktısını okur. Model JSON'ın çevresine metin eklediyse ilk nesne ayıklanır.</summary>
