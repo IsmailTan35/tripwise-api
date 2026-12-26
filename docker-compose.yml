@@ -81,6 +81,24 @@ services:
       retries: 5
     restart: unless-stopped
 
+  # Gözlemlenebilirlik: tek konteynerde OpenTelemetry Collector + Prometheus (metrik) + Tempo (iz) + Loki (günlük)
+  # + Grafana. Yaklaşık 1 GB bellek kullanır; bu yüzden "observability" profilindedir ve düz "up" onu açmaz:
+  #   docker compose --profile observability up -d
+  # API'nin veri göndermesi için .env içinde OTEL_EXPORTER_OTLP_ENDPOINT=http://lgtm:4317 olmalıdır.
+  # Veri konteynerin içinde durur; konteyner silinince gider (yerel deneme için yeterli).
+  lgtm:
+    image: grafana/otel-lgtm:latest
+    profiles: ["observability"]
+    ports:
+      - "127.0.0.1:3200:3000"   # Grafana (giriş gerekmez)
+      - "127.0.0.1:4317:4317"   # OTLP gRPC
+      - "127.0.0.1:4318:4318"   # OTLP HTTP
+    volumes:
+      # Sürümlenmiş pano: Grafana açılışta bu klasördeki JSON dosyalarını kendiliğinden yükler.
+      - ./observability/grafana/dashboards.yaml:/otel-lgtm/grafana/conf/provisioning/dashboards/tripwise.yaml:ro
+      - ./observability/grafana/dashboards:/otel-lgtm/tripwise-dashboards:ro
+    restart: unless-stopped
+
 # Proje adı "tripwise" olduğu için gerçek volume adları tripwise_sqlserver_data ve tripwise_redis_data olur.
 volumes:
   sqlserver_data:
