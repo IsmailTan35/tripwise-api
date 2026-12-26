@@ -1,5 +1,4 @@
 using TripWise.Application.Common.Security;
-using TripWise.Application.Features.Companies;
 using TripWise.Application.Features.Reports;
 
 namespace TripWise.UnitTests.Application;
@@ -15,8 +14,8 @@ public sealed class CompanyScopeTests
     {
         var admin = new FakeUser(Roles.Admin, companyId: null);
 
-        Assert.Null(CompanyAccess.ListScope(admin, null).Value);
-        Assert.Equal(Other, CompanyAccess.ListScope(admin, Other).Value);
+        Assert.Null(admin.ResolveCompanyFilter().Value);
+        Assert.Equal(Other, admin.ResolveCompanyFilter(Other).Value);
     }
 
     [Fact]
@@ -24,9 +23,9 @@ public sealed class CompanyScopeTests
     {
         var user = new FakeUser(Roles.CompanyAdmin, Own);
 
-        Assert.Equal(Own, CompanyAccess.ListScope(user, null).Value);
-        Assert.Equal(Own, CompanyAccess.ListScope(user, Own).Value);
-        Assert.Equal("company.forbidden", CompanyAccess.ListScope(user, Other).Error!.Code);
+        Assert.Equal(Own, user.ResolveCompanyFilter().Value);
+        Assert.Equal(Own, user.ResolveCompanyFilter(Own).Value);
+        Assert.Equal("company.forbidden", user.ResolveCompanyFilter(Other).Error!.Code);
     }
 
     [Fact]
@@ -34,8 +33,8 @@ public sealed class CompanyScopeTests
     {
         var user = new FakeUser(Roles.CompanyAdmin, companyId: null);
 
-        Assert.True(CompanyAccess.ListScope(user, null).IsFailure);
-        Assert.NotNull(CompanyAccess.Check(user, Own));
+        Assert.True(user.ResolveCompanyFilter().IsFailure);
+        Assert.True(user.EnsureCanManageCompany(Own).IsFailure);
     }
 
     [Fact]

@@ -40,7 +40,7 @@ internal sealed class AdminTripService(
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var scope = CompanyAccess.ListScope(currentUser, query.CompanyId);
+        var scope = currentUser.ResolveCompanyFilter(query.CompanyId);
 
         if (scope.IsFailure)
         {
@@ -97,7 +97,7 @@ internal sealed class AdminTripService(
             return TripErrors.NotFound(id);
         }
 
-        return CompanyAccess.Check(currentUser, trip.CompanyId) is { } forbidden ? forbidden : trip;
+        return currentUser.EnsureCanManageCompany(trip.CompanyId) is { IsFailure: true } denied ? denied.Error : trip;
     }
 
     public async Task<Result<AdminTripDto>> CreateAsync(CreateTripRequest request, CancellationToken cancellationToken)
@@ -111,9 +111,9 @@ internal sealed class AdminTripService(
             return TripErrors.RouteNotFound(request.RouteId);
         }
 
-        if (CompanyAccess.Check(currentUser, route.CompanyId) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(route.CompanyId) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         // Otobüs koltuklarıyla yüklenir: Trip.Schedule her koltuk için bir TripSeat üretecek.
@@ -124,9 +124,9 @@ internal sealed class AdminTripService(
             return TripErrors.BusNotFound(request.BusId);
         }
 
-        if (CompanyAccess.Check(currentUser, bus.CompanyId) is { } forbiddenBus)
+        if (currentUser.EnsureCanManageCompany(bus.CompanyId) is { IsFailure: true } forbiddenBus)
         {
-            return forbiddenBus;
+            return forbiddenBus.Error;
         }
 
         if (!route.IsActive || !bus.IsActive)
@@ -178,9 +178,9 @@ internal sealed class AdminTripService(
             return TripErrors.NotFound(id);
         }
 
-        if (CompanyAccess.Check(currentUser, header.CompanyId) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(header.CompanyId) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         if (header.Status != TripStatus.Scheduled)
@@ -233,9 +233,9 @@ internal sealed class AdminTripService(
             return TripErrors.NotFound(id);
         }
 
-        if (CompanyAccess.Check(currentUser, trip.CompanyId) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(trip.CompanyId) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         // Kalkmış sefer iptal edilemez: Trip.Cancel DomainException fırlatır → 422.
@@ -254,9 +254,9 @@ internal sealed class AdminTripService(
             return TripErrors.NotFound(id);
         }
 
-        if (CompanyAccess.Check(currentUser, companyId.Value) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(companyId.Value) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         // Koşul ve silme tek SQL ifadesinde (DELETE ... WHERE NOT EXISTS ...): denetim ile silme arasına bir satış
