@@ -11,6 +11,7 @@
   <ItemGroup>
     <!-- Microsoft.Extensions.AI: sağlayıcıdan bağımsız IChatClient / IEmbeddingGenerator ve ara katmanları.
          OllamaSharp: bu arayüzleri Ollama'nın HTTP API'si üzerinde uygulayan istemci. -->
+    <PackageReference Include="Microsoft.Agents.AI" />
     <PackageReference Include="Microsoft.Extensions.AI" />
     <PackageReference Include="OllamaSharp" />
   </ItemGroup>
