@@ -169,6 +169,23 @@ public sealed class RouteOccupancyReportTests(TripWiseApiFactory factory) : IAsy
         Assert.Equal(HttpStatusCode.BadRequest, reversed.StatusCode);
     }
 
+    [Theory]
+    [InlineData("from=01.01.2027&to=2027-01-05", "from")]
+    [InlineData("from=2027-01-01&to=05.01.2027", "to")]
+    [InlineData("from=1/2/2027&to=2027-01-05", "from")]
+    [InlineData("from=2027-01-01&to=2027-01-05T00:00:00", "to")]
+    public async Task Dates_must_be_iso_calendar_dates(string queryString, string invalidField)
+    {
+        // Gün/ay sırası belirsiz biçimler yanlış aralığın raporunu sessizce döndürmek yerine reddedilir.
+        var response = await factory.CreateClientAs(Roles.Admin).GetAsync($"/api/reports/route-occupancy?{queryString}", Ct);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+
+        var problem = await response.ReadProblemAsync();
+        Assert.True(problem.GetProperty("errors").TryGetProperty(invalidField, out _), $"errors.{invalidField} yok: {problem}");
+        Assert.Equal("validation.failed", problem.GetProperty("code").GetString());
+    }
+
     [Fact]
     public async Task Empty_range_returns_an_empty_list()
     {
