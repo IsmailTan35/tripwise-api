@@ -89,11 +89,14 @@ public sealed partial class SearchIndexMeasurementTests(TripWiseApiFactory facto
         await search.SearchAsync(query, Ct); // ısınma: plan derlenir, sayfalar belleğe alınır
 
         var reads = new Dictionary<string, long>(StringComparer.OrdinalIgnoreCase);
+        var rawMessages = new List<string>();
 
         // SQL Server istatistikleri sonuç kümesi olarak değil "bilgi mesajı" olarak yollar:
         // Table 'Trips'. Scan count 1, logical reads 12, physical reads 0, ...
         void OnInfoMessage(object sender, SqlInfoMessageEventArgs e)
         {
+            rawMessages.Add(e.Message);
+
             foreach (Match match in StatisticsIoLine().Matches(e.Message))
             {
                 var table = match.Groups["table"].Value;
@@ -117,6 +120,8 @@ public sealed partial class SearchIndexMeasurementTests(TripWiseApiFactory facto
             .OrderBy(u => u.Key, StringComparer.Ordinal)
             .Select(u => $"{u.Key}: seek {u.Seeks}, scan {u.Scans}, lookup {u.Lookups}")
             .ToList();
+
+        Assert.True(reads.Count > 0, $"STATISTICS IO mesajı yakalanamadı. Gelen mesajlar ({rawMessages.Count}): {string.Join(" | ", rawMessages)}");
 
         return new Measurement(page.Items.Count, reads, usedIndexes);
     }

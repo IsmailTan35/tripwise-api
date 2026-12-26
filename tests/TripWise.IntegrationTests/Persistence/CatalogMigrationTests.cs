@@ -47,13 +47,17 @@ public sealed class CatalogMigrationTests(TripWiseApiFactory factory)
         Assert.False(rolledBack.TripSeatIndexIncludesSeat);
         Assert.Equal([InitialMigration], (await db.Database.GetAppliedMigrationsAsync(Ct)).Select(id => id[(id.IndexOf('_', StringComparison.Ordinal) + 1)..]));
 
-        // Geri alınan şema hâlâ kullanılabilir: seed çalışır (tablolar ve eski indeksler yerinde).
-        await scope.ServiceProvider.GetRequiredService<TripWise.Infrastructure.Persistence.Seed.DatabaseSeeder>().SeedAsync(Ct);
+        Assert.Equal(0, await ScalarAsync(db, $"SELECT COUNT(*) AS Value FROM sys.columns WHERE name = 'RowVersion' AND object_id IN (OBJECT_ID('Trips'), OBJECT_ID('Buses'), OBJECT_ID('Routes'), OBJECT_ID('Companies'))"));
 
         await migrator.MigrateAsync(cancellationToken: Ct);
         Assert.Equal(applied, await ObjectsAsync(db));
+        Assert.Equal(4, await ScalarAsync(db, $"SELECT COUNT(*) AS Value FROM sys.columns WHERE name = 'RowVersion' AND object_id IN (OBJECT_ID('Trips'), OBJECT_ID('Buses'), OBJECT_ID('Routes'), OBJECT_ID('Companies'))"));
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
         Assert.False(db.Database.HasPendingModelChanges());
+
+        // Yeniden kurulan şema kullanılabilir: seed çalışır. (Seed güncel modelle yazar; geri alınmış şemada
+        // RowVersion sütunları olmadığı için orada çalıştırılmaz.)
+        await scope.ServiceProvider.GetRequiredService<TripWise.Infrastructure.Persistence.Seed.DatabaseSeeder>().SeedAsync(Ct);
 
         // Procedure dolu veriyle çalışıyor.
         var reader = scope.ServiceProvider.GetRequiredService<TripWise.Application.Features.Reports.IRouteOccupancyReportReader>();

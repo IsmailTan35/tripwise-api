@@ -162,7 +162,8 @@ public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTes
         Assert.Equal([0, 180, 600], detail.Stops.Select(s => s.MinutesFromStart));
 
         var fetched = await PoyrazAdmin.GetFromJsonAsync<RouteDetailDto>($"/api/admin/routes/{detail.Route.Id}", Json, Ct);
-        Assert.Equal(detail.Route, fetched!.Route);
+        // Equivalent alan alan karşılaştırır; record eşitliği byte[] RowVersion alanını başvuruyla karşılaştırırdı.
+        Assert.Equivalent(detail.Route, fetched!.Route, strict: true);
         Assert.Equal(detail.Stops, fetched.Stops);
     }
 
