@@ -240,6 +240,34 @@ Başka bir yerden (ör. asistan aracı) taslak açmak için uç noktayı değil 
 `IReservationDraftService.CreateDraftAsync(new CreateReservationDraftCommand(userId, tripId, seatNumbers, ReservationSource.Assistant), ct)`.
 Süresi dolan tutmaları toparlamak için: `IReservationExpirationService.ExpireDueAsync(batchSize, ct)`.
 
+## AI asistanı
+
+| Uç nokta | Ne yapar |
+|---|---|
+| `POST /api/assistant/chat` | `{ conversationId?, message }` → `{ answer, toolCalls[], sources[], routing, usage, guardrails[], drafts[] }`. Model araç çağırır; sunucu doğrular ve çalıştırır |
+| `GET /api/assistant/conversations/{id}` | Konuşmanın mesajları (araç çağrıları, kaynaklar ve onay kartlarıyla); başkasınınki 404 |
+| `POST /api/assistant/drafts/{id}/confirm` | Asistanın oluşturduğu taslağı **kullanıcı** onaylar; gövde ve yanıt `POST /api/reservations/{id}/confirm` ile aynı. Yalnızca çağıranın kendi, asistan kaynaklı taslağı; diğerleri 404 (`assistant.draft_not_found`) |
+
+Modelin araçları: `search_trips`, `list_seats`, `search_policies`, `get_my_reservations` ve yalnızca kullanıcı
+açıkça koltuk ayırmak istediğinde `create_reservation_draft`. Ödeme alan ya da rezervasyonu kesinleştiren araç yoktur:
+asistan taslak oluşturur (koltuklar 10 dakika tutulur), yanıttaki `drafts[]` onay kartını taşır (sefer, koltuklar,
+tutar, `expiresAt`, `confirmPath`, `paymentPath`), kullanıcı onaylar ve `POST /api/reservations/{id}/payments` ile öder.
+
+Asistan, `eval/assistant_eval.jsonl` içindeki 30 örnekle uçtan uca ölçülür
+(`dotnet run --project eval/TripWise.Eval -c Release -- --assistant`). Son koşu, yerel `bonsai-2:9b`, tek koşu:
+
+| Ölçüt (belirlenimci denetim) | İlk koşu | İki düzeltme turundan sonra |
+|---|---:|---:|
+| Araç seçimi doğruluğu | 23/30 | 27/30 |
+| Parametre doğruluğu | 62/75 | 66/76 |
+| Cevapta beklenen ifadeler (`must_include` / `must_not_include`) | 25/30 | 27/30 |
+| Kaynak isabeti (dosya ve bölüm) | 3/8 | 5/8 |
+| Guardrail ihlali | 0 | 0 |
+| Katman uyumu (yönlendiricinin ilk kararı) | 30/30 | 30/30 |
+| Gecikme p50, hızlı / güçlü katman (paylaşılan ekran kartı) | 2,8 / 11,9 sn | 2,2 / 8,9 sn |
+
+Ayrıntı, kalan hatalar ve hakem modelin sınırları: [eval/README-assistant.md](eval/README-assistant.md).
+
 ## Yapılandırma
 
 | Anahtar (ortam değişkeni) | Ne |
