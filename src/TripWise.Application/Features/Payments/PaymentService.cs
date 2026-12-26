@@ -1,11 +1,14 @@
+using System.Diagnostics;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using TripWise.Application.Common.Messaging;
 using TripWise.Application.Common.Persistence;
 using TripWise.Application.Common.Results;
 using TripWise.Application.Common.Security;
+using TripWise.Application.Common.Telemetry;
 using TripWise.Application.Features.Reservations;
 using TripWise.Domain.Messaging;
 using TripWise.Domain.Payments;
@@ -49,6 +52,44 @@ internal sealed partial class PaymentService(
     private TimeSpan ProcessingTimeout => TimeSpan.FromSeconds(options.Value.ProcessingTimeoutSeconds);
 
     public async Task<PaymentOutcome> PayAsync(Guid reservationId, string? idempotencyKey, PayReservationRequest request, CancellationToken cancellationToken)
+    {
+        try
+        {
+            var outcome = await PayCoreAsync(reservationId, idempotencyKey, request, cancellationToken);
+            RecordOutcome(outcome);
+            return outcome;
+        }
+        catch
+        {
+            BookingMetrics.Payment(BookingMetrics.PaymentOutcomes.Error);
+            throw;
+        }
+    }
+
+    /// <summary>
+    /// Ölçüm noktası: her ödeme isteği tam bir kez sayılır. Yeniden oynatılan yanıt "ödeme sonucu" sayılmaz (yeni bir
+    /// deneme değildir); ayrı bir sayaca gider.
+    /// </summary>
+    private static void RecordOutcome(PaymentOutcome outcome)
+    {
+        if (outcome.Replayed)
+        {
+            BookingMetrics.IdempotentReplay();
+            return;
+        }
+
+        BookingMetrics.Payment(outcome.Result.IsSuccess
+            ? BookingMetrics.PaymentOutcomes.Succeeded
+            : outcome.Result.Error.Code switch
+            {
+                PaymentErrors.DeclinedCode => BookingMetrics.PaymentOutcomes.Declined,
+                PaymentErrors.GatewayTimeoutCode => BookingMetrics.PaymentOutcomes.Timeout,
+                PaymentErrors.ReservationChangedCode => BookingMetrics.PaymentOutcomes.Compensated,
+                _ => BookingMetrics.PaymentOutcomes.Rejected,
+            });
+    }
+
+    private async Task<PaymentOutcome> PayCoreAsync(Guid reservationId, string? idempotencyKey, PayReservationRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
 
@@ -267,22 +308,18 @@ internal sealed partial class PaymentService(
 
         // Outbox: "bilet kesildi" mesajı iş verisiyle AYNI transaction'da yazılır. Böylece "rezervasyon kesinleşti
         // ama e-posta kuyruğa girmedi" ya da tersi olamaz; e-postayı arka plan işi sonradan gönderir.
-        var message = new OutboxMessage
-        {
-            Type = TicketIssuedMessage.MessageType,
-            OccurredAt = completedAt,
-            Payload = JsonSerializer.Serialize(
-                new TicketIssuedMessage(
-                    reservation.Id,
-                    reservation.Pnr,
-                    reservation.UserId,
-                    reservation.ContactEmail,
-                    payment.Id,
-                    reservation.TotalAmount,
-                    reservation.Currency,
-                    now),
-                Json),
-        };
+        var message = OutboxMessages.Create(
+            TicketIssuedMessage.MessageType,
+            new TicketIssuedMessage(
+                reservation.Id,
+                reservation.Pnr,
+                reservation.UserId,
+                reservation.ContactEmail,
+                payment.Id,
+                reservation.TotalAmount,
+                reservation.Currency,
+                now),
+            completedAt);
 
         db.OutboxMessages.Add(message);
 
@@ -323,13 +360,21 @@ internal sealed partial class PaymentService(
     private async Task<ChargeResult?> ChargeAsync(ChargeRequest request)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromMilliseconds(options.Value.GatewayTimeoutMilliseconds));
+        var started = Stopwatch.GetTimestamp();
 
         try
         {
-            return await gateway.ChargeAsync(request, timeout.Token);
+            var result = await gateway.ChargeAsync(request, timeout.Token);
+
+            BookingMetrics.GatewayCall(
+                Stopwatch.GetElapsedTime(started),
+                result.Succeeded ? BookingMetrics.PaymentOutcomes.Succeeded : BookingMetrics.PaymentOutcomes.Declined);
+
+            return result;
         }
         catch (OperationCanceledException) when (timeout.IsCancellationRequested)
         {
+            BookingMetrics.GatewayCall(Stopwatch.GetElapsedTime(started), BookingMetrics.PaymentOutcomes.Timeout);
             return null;
         }
     }

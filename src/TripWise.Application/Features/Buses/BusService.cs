@@ -28,7 +28,7 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var scope = CompanyAccess.ListScope(currentUser, query.CompanyId);
+        var scope = currentUser.ResolveCompanyFilter(query.CompanyId);
 
         if (scope.IsFailure)
         {
@@ -72,9 +72,9 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
             return BusErrors.NotFound(id);
         }
 
-        if (CompanyAccess.Check(currentUser, row.CompanyId) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(row.CompanyId) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         return (await WithAmenitiesAsync([row], cancellationToken))[0];
@@ -84,9 +84,9 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (CompanyAccess.Check(currentUser, request.CompanyId) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(request.CompanyId) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         if (!await db.Companies.AnyAsync(c => c.Id == request.CompanyId, cancellationToken))
@@ -141,9 +141,9 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
             return BusErrors.NotFound(id);
         }
 
-        if (CompanyAccess.Check(currentUser, bus.CompanyId) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(bus.CompanyId) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         if (RowVersionGuard.Expect(db, bus, b => b.RowVersion, request.RowVersion!) is { } conflict)
@@ -205,9 +205,9 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
             return BusErrors.NotFound(id);
         }
 
-        if (CompanyAccess.Check(currentUser, companyId.Value) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(companyId.Value) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         // Koşullu tek DELETE: seferi olan otobüs silinmez. Koltuklar (Seats) ve olanak bağları veritabanındaki

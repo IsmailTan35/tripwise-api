@@ -29,7 +29,7 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        var scope = CompanyAccess.ListScope(currentUser, query.CompanyId);
+        var scope = currentUser.ResolveCompanyFilter(query.CompanyId);
 
         if (scope.IsFailure)
         {
@@ -65,9 +65,9 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
             return RouteErrors.NotFound(id);
         }
 
-        if (CompanyAccess.Check(currentUser, route.CompanyId) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(route.CompanyId) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         var stops = await db.RouteStops
@@ -84,9 +84,9 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        if (CompanyAccess.Check(currentUser, request.CompanyId) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(request.CompanyId) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         if (!await db.Companies.AnyAsync(c => c.Id == request.CompanyId, cancellationToken))
@@ -140,9 +140,9 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
             return RouteErrors.NotFound(id);
         }
 
-        if (CompanyAccess.Check(currentUser, route.CompanyId) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(route.CompanyId) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         if (RowVersionGuard.Expect(db, route, r => r.RowVersion, request.RowVersion!) is { } conflict)
@@ -174,9 +174,9 @@ internal sealed class RouteService(IApplicationDbContext db, ICurrentUser curren
             return RouteErrors.NotFound(id);
         }
 
-        if (CompanyAccess.Check(currentUser, companyId.Value) is { } forbidden)
+        if (currentUser.EnsureCanManageCompany(companyId.Value) is { IsFailure: true } forbidden)
         {
-            return forbidden;
+            return forbidden.Error;
         }
 
         // Koşullu tek DELETE; duraklar (RouteStops) ON DELETE CASCADE ile birlikte silinir.

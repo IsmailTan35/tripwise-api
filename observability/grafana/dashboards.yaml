@@ -1,0 +1,13 @@
+# Grafana pano sağlayıcısı: "dashboards" klasöründeki JSON dosyalarını açılışta yükler ve değişince günceller.
+# Panolar repoda sürümlenir; arayüzde yapılan değişiklik kalıcı değildir (JSON'u dışa aktarıp buraya yazın).
+apiVersion: 1
+
+providers:
+  - name: "TripWise"
+    type: file
+    folder: "TripWise"
+    allowUiUpdates: true
+    updateIntervalSeconds: 30
+    options:
+      path: /otel-lgtm/tripwise-dashboards
+      foldersFromFilesStructure: false
