@@ -2,12 +2,12 @@ using Microsoft.Extensions.AI;
 
 namespace TripWise.IntegrationTests.Knowledge;
 
-/// <summary>Önceden belirlenen cevabı dönen ve kendisine gönderilen iletileri kaydeden sahte sohbet modeli.</summary>
+/// <summary>Fake chat model that returns a predetermined answer and records the messages sent to it.</summary>
 internal sealed class FakeChatClient : IChatClient
 {
     private readonly List<IReadOnlyList<ChatMessage>> _calls = [];
 
-    /// <summary>Modelin döneceği metin (RAG servisi JSON bekler).</summary>
+    /// <summary>The text the model will return (the RAG service expects JSON).</summary>
     public string Reply { get; set; } = """{"answerable": true, "answer": "Sahte cevap.", "sources": [1]}""";
 
     public IReadOnlyList<IReadOnlyList<ChatMessage>> Calls => _calls;

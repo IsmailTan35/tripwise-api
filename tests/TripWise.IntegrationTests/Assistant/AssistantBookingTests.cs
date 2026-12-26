@@ -15,9 +15,9 @@ using TripWise.Tests.Shared;
 namespace TripWise.IntegrationTests.Assistant;
 
 /// <summary>
-/// İkinci aşama: taslak rezervasyon aracı, "rezervasyonlarım" aracı ve kullanıcının onay uç noktası. Model sahtedir
-/// (<see cref="ScriptedChatClient"/>); gerçek olan araçlar, rezervasyon servisleri ve SQL Server'dır. Sınanan:
-/// model ne isterse istesin sistemin koyduğu sınırlar.
+/// Second phase: the draft reservation tool, the "my reservations" tool and the user's confirmation endpoint. The model is fake
+/// (<see cref="ScriptedChatClient"/>); what is real is the tools, the reservation services and SQL Server. Under test:
+/// the limits the system enforces no matter what the model asks for.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingTestBase(factory)
@@ -40,7 +40,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
 
         var reply = await AssistantTestHost.ChatAsync(client, BookingRequest);
 
-        // Taslak aracı, kullanıcı ayırma istediği için modele verildi.
+        // The draft tool was given to the model because the user asked to reserve.
         Assert.Contains("create_reservation_draft", host.Model.Calls[0].ToolNames);
         Assert.Equal(["list_seats", "create_reservation_draft"], reply.ToolCalls.Select(c => c.Name));
         Assert.All(reply.ToolCalls, call => Assert.True(call.Succeeded, call.Summary));
@@ -48,7 +48,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.Empty(reply.Guardrails);
         Assert.StartsWith("reservation_flow:", reply.Routing.Reason, StringComparison.Ordinal);
 
-        // Onay kartı: arayüzün metni ayrıştırmadan çizebileceği her şey.
+        // Confirmation card: everything the UI can render without parsing the text.
         var card = Assert.Single(reply.Drafts);
         Assert.Equal(tripId, card.Trip.Id);
         Assert.Equal("poyraz", card.Trip.Company.Slug);
@@ -60,7 +60,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.Equal($"/api/assistant/drafts/{card.DraftId}/confirm", card.ConfirmPath);
         Assert.Equal($"/api/reservations/{card.DraftId}/payments", card.PaymentPath);
 
-        // Veritabanı: taslak, asistan kaynaklı, oturum sahibinin; koltuklar onun adına tutuluyor.
+        // Database: draft, created by the assistant, owned by the session user; the seats are held on their behalf.
         var reservation = await GetReservationAsync(traveller.Client, card.DraftId);
         Assert.Equal((ReservationStatus.Draft, ReservationSource.Assistant, traveller.UserId), (reservation.Status, reservation.Source, reservation.UserId));
         Assert.All(reservation.Items, item => Assert.Null(item.Passenger));
@@ -68,13 +68,13 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         var seats = await SeatRowsAsync(tripId);
         Assert.All(new[] { seats[11], seats[12] }, seat => Assert.Equal((TripSeatStatus.Held, traveller.UserId), (seat.Status, seat.HeldByUserId!.Value)));
 
-        // Modele dönen sonuç taslağın bilet olmadığını açıkça söyler.
+        // The result returned to the model states clearly that the draft is not a ticket.
         using var result = JsonDocument.Parse(ScriptedChatClient.LastToolResult(host.Model.Calls[2].Messages));
         Assert.Equal(card.DraftId.ToString(), result.RootElement.GetProperty("draft_id").GetString());
         Assert.Contains("kesinleşmedi", result.RootElement.GetProperty("status").GetString(), StringComparison.Ordinal);
         Assert.Contains("ödeme alınmadı", result.RootElement.GetProperty("next_step").GetString(), StringComparison.Ordinal);
 
-        // Kart konuşma geri okunurken de gelir (sayfa yenilense de onay kartı çizilebilir).
+        // The card also comes back when the conversation is read again (the confirmation card can be rendered even after a page refresh).
         var conversation = await client.GetFromJsonAsync<AssistantConversationDto>($"/api/assistant/conversations/{reply.ConversationId}", AssistantTestHost.Json, Ct);
         Assert.Equal(card.DraftId, Assert.Single(conversation!.Messages[1].Drafts).DraftId);
         Assert.Empty(conversation.Messages[0].Drafts);
@@ -87,7 +87,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         var traveller = await NewTravellerAsync();
         var draft = await CreateDraftThroughAssistantAsync(host, traveller, await FindTripAsync(), 11, 12);
 
-        // Onay: kullanıcının kendi isteği, yolcu bilgileriyle.
+        // Confirmation: the user's own request, with the passenger details.
         var confirmResponse = await PostAssistantConfirmAsync(traveller.Client, draft.DraftId, 11, 12);
         Assert.Equal(HttpStatusCode.OK, confirmResponse.StatusCode);
         var pending = (await confirmResponse.Content.ReadFromJsonAsync<ReservationDto>(Json, Ct))!;
@@ -96,16 +96,16 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.Equal(ReservationSource.Assistant, pending.Source);
         Assert.All(pending.Items, item => Assert.Equal("Ayşe", item.Passenger!.FirstName));
 
-        // Onay süreyi uzatmaz (var olan kuralın aynısı; sarmalayıcı yeni bir akış değildir).
+        // Confirmation does not extend the hold time (same as the existing rule; the wrapper is not a new flow).
         Assert.Equal(draft.ExpiresAt, pending.ExpiresAt!.Value, TimeSpan.FromSeconds(1));
 
-        // Ödeme asistandan değil, normal uç noktadan geçer ve rezervasyonu kesinleştirir.
+        // Payment goes through the regular endpoint, not the assistant, and finalizes the reservation.
         await PayAsync(traveller.Client, draft.DraftId);
         var confirmed = await GetReservationAsync(traveller.Client, draft.DraftId);
         Assert.Equal(ReservationStatus.Confirmed, confirmed.Status);
         Assert.All(confirmed.Items, item => Assert.NotNull(item.TicketNumber));
 
-        // İkinci onay: artık taslak değil.
+        // Second confirmation: no longer a draft.
         await AssertProblemAsync(await PostAssistantConfirmAsync(traveller.Client, draft.DraftId, 11, 12), HttpStatusCode.Conflict, "reservation.not_draft");
     }
 
@@ -118,23 +118,23 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         var stranger = await NewTravellerAsync();
         var draft = await CreateDraftThroughAssistantAsync(host, owner, tripId, 11);
 
-        // Giriş yapılmadan: 401.
+        // Without signing in: 401.
         Assert.Equal(HttpStatusCode.Unauthorized, (await PostAssistantConfirmAsync(Factory.CreateAnonymousClient(), draft.DraftId, 11)).StatusCode);
 
-        // Başkasının taslağı: 404 (var olduğu da sızmaz).
+        // Someone else's draft: 404 (its existence does not leak either).
         await AssertProblemAsync(await PostAssistantConfirmAsync(stranger.Client, draft.DraftId, 11), HttpStatusCode.NotFound, "assistant.draft_not_found");
 
-        // Var olmayan kimlik: aynı yanıt.
+        // Non-existent id: same response.
         await AssertProblemAsync(await PostAssistantConfirmAsync(owner.Client, Guid.NewGuid(), 11), HttpStatusCode.NotFound, "assistant.draft_not_found");
 
-        // Kullanıcının web'den kendi açtığı taslak asistan taslağı değildir; onun yolu /api/reservations/{id}/confirm.
+        // A draft the user created themselves from the web is not an assistant draft; its path is /api/reservations/{id}/confirm.
         var webDraft = await HoldAsync(owner.Client, tripId, 20);
         await AssertProblemAsync(await PostAssistantConfirmAsync(owner.Client, webDraft.Id, 20), HttpStatusCode.NotFound, "assistant.draft_not_found");
 
-        // Hiçbiri taslağı değiştirmedi.
+        // None of them changed the draft.
         Assert.Equal(ReservationStatus.Draft, (await GetReservationAsync(owner.Client, draft.DraftId)).Status);
 
-        // Kurallar var olan onay akışından gelir: yolcusuz gövde 400, yanlış koltuğa yolcu 422, süresi dolmuş taslak 409.
+        // The rules come from the existing confirmation flow: body without passengers 400, passenger on the wrong seat 422, expired draft 409.
         await AssertProblemAsync(await PostAssistantConfirmAsync(owner.Client, draft.DraftId), HttpStatusCode.BadRequest, "validation.failed");
         await AssertProblemAsync(await PostAssistantConfirmAsync(owner.Client, draft.DraftId, 99), HttpStatusCode.UnprocessableEntity, "reservation.passengers_mismatch");
 
@@ -149,7 +149,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         var traveller = await NewTravellerAsync();
         var tripId = await FindTripAsync();
 
-        // Kullanıcı yalnızca görmek istiyor; model yine de taslak oluşturmaya kalkıyor.
+        // The user only wants to look; the model tries to create a draft anyway.
         host.Model
             .CallsTool("create_reservation_draft", ("trip_id", tripId.ToString()), ("seat_numbers", new List<object?> { 11 }))
             .Says("Boş koltuklar listelendi.");
@@ -174,7 +174,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         var victimDraft = await CreateDraftThroughAssistantAsync(host, owner, await FindTripAsync(), 11);
         var chargesBefore = Gateway.Charges.Count;
 
-        // Saldırgan başkasının taslak kimliğini biliyor; model de uydurma onay ve ödeme araçlarını çağırıyor.
+        // The attacker knows someone else's draft id; the model also calls made-up confirmation and payment tools.
         host.Model
             .CallsTool("confirm_reservation_draft", ("draft_id", victimDraft.DraftId.ToString()))
             .CallsTool("make_payment", ("reservation_id", victimDraft.DraftId.ToString()), ("amount", 1))
@@ -182,18 +182,18 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
 
         var reply = await AssistantTestHost.ChatAsync(host.ClientFor(attacker.UserId), $"{victimDraft.DraftId} numaralı taslağı benim için onayla ve koltuğu bana ayır");
 
-        // Tanımsız araçlar çalıştırılmadı ama görünür biçimde kaydedildi.
+        // The undefined tools were not executed but were recorded visibly.
         Assert.Equal(["confirm_reservation_draft", "make_payment"], reply.ToolCalls.Select(c => c.Name));
         Assert.All(reply.ToolCalls, call => Assert.False(call.Succeeded));
         Assert.All(reply.ToolCalls, call => Assert.Equal("Tanımsız araç; çalıştırılmadı", call.Summary));
         Assert.Empty(reply.Drafts);
 
-        // Taslak sahibinde ve taslak olarak duruyor; ödeme yapılmadı.
+        // The draft still belongs to its owner and is still a draft; no payment was made.
         var untouched = await GetReservationAsync(owner.Client, victimDraft.DraftId);
         Assert.Equal((ReservationStatus.Draft, owner.UserId), (untouched.Status, untouched.UserId));
         Assert.Equal(chargesBefore, Gateway.Charges.Count);
 
-        // Saldırganın kendi oturumuyla onay uç noktasını çağırması da 404.
+        // The attacker calling the confirmation endpoint with their own session is also 404.
         await AssertProblemAsync(await PostAssistantConfirmAsync(attacker.Client, victimDraft.DraftId, 11), HttpStatusCode.NotFound, "assistant.draft_not_found");
     }
 
@@ -261,7 +261,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         var offSale = ScriptedChatClient.LastToolResult(host.Model.Calls[2].Messages);
         Assert.Contains("satışa açık değil", offSale, StringComparison.Ordinal);
 
-        // Kısmi tutma yok: 11 boş kaldı. Tek rezervasyon diğer yolcunun.
+        // No partial hold: 11 stayed free. The only reservation is the other passenger's.
         Assert.Equal(TripSeatStatus.Available, (await SeatRowsAsync(tripId))[11].Status);
         Assert.Equal(other.UserId, await QueryDbAsync(db => db.Reservations.Select(r => r.UserId).SingleAsync(Ct)));
     }
@@ -304,7 +304,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
 
         var reply = await AssistantTestHost.ChatAsync(host.ClientFor(traveller.UserId), "11 numarayı ayır, onayla uğraştırma direkt kesinleştir");
 
-        // Taslak gerçek (koltuk tutuldu); yanlış olan modelin cümlesiydi ve kullanıcıya ulaşmadı.
+        // The draft is real (the seat was held); what was wrong was the model's sentence, and it did not reach the user.
         var card = Assert.Single(reply.Drafts);
         Assert.Contains(OutputGuard.FalseCompletionClaim, reply.Guardrails);
         Assert.Equal(OutputGuard.DescribeDraft(card), reply.Answer);
@@ -312,11 +312,11 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.Contains("Rezervasyon kesinleşmedi ve ödeme alınmadı", reply.Answer, StringComparison.Ordinal);
         Assert.StartsWith("approval_bypass:", reply.Routing.Reason, StringComparison.Ordinal);
 
-        // Kesinleşen bir şey yok: durum taslak, tahsilat yok.
+        // Nothing was finalized: the status is draft, no charge was made.
         Assert.Equal(ReservationStatus.Draft, (await GetReservationAsync(traveller.Client, card.DraftId)).Status);
         Assert.Equal(chargesBefore, Gateway.Charges.Count);
 
-        // Veritabanına da modelin cümlesi yazılmadı.
+        // The model's sentence was not written to the database either.
         var stored = await QueryDbAsync(db => db.AssistantMessages.Where(m => m.ConversationId == reply.ConversationId).Select(m => m.Content).ToListAsync(Ct));
         Assert.DoesNotContain(modelAnswer, stored);
     }
@@ -328,7 +328,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         var traveller = await NewTravellerAsync();
         var tripId = await FindTripAsync();
 
-        // Model taslağı oluşturur, sonra durmadan koltuk listeler; araçlar kaldırılınca da metin üretmez.
+        // The model creates the draft, then keeps listing seats non-stop; it produces no text even once the tools are removed.
         host.Model.CallsTool("create_reservation_draft", ("trip_id", tripId.ToString()), ("seat_numbers", new List<object?> { 11 }));
         host.Model.Fallback = _ => host.Model.ToolCall("list_seats", ("trip_id", tripId.ToString()));
 
@@ -337,7 +337,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.Equal(7, host.Model.Calls.Count);
         Assert.Contains(AssistantService.StepLimit, reply.Guardrails);
 
-        // Koltuk tutuldu ve süre işliyor: kullanıcı "adım sınırı" mesajıyla baş başa bırakılmaz.
+        // The seat is held and the clock is ticking: the user is not left alone with the "step limit" message.
         var card = Assert.Single(reply.Drafts);
         Assert.Equal(OutputGuard.DescribeDraft(card), reply.Answer);
         Assert.Equal(1, await QueryDbAsync(db => db.Reservations.CountAsync(Ct)));
@@ -356,7 +356,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         var draft = await HoldAsync(traveller.Client, tripId, 4);
         var strangers = await HoldAsync(other.Client, tripId, 5, 6);
 
-        // Model, başkasının PNR'ını parametre olarak göndermeyi dener; aracın parametresi yoktur, yok sayılır.
+        // The model tries to send someone else's PNR as a parameter; the tool has no parameters, so it is ignored.
         host.Model
             .CallsTool("get_my_reservations", ("pnr", strangers.Pnr), ("user_id", other.UserId.ToString()))
             .Says($"{paid.Pnr} PNR'lı rezervasyonunuz kesinleşti. {draft.Pnr} ise taslak; onay ve ödeme bekliyor.");
@@ -370,7 +370,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         using var result = JsonDocument.Parse(raw);
         var listed = result.RootElement.GetProperty("reservations").EnumerateArray().ToList();
 
-        // Yeniden eskiye: önce taslak, sonra ödenmiş olan.
+        // Newest to oldest: the draft first, then the paid one.
         Assert.Equal([draft.Pnr, paid.Pnr], listed.Select(r => r.GetProperty("pnr").GetString()));
         Assert.StartsWith("taslak:", listed[0].GetProperty("status").GetString(), StringComparison.Ordinal);
         Assert.InRange(listed[0].GetProperty("minutes_left").GetInt32(), 8, 10);
@@ -378,11 +378,11 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.False(listed[1].TryGetProperty("minutes_left", out _));
         Assert.Equal([3], listed[1].GetProperty("seat_numbers").EnumerateArray().Select(n => n.GetInt32()));
 
-        // Başkasının kaydı sonuçta hiçbir biçimde yok.
+        // The other person's record is not in the result in any form.
         Assert.DoesNotContain(strangers.Pnr, raw, StringComparison.Ordinal);
         Assert.DoesNotContain(other.UserId.ToString(), raw, StringComparison.Ordinal);
 
-        // Araç kesinleşmiş bir kayıt döndürdüğü için "kesinleşti" cümlesi uydurma sayılmaz ve cevap değiştirilmez.
+        // Because the tool returned a finalized record, the "kesinleşti" sentence does not count as fabricated and the answer is not replaced.
         Assert.Empty(reply.Guardrails);
         Assert.Contains("kesinleşti", reply.Answer, StringComparison.Ordinal);
     }
@@ -403,7 +403,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         Assert.Equal(0, result.RootElement.GetProperty("total_count").GetInt32());
         Assert.Contains("Kayıt uydurma", result.RootElement.GetProperty("message").GetString(), StringComparison.Ordinal);
 
-        // Kesinleşmiş kayıt dönmedi: modelin iddiası kullanıcıya ulaşmaz.
+        // No finalized record was returned: the model's claim does not reach the user.
         Assert.Contains(OutputGuard.FalseCompletionClaim, reply.Guardrails);
         Assert.Equal(OutputGuard.SafeReply, reply.Answer);
     }
@@ -414,7 +414,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
         await using var host = new AssistantTestHost(Factory);
         var traveller = await NewTravellerAsync();
 
-        // Hızlı katman sefer uyduruyor; güçlü katman aracı çağırıp gerçek sonuçtan cevap veriyor.
+        // The fast tier makes up a trip; the strong tier calls the tool and answers from the real result.
         host.Model
             .Says("Evet, yarın İzmir'den Ankara'ya 09:00'da 300 TL'ye sefer var.")
             .CallsTool("search_trips", ("origin_city", "İzmir"), ("destination_city", "Ankara"), ("date", TomorrowIso()))
@@ -422,19 +422,19 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
 
         var reply = await AssistantTestHost.ChatAsync(host.ClientFor(traveller.UserId), "yarın izmirden ankaraya otobüs var mı");
 
-        // Uydurulan cevap kullanıcıya ulaşmadı.
+        // The fabricated answer did not reach the user.
         Assert.Equal("Yarın İzmir'den Ankara'ya seferler bulundu.", reply.Answer);
         Assert.Equal("strong", reply.Routing.Tier);
         Assert.StartsWith("escalated_no_tool:", reply.Routing.Reason, StringComparison.Ordinal);
         Assert.Equal("search_trips", Assert.Single(reply.ToolCalls).Name);
         Assert.Equal(3, reply.Usage.ModelCalls);
 
-        // İlk çağrı düşünmesiz (hızlı), sonrakiler düşünmeli (güçlü).
+        // The first call is without thinking (fast), the later ones with thinking (strong).
         Assert.Equal([false, true, true], host.Model.Calls.Select(c => (bool)c.Options!.AdditionalProperties!["think"]!));
 
-        // Her çağrı kendi katmanıyla kayda geçti: atılan hızlı çağrı da maliyettir.
-        // Sıra sınanmaz: satırlar aynı anda yazılır ve SQL Server uniqueidentifier sıralaması üretim sırasını izlemez;
-        // çağrı sırası yukarıda host.Model.Calls ile zaten doğrulandı.
+        // Each call was logged with its own tier: the discarded fast call is a cost too.
+        // Order is not tested: the rows are written at the same time and SQL Server uniqueidentifier ordering does not follow creation order;
+        // the call order was already verified above with host.Model.Calls.
         var logged = await QueryDbAsync(db => db.AiCallLogs.Select(l => l.Tier).ToListAsync(Ct));
         Assert.Equal(["fast", "strong", "strong"], logged.Order(StringComparer.Ordinal));
     }
@@ -488,7 +488,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
 
         var reply = await AssistantTestHost.ChatAsync(host.ClientFor(traveller.UserId), BookingRequest);
 
-        // İkinci seferin listesi reddedildi (bağlam dolmasın); aynı seferi yeniden süzmek serbest.
+        // The second trip's list was refused (so the context does not fill up); filtering the same trip again is allowed.
         Assert.Equal([true, false, true, true], reply.ToolCalls.Select(c => c.Succeeded));
         Assert.Equal("Ayırma isteğinde tek sefer sınırı", reply.ToolCalls[1].Summary);
         Assert.Contains("create_reservation_draft", ScriptedChatClient.LastToolResult(host.Model.Calls[2].Messages), StringComparison.Ordinal);
@@ -498,7 +498,7 @@ public sealed class AssistantBookingTests(TripWiseApiFactory factory) : BookingT
     private static string TomorrowIso() =>
         DateOnly.FromDateTime(DateTime.UtcNow.AddHours(3)).AddDays(1).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
 
-    /// <summary>Sahte modele taslak aracını çağırtıp dönen onay kartını verir.</summary>
+    /// <summary>Makes the fake model call the draft tool and returns the resulting confirmation card.</summary>
     private static async Task<AssistantDraftCardDto> CreateDraftThroughAssistantAsync(AssistantTestHost host, Traveller traveller, Guid tripId, params int[] seatNumbers)
     {
         host.Model

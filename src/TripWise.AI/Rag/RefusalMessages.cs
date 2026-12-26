@@ -4,9 +4,9 @@ using System.Collections.Frozen;
 namespace TripWise.AI.Rag;
 
 /// <summary>
-/// Benzerlik eşiği geçilemediğinde model hiç çağrılmaz; "bilmiyorum" cevabı buradaki sabit metindir. Cevap sorunun
-/// dilinde olsun diye kaba bir dil tahmini yapılır. Varsayılan Türkçedir (kullanıcılar çoğunlukla Türkçe ve sıkça
-/// Türkçe karakter kullanmadan yazar); yalnızca Türkçe harf yoksa ve sık geçen İngilizce kelimeler görülüyorsa İngilizce.
+/// When the similarity threshold is not met the model is never called; the "I don't know" answer is the fixed text here. A rough
+/// language guess is made so that the answer is in the question's language. The default is Turkish (users mostly write in Turkish, often
+/// without Turkish characters); English only when there are no Turkish letters and common English words are seen.
 /// </summary>
 internal static class RefusalMessages
 {

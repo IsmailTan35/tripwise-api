@@ -7,10 +7,10 @@ using MimeKit;
 namespace TripWise.IntegrationTests.BackgroundJobs;
 
 /// <summary>
-/// Test içinde çalışan, SMTP'nin yeterli kadarını konuşan sunucu (EHLO, MAIL FROM, RCPT TO, DATA, QUIT). Gerçek
-/// gönderici kod (MailKit) hiç değişmeden buna bağlanır; böylece testler sahte bir <c>IEmailSender</c> değil, gerçek
-/// SMTP konuşmasını ve gerçek hata kodlarını sınar. Sunucunun DATA'ya vereceği yanıt testten ayarlanır (250 kabul,
-/// 451 geçici hata, 554 kalıcı ret).
+/// An in-test server that speaks just enough SMTP (EHLO, MAIL FROM, RCPT TO, DATA, QUIT). The real
+/// sender code (MailKit) connects to it unchanged; so the tests exercise not a fake <c>IEmailSender</c> but the real
+/// SMTP conversation and real error codes. The server's reply to DATA is set from the test (250 accepted,
+/// 451 transient error, 554 permanent rejection).
 /// </summary>
 internal sealed class FakeSmtpServer : IAsyncDisposable
 {
@@ -30,16 +30,16 @@ internal sealed class FakeSmtpServer : IAsyncDisposable
 
     public int Port => ((IPEndPoint)_listener.LocalEndpoint).Port;
 
-    /// <summary>İletinin tamamı geldikten sonra verilecek yanıt; parametre, o ana kadarki DATA denemelerinin sırasıdır (1'den başlar).</summary>
+    /// <summary>The reply to give once the whole message has arrived; the parameter is the ordinal of the DATA attempt so far (starts at 1).</summary>
     public Func<int, SmtpReply> OnData { get; set; } = _ => Accepted;
 
-    /// <summary>Yanıttan önce beklenen süre; eşzamanlı işleyicilerin üst üste binmesini sağlar.</summary>
+    /// <summary>Delay before replying; makes concurrent processors overlap.</summary>
     public TimeSpan Delay { get; set; } = TimeSpan.Zero;
 
-    /// <summary>Sunucuya ulaşan DATA denemeleri (kabul edilen ve reddedilenler).</summary>
+    /// <summary>DATA attempts that reached the server (accepted and rejected).</summary>
     public int DataAttempts => Volatile.Read(ref _dataAttempts);
 
-    /// <summary>Kabul edilen (250 ile yanıtlanan) e-postalar, ayrıştırılmış olarak.</summary>
+    /// <summary>Accepted e-mails (answered with 250), parsed.</summary>
     public IReadOnlyList<ReceivedEmail> Emails => [.. _accepted.Select(ReceivedEmail.Parse)];
 
     public async ValueTask DisposeAsync()
@@ -53,7 +53,7 @@ internal sealed class FakeSmtpServer : IAsyncDisposable
         }
         catch (Exception exception) when (exception is OperationCanceledException or SocketException or ObjectDisposedException)
         {
-            // Kapanış sırasında beklenen hatalar.
+            // Errors expected during shutdown.
         }
 
         _stopping.Dispose();
@@ -76,7 +76,7 @@ internal sealed class FakeSmtpServer : IAsyncDisposable
             {
                 await using var stream = client.GetStream();
 
-                // Latin1: her bayt tek karaktere karşılık gelir; ileti gövdesi bozulmadan okunup sonra ayrıştırılır.
+                // Latin1: each byte maps to a single character; the message body is read intact and parsed afterwards.
                 using var reader = new StreamReader(stream, Encoding.Latin1);
                 await using var writer = new StreamWriter(stream, Encoding.Latin1) { NewLine = "\r\n", AutoFlush = true };
 
@@ -124,7 +124,7 @@ internal sealed class FakeSmtpServer : IAsyncDisposable
         }
         catch (Exception exception) when (exception is IOException or SocketException or OperationCanceledException or ObjectDisposedException)
         {
-            // İstemci bağlantıyı kesti ya da sunucu kapanıyor.
+            // The client dropped the connection or the server is shutting down.
         }
     }
 
@@ -134,7 +134,7 @@ internal sealed class FakeSmtpServer : IAsyncDisposable
 
         while (await reader.ReadLineAsync(_stopping.Token) is { } line && line != ".")
         {
-            // SMTP "nokta doldurma": nokta ile başlayan satırlar iki noktayla gönderilir.
+            // SMTP "dot stuffing": lines starting with a dot are sent with two dots.
             builder.Append(line.StartsWith("..", StringComparison.Ordinal) ? line[1..] : line).Append("\r\n");
         }
 

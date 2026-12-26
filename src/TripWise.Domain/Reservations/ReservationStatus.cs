@@ -2,7 +2,7 @@ namespace TripWise.Domain.Reservations;
 
 public enum ReservationStatus
 {
-    /// <summary>Taslak: asistanın ya da kullanıcının hazırladığı, henüz ödemeye gönderilmemiş rezervasyon.</summary>
+    /// <summary>Draft: a reservation prepared by the assistant or the user that has not yet been submitted for payment.</summary>
     Draft = 1,
     PendingPayment = 2,
     Confirmed = 3,

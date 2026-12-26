@@ -1,6 +1,6 @@
 namespace TripWise.Domain.Common;
 
-/// <summary>Kurucu ve fabrika metotlarında tekrar eden girdi denetimleri.</summary>
+/// <summary>Input checks that recur in constructors and factory methods.</summary>
 internal static class Guard
 {
     public static string NotBlank(string? value, string field)
@@ -35,7 +35,7 @@ internal static class Guard
 
     public static DateTime Utc(DateTime value, string field)
     {
-        // Zamanlar UTC saklanır; yerel ya da türü belirsiz bir DateTime sessizce kabul edilmez.
+        // Times are stored as UTC; a local or unspecified-kind DateTime is not silently accepted.
         if (value.Kind != DateTimeKind.Utc)
         {
             throw new DomainException("not_utc", $"{field} UTC olmalıdır.");

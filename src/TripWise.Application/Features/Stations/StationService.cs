@@ -5,15 +5,15 @@ using TripWise.Application.Common.Results;
 
 namespace TripWise.Application.Features.Stations;
 
-// "Primary constructor": sınıf adının yanındaki parametreler kurucu parametreleridir ve sınıfın her yerinde
-// kullanılabilir. Bağımlılıklar (burada db) DI kabı tarafından verilir.
+// "Primary constructor": the parameters next to the class name are constructor parameters and can be used
+// anywhere in the class. The dependencies (db here) are supplied by the DI container.
 internal sealed class StationService(IApplicationDbContext db) : IStationService
 {
     public Task<PagedResult<StationDto>> ListAsync(StationListQuery query, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        // AsNoTracking: yalnızca okuyoruz; EF'in değişiklik izleme maliyetini ödemeyiz.
+        // AsNoTracking: we only read; we do not pay the cost of EF's change tracking.
         var stations = db.Stations.AsNoTracking().Where(s => s.IsActive);
 
         if (!string.IsNullOrWhiteSpace(query.City))
@@ -28,7 +28,7 @@ internal sealed class StationService(IApplicationDbContext db) : IStationService
             stations = stations.Where(s => s.City.Contains(search) || s.Name.Contains(search));
         }
 
-        // Select ile yalnızca gereken sütunlar çekilir (SELECT Id, City, Name); varlığın tamamı yüklenmez.
+        // With Select only the needed columns are fetched (SELECT Id, City, Name); the whole entity is not loaded.
         return stations
             .OrderBy(s => s.City)
             .ThenBy(s => s.Name)
@@ -44,7 +44,7 @@ internal sealed class StationService(IApplicationDbContext db) : IStationService
             .Select(s => new StationDto(s.Id, s.City, s.Name))
             .FirstOrDefaultAsync(cancellationToken);
 
-        // Örtük dönüşümler sayesinde hem DTO hem AppError doğrudan Result<StationDto> olarak dönebilir.
+        // Thanks to implicit conversions, both the DTO and an AppError can be returned directly as Result<StationDto>.
         return station is null ? StationErrors.NotFound(id) : station;
     }
 }

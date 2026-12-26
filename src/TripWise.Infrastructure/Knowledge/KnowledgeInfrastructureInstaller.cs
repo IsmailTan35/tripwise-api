@@ -9,7 +9,7 @@ internal sealed class KnowledgeInfrastructureInstaller : IServiceInstaller
 {
     public void Install(IServiceCollection services, IConfiguration configuration)
     {
-        // BindConfiguration: "Knowledge" bölümü, servis ilk çözüldüğünde KnowledgeOptions'a bağlanır.
+        // BindConfiguration: the "Knowledge" section is bound to KnowledgeOptions when the service is first resolved.
         services.AddOptions<KnowledgeOptions>()
             .BindConfiguration(KnowledgeOptions.SectionName)
             .Validate(o => o.ChunkSize > 0 && o.ChunkOverlap >= 0 && o.ChunkOverlap < o.ChunkSize, "Knowledge:ChunkOverlap, ChunkSize'dan küçük olmalıdır.")
@@ -20,7 +20,7 @@ internal sealed class KnowledgeInfrastructureInstaller : IServiceInstaller
         services.AddScoped<IPolicySearch, SqlPolicySearch>();
         services.AddScoped<IKnowledgeIngestionService, PolicyIngestionService>();
 
-        // Knowledge:IngestOnStartup açıksa belgeleri açılışta arka planda içe aktarır; kapalıysa hiçbir şey yapmaz.
+        // If Knowledge:IngestOnStartup is on, ingests the documents in the background at startup; if off, does nothing.
         services.AddHostedService<KnowledgeStartupIngestion>();
     }
 }

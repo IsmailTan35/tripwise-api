@@ -4,9 +4,9 @@ using Microsoft.EntityFrameworkCore.Design;
 namespace TripWise.Infrastructure.Persistence;
 
 /// <summary>
-/// <c>dotnet ef migrations add</c> gibi tasarım zamanı komutları, uygulamayı çalıştırmadan DbContext'i bu
-/// fabrika ile oluşturur. Migration üretmek veritabanına bağlanmaz; bağlantı dizesi yalnızca
-/// <c>database update</c> için gerekir ve ortam değişkeninden okunur.
+/// Design-time commands such as <c>dotnet ef migrations add</c> create the DbContext with this factory
+/// without running the application. Generating a migration does not connect to the database; the connection
+/// string is only needed for <c>database update</c> and is read from an environment variable.
 /// </summary>
 internal sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<TripWiseDbContext>
 {

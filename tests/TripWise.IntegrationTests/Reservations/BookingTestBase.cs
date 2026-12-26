@@ -17,8 +17,8 @@ using TripWise.IntegrationTests.Trips;
 namespace TripWise.IntegrationTests.Reservations;
 
 /// <summary>
-/// Rezervasyon ve ödeme testlerinin ortak tabanı. Her testten önce veritabanı ve Redis sıfırlanır. Yolcular gerçek
-/// kayıt uç noktasıyla açılır (rezervasyon, kullanıcı tablosuna yabancı anahtarla bağlıdır).
+/// Common base of the reservation and payment tests. The database and Redis are reset before each test. Passengers are
+/// created through the real register endpoint (a reservation is tied to the user table by a foreign key).
 /// </summary>
 public abstract class BookingTestBase(TripWiseApiFactory factory) : IAsyncLifetime
 {
@@ -28,7 +28,7 @@ public abstract class BookingTestBase(TripWiseApiFactory factory) : IAsyncLifeti
 
     protected static CancellationToken Ct => TestContext.Current.CancellationToken;
 
-    /// <summary>Ortak uygulama örneğinin sahte ödeme servisi (yapılan tahsilat ve iadeleri görmek için).</summary>
+    /// <summary>The fake payment service of the shared application instance (to see the charges and refunds made).</summary>
     private protected FakePaymentGateway Gateway => Factory.Services.GetRequiredService<FakePaymentGateway>();
 
     public async ValueTask InitializeAsync() => await Factory.ResetDatabaseAsync();
@@ -39,13 +39,13 @@ public abstract class BookingTestBase(TripWiseApiFactory factory) : IAsyncLifeti
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>Yeni bir yolcu hesabı açar ve onun belirtecini taşıyan istemci döner.</summary>
-    /// <param name="host">İstemcinin bağlanacağı uygulama örneği (varsayılan: ortak örnek).</param>
+    /// <summary>Creates a new passenger account and returns a client carrying its token.</summary>
+    /// <param name="host">The application instance the client will connect to (default: the shared instance).</param>
     protected async Task<Traveller> NewTravellerAsync(WebApplicationFactory<Program>? host = null)
     {
         var auth = await Factory.CreateAnonymousClient().RegisterAsync(AuthApi.NewEmail(), AuthApi.NewPassword());
 
-        // Ayarları değiştirilmiş kopya örnekler aynı imza anahtarını kullanır; belirteç hepsinde geçerlidir.
+        // Replica instances with modified settings use the same signing key; the token is valid on all of them.
         var client = (host ?? Factory).CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", auth.AccessToken);
 
@@ -64,7 +64,7 @@ public abstract class BookingTestBase(TripWiseApiFactory factory) : IAsyncLifeti
         return travellers;
     }
 
-    /// <summary>Firmanın, kalkışına en az <paramref name="minHoursAhead"/> saat olan ilk planlı seferi.</summary>
+    /// <summary>The company's first scheduled trip that departs at least <paramref name="minHoursAhead"/> hours from now.</summary>
     protected async Task<Guid> FindTripAsync(string companySlug = "poyraz", double minHoursAhead = 30)
     {
         var from = DateTime.UtcNow.AddHours(minHoursAhead);
@@ -97,7 +97,7 @@ public abstract class BookingTestBase(TripWiseApiFactory factory) : IAsyncLifeti
             },
             Ct);
 
-    /// <summary>Taslağı, her koltuğa bir yolcu yazarak ödeme bekleyen duruma getirir.</summary>
+    /// <summary>Moves the draft to the pending-payment state by assigning a passenger to every seat.</summary>
     protected static async Task<ReservationDto> ConfirmAsync(HttpClient client, ReservationDto draft)
     {
         var response = await PostConfirmAsync(client, draft.Id, [.. draft.Items.Select(i => i.SeatNumber)]);
@@ -105,7 +105,7 @@ public abstract class BookingTestBase(TripWiseApiFactory factory) : IAsyncLifeti
         return (await response.Content.ReadFromJsonAsync<ReservationDto>(Json, Ct))!;
     }
 
-    /// <summary>Koltukları tutar ve onaylar: ödemeye hazır rezervasyon.</summary>
+    /// <summary>Holds the seats and confirms: a reservation ready for payment.</summary>
     protected static async Task<ReservationDto> HoldAndConfirmAsync(HttpClient client, Guid tripId, params int[] seatNumbers) =>
         await ConfirmAsync(client, await HoldAsync(client, tripId, seatNumbers));
 
@@ -154,7 +154,7 @@ public abstract class BookingTestBase(TripWiseApiFactory factory) : IAsyncLifeti
         return await query(scope.ServiceProvider.GetRequiredService<TripWiseDbContext>());
     }
 
-    /// <summary>Koltukların veritabanındaki ham durumu (koltuk numarası → satır).</summary>
+    /// <summary>The raw state of the seats in the database (seat number → row).</summary>
     protected Task<Dictionary<int, SeatRow>> SeatRowsAsync(Guid tripId) =>
         QueryDbAsync(db => db.TripSeats
             .AsNoTracking()
@@ -163,8 +163,8 @@ public abstract class BookingTestBase(TripWiseApiFactory factory) : IAsyncLifeti
             .ToDictionaryAsync(s => s.Number, Ct));
 
     /// <summary>
-    /// Saati ileri sarmak yerine rezervasyonun ve koltuklarının son geçerlilik anını geçmişe çeker: "10 dakika
-    /// geçti" durumunun veritabanındaki karşılığı tam olarak budur.
+    /// Instead of fast-forwarding the clock, moves the expiry instant of the reservation and its seats into the past: this is
+    /// exactly the database equivalent of the "10 minutes have passed" state.
     /// </summary>
     protected async Task ExpireHoldAsync(ReservationDto reservation)
     {
@@ -181,7 +181,7 @@ public abstract class BookingTestBase(TripWiseApiFactory factory) : IAsyncLifeti
         });
     }
 
-    /// <summary>Seferin kalkışını şu andan <paramref name="hoursFromNow"/> saat sonrasına taşır (iade eşiği testleri).</summary>
+    /// <summary>Moves the trip's departure to <paramref name="hoursFromNow"/> hours from now (refund threshold tests).</summary>
     protected Task SetDepartureAsync(Guid tripId, double hoursFromNow)
     {
         var departure = DateTime.UtcNow.AddHours(hoursFromNow);

@@ -8,14 +8,14 @@ using TripWise.Application.Features.Auth;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Kayıt, giriş ve oturum yönetimi.</summary>
+/// <summary>Registration, login and session management.</summary>
 [Route("api/auth")]
 [Tags("Auth")]
 public sealed class AuthController(IAuthService auth) : ApiControllerBase
 {
     private ClientInfo Client => new(HttpContext.Connection.RemoteIpAddress?.ToString(), Request.Headers.UserAgent.ToString());
 
-    /// <summary>Yolcu hesabı açar ve oturumu başlatır.</summary>
+    /// <summary>Creates a passenger account and starts the session.</summary>
     [HttpPost("register")]
     [AllowAnonymous]
     [EnableRateLimiting(AuthRateLimiterPolicy.Name)]
@@ -26,7 +26,7 @@ public sealed class AuthController(IAuthService auth) : ApiControllerBase
     public async Task<ActionResult<AuthResponse>> Register(RegisterRequest request, CancellationToken cancellationToken) =>
         FromResult(await auth.RegisterAsync(request, Client, cancellationToken));
 
-    /// <summary>E-posta ve parola ile giriş. Hatalı e-posta ve hatalı parola aynı yanıtı alır.</summary>
+    /// <summary>Login with email and password. A wrong email and a wrong password get the same response.</summary>
     [HttpPost("login")]
     [AllowAnonymous]
     [EnableRateLimiting(AuthRateLimiterPolicy.Name)]
@@ -39,10 +39,10 @@ public sealed class AuthController(IAuthService auth) : ApiControllerBase
         FromResult(await auth.LoginAsync(request, Client, cancellationToken));
 
     /// <summary>
-    /// Yenileme belirtecini yeni bir erişim + yenileme çiftiyle değiştirir. Gönderilen belirteç bir daha
-    /// kullanılamaz; yeniden gönderilirse kullanıcının tüm oturumları kapatılır.
+    /// Exchanges the refresh token for a new access + refresh pair. The submitted token cannot be used
+    /// again; if it is sent again, all of the user's sessions are closed.
     /// </summary>
-    // Erişim belirteci istenmez: bu uç nokta tam da erişim belirtecinin süresi dolduğunda çağrılır.
+    // No access token is required: this endpoint is called precisely when the access token has expired.
     [HttpPost("refresh")]
     [AllowAnonymous]
     [EnableRateLimiting(AuthRateLimiterPolicy.Name)]
@@ -53,9 +53,9 @@ public sealed class AuthController(IAuthService auth) : ApiControllerBase
     public async Task<ActionResult<AuthResponse>> Refresh(RefreshRequest request, CancellationToken cancellationToken) =>
         FromResult(await auth.RefreshAsync(request, Client, cancellationToken));
 
-    /// <summary>Yenileme belirtecini iptal eder. Belirteç bilinmese de 204 döner.</summary>
-    // Erişim belirteci istenmez: süresi dolmuş olabilir ve kullanıcı yine de çıkış yapabilmelidir.
-    // Yenileme belirtecine sahip olmak, onu iptal etmek için yeterli yetkidir.
+    /// <summary>Revokes the refresh token. Returns 204 even if the token is unknown.</summary>
+    // No access token is required: it may have expired and the user must still be able to log out.
+    // Possessing the refresh token is sufficient authority to revoke it.
     [HttpPost("logout")]
     [AllowAnonymous]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
@@ -63,7 +63,7 @@ public sealed class AuthController(IAuthService auth) : ApiControllerBase
     public async Task<ActionResult> Logout(LogoutRequest request, CancellationToken cancellationToken) =>
         FromResult(await auth.LogoutAsync(request, cancellationToken));
 
-    /// <summary>Oturum sahibi kullanıcı.</summary>
+    /// <summary>The signed-in user.</summary>
     [HttpGet("me")]
     [Authorize(Policy = Policies.Authenticated)]
     [ProducesResponseType<UserDto>(StatusCodes.Status200OK)]

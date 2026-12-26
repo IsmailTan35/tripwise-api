@@ -14,15 +14,15 @@ using TripWise.IntegrationTests.Persistence;
 namespace TripWise.IntegrationTests.Trips;
 
 /// <summary>
-/// Arama sorgularının indeks ölçümü: aynı arama, kapsayan (covering) indeksleri ekleyen migration'dan önce ve sonra
-/// çalıştırılır; sorgu başına mantıksal okuma (logical reads) <c>sys.dm_exec_query_stats</c> üzerinden karşılaştırılır.
-/// Sonuç test çıktısına ve <c>search-index-measurement.txt</c> dosyasına yazılır; mülakat notundaki tablo buradan
-/// alınmıştır. Test aynı zamanda bir güvencedir: indeksler işe yaramaz hâle gelirse kırılır.
+/// Index measurement of the search queries: the same search is run before and after the migration that adds the covering
+/// indexes; logical reads per query are compared through <c>sys.dm_exec_query_stats</c>.
+/// The result is written to the test output and to <c>search-index-measurement.txt</c>; the table in the interview note
+/// was taken from here. The test is also a safeguard: it breaks if the indexes become useless.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class SearchIndexMeasurementTests(TripWiseApiFactory factory, ITestOutputHelper output)
 {
-    /// <summary>İndeks migration'ından bir önceki migration: "önce" durumu.</summary>
+    /// <summary>The migration right before the index migration: the "before" state.</summary>
     private const string MigrationBeforeIndexes = "AddRouteOccupancyReport";
     private const int Days = 30;
 
@@ -40,8 +40,8 @@ public sealed class SearchIndexMeasurementTests(TripWiseApiFactory factory, ITes
     {
         await using var fresh = new FreshDatabase(factory, Days, Now);
 
-        // Veri: güncel şemada 30 günlük seed (900 sefer, 38 640 sefer koltuğu). Seed güncel modelle yazdığı için
-        // önce tüm migration'lar uygulanır; "önce" durumu için şema sonradan geri alınır (veri aynı kalır).
+        // Data: a 30-day seed on the current schema (900 trips, 38,640 trip seats). Because the seed writes with the current model,
+        // all migrations are applied first; for the "before" state the schema is reverted afterwards (the data stays the same).
         await using (var scope = fresh.NewScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
@@ -49,7 +49,7 @@ public sealed class SearchIndexMeasurementTests(TripWiseApiFactory factory, ITes
             await scope.ServiceProvider.GetRequiredService<DatabaseSeeder>().SeedAsync(Ct);
         }
 
-        // "Önce": indeks migration'ı ve ondan sonrakiler geri alınır (Down). Arama bu sütunlara dokunmaz.
+        // "Before": the index migration and those after it are reverted (Down). The search does not touch these columns.
         await using (var scope = fresh.NewScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
@@ -58,7 +58,7 @@ public sealed class SearchIndexMeasurementTests(TripWiseApiFactory factory, ITes
 
         var before = await MeasureAsync(fresh);
 
-        // "Sonra": geri alınan migration'lar yeniden uygulanır; veri aynıdır.
+        // "After": the reverted migrations are applied again; the data is the same.
         await using (var scope = fresh.NewScope())
         {
             var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
@@ -86,16 +86,16 @@ public sealed class SearchIndexMeasurementTests(TripWiseApiFactory factory, ITes
 
         await db.Database.ExecuteSqlRawAsync("UPDATE STATISTICS dbo.Trips; UPDATE STATISTICS dbo.TripSeats;", Ct);
 
-        // Bu veritabanının plan önbelleği boşaltılır: aşağıda okunan sayaçlar yalnızca şimdi çalışacak aramaya aittir.
+        // This database's plan cache is cleared: the counters read below belong only to the search about to run.
         await db.Database.ExecuteSqlRawAsync("ALTER DATABASE SCOPED CONFIGURATION CLEAR PROCEDURE_CACHE;", Ct);
 
         var usageBefore = await IndexUsageAsync(db);
         var page = await search.SearchAsync(query, Ct);
         var usageAfter = await IndexUsageAsync(db);
 
-        // sys.dm_exec_query_stats: önbellekteki her sorgu planı için çalışma sayaçları. last_logical_reads, sorgunun
-        // son çalışmasında okuduğu 8 KB'lık sayfa sayısıdır (SET STATISTICS IO'nun raporladığı değerle aynı ölçü).
-        // dbid süzgeci yalnızca bu testin veritabanındaki sorguları alır; sunucudaki diğer testler karışmaz.
+        // sys.dm_exec_query_stats: execution counters for each query plan in the cache. last_logical_reads is the number of
+        // 8 KB pages the query read in its last execution (the same measure as the value SET STATISTICS IO reports).
+        // The dbid filter takes only the queries in this test's database; other tests on the server do not interfere.
         var statements = await db.Database
             .SqlQuery<StatementReadsRow>($"""
                 SELECT st.text AS Text, qs.last_logical_reads AS Reads
@@ -128,7 +128,7 @@ public sealed class SearchIndexMeasurementTests(TripWiseApiFactory factory, ITes
         return new Measurement(page.Items.Count, reads, usedIndexes);
     }
 
-    /// <summary>Aramanın dört sorgusunu metinlerinden tanır; aramaya ait olmayan ifadeler (sistem sorguları) için <c>null</c>.</summary>
+    /// <summary>Recognizes the search's four queries from their text; <c>null</c> for statements that do not belong to the search (system queries).</summary>
     private static string? Label(string sql)
     {
         if (sql.Contains("sys.", StringComparison.Ordinal) || !sql.Contains("SELECT", StringComparison.Ordinal))
@@ -149,7 +149,7 @@ public sealed class SearchIndexMeasurementTests(TripWiseApiFactory factory, ITes
         return sql.Contains("[Buses]", StringComparison.Ordinal) ? AmenityQuery : null;
     }
 
-    /// <summary>İndeks başına kullanım sayaçları (seek / scan / key lookup); iki anlık görüntünün farkı sorgunun kullandığı indeksleri verir.</summary>
+    /// <summary>Usage counters per index (seek / scan / key lookup); the difference between two snapshots gives the indexes the query used.</summary>
     private static async Task<Dictionary<string, (long Seeks, long Scans, long Lookups)>> IndexUsageAsync(TripWiseDbContext db)
     {
         var rows = await db.Database
@@ -199,7 +199,7 @@ public sealed class SearchIndexMeasurementTests(TripWiseApiFactory factory, ITes
         public long Reads { get; init; }
     }
 
-    // SqlQuery<T> sütunları özellik adlarıyla eşler; bu yüzden konumsal record yerine init özellikler.
+    // SqlQuery<T> maps columns by property name; hence init properties instead of a positional record.
     private sealed record IndexUsageRow
     {
         public string IndexName { get; init; } = null!;

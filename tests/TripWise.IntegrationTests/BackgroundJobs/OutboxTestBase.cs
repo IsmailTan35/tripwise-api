@@ -11,14 +11,14 @@ using TripWise.IntegrationTests.Reservations;
 namespace TripWise.IntegrationTests.BackgroundJobs;
 
 /// <summary>
-/// Outbox testlerinin ortak tabanı. Her test kendi sahte SMTP sunucusunu açar ve API'nin, SMTP ayarı o sunucuya
-/// çevrilmiş bir kopyasını başlatır ("API kopyası" = aynı veritabanına bağlı ikinci bir uygulama örneği). Arka plan
-/// döngüsü kapalıdır; testler işleyiciyi tur tur kendileri çalıştırır, böylece her adımdan sonra satırın durumuna
-/// bakılabilir.
+/// Common base of the outbox tests. Each test starts its own fake SMTP server and launches a replica of the API whose
+/// SMTP setting points at that server ("API replica" = a second application instance connected to the same database). The background
+/// loop is off; the tests run the processor themselves round by round, so the row's state can be inspected
+/// after every step.
 /// </summary>
 public abstract class OutboxTestBase(TripWiseApiFactory factory) : BookingTestBase(factory)
 {
-    /// <summary>API'nin, e-postaları verilen porta gönderen kopyası.</summary>
+    /// <summary>A replica of the API that sends e-mails to the given port.</summary>
     protected WebApplicationFactory<Program> StartReplica(int smtpPort, params (string Key, string Value)[] settings) =>
         Factory.WithWebHostBuilder(builder =>
         {
@@ -32,11 +32,11 @@ public abstract class OutboxTestBase(TripWiseApiFactory factory) : BookingTestBa
             }
         });
 
-    /// <summary>Tek tur: bekleyen mesajlardan bir parti alır ve işler. Alınan mesaj sayısını döner.</summary>
+    /// <summary>One round: takes a batch of pending messages and processes it. Returns the number of messages taken.</summary>
     private protected static Task<int> ProcessOnceAsync(WebApplicationFactory<Program> replica) =>
         replica.Services.GetRequiredService<OutboxProcessor>().ProcessBatchAsync(Ct);
 
-    /// <summary>Kuyruk boşalana kadar tur atar; toplam alınan mesaj sayısını döner.</summary>
+    /// <summary>Runs rounds until the queue is empty; returns the total number of messages taken.</summary>
     private protected static async Task<int> DrainAsync(WebApplicationFactory<Program> replica)
     {
         var total = 0;
@@ -55,15 +55,15 @@ public abstract class OutboxTestBase(TripWiseApiFactory factory) : BookingTestBa
     protected async Task<OutboxMessage> SingleOutboxRowAsync() => Assert.Single(await OutboxRowsAsync());
 
     /// <summary>
-    /// Bekleme süresinin dolmasını beklemek yerine satırın bir sonraki deneme zamanını geçmişe çeker: "bekleme
-    /// bitti" durumunun veritabanındaki karşılığı budur.
+    /// Instead of waiting for the backoff to elapse, moves the row's next attempt time into the past: this is the
+    /// database equivalent of the "backoff is over" state.
     /// </summary>
     protected Task MakeDueAsync() =>
         QueryDbAsync(db => db.OutboxMessages
             .Where(m => m.ProcessedAt == null && m.FailedAt == null)
             .ExecuteUpdateAsync(s => s.SetProperty(m => m.NextAttemptAt, DateTime.UtcNow.AddSeconds(-1)), Ct));
 
-    /// <summary>Bir koltuk tutar, onaylar ve öder; bilet e-postası kuyruğa girmiş olur.</summary>
+    /// <summary>Holds a seat, confirms and pays; the ticket e-mail ends up in the queue.</summary>
     protected static async Task<Application.Features.Payments.PaymentDto> BuyTicketAsync(Traveller traveller, Guid tripId, params int[] seatNumbers)
     {
         var pending = await HoldAndConfirmAsync(traveller.Client, tripId, seatNumbers);

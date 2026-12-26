@@ -5,8 +5,8 @@ using TripWise.Application.Common.DependencyInjection;
 namespace TripWise.AI;
 
 /// <summary>
-/// AI katmanının ortak kayıtları. Şimdilik boş: model istemcileri, araçlar ve RAG servisleri AI oturumlarında
-/// eklenecek. Her alt özellik (ör. Rag, Assistant) kendi klasöründe kendi installer'ını yazabilir.
+/// Shared registrations of the AI layer. Empty for now: model clients, tools and RAG services will be added in the
+/// AI sessions. Each sub-feature (e.g. Rag, Assistant) can write its own installer in its own folder.
 /// </summary>
 internal sealed class AiInstaller : IServiceInstaller
 {

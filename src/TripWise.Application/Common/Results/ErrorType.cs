@@ -1,32 +1,32 @@
 namespace TripWise.Application.Common.Results;
 
-/// <summary>Hatanın türü; API katmanı bunu HTTP durum koduna çevirir.</summary>
+/// <summary>The kind of error; the API layer maps it to an HTTP status code.</summary>
 public enum ErrorType
 {
-    /// <summary>Beklenmeyen hata → 500.</summary>
+    /// <summary>Unexpected error → 500.</summary>
     Failure = 0,
 
-    /// <summary>Girdi doğrulaması başarısız → 400.</summary>
+    /// <summary>Input validation failed → 400.</summary>
     Validation = 1,
 
-    /// <summary>Kimlik doğrulanamadı → 401.</summary>
+    /// <summary>Authentication failed → 401.</summary>
     Unauthorized = 2,
 
-    /// <summary>Kimlik belli ama yetki yok → 403.</summary>
+    /// <summary>Identity is known but not authorized → 403.</summary>
     Forbidden = 3,
 
-    /// <summary>Kayıt yok → 404.</summary>
+    /// <summary>Record not found → 404.</summary>
     NotFound = 4,
 
-    /// <summary>Kaynağın şu anki durumuyla çakışma (ör. koltuk başkasında, eşzamanlı güncelleme) → 409.</summary>
+    /// <summary>Conflict with the resource's current state (e.g. seat taken by someone else, concurrent update) → 409.</summary>
     Conflict = 5,
 
-    /// <summary>İstek biçimce doğru ama bir iş kuralını çiğniyor → 422.</summary>
+    /// <summary>The request is well-formed but violates a business rule → 422.</summary>
     BusinessRule = 6,
 
-    /// <summary>Bağımlı bir servis (ör. model sunucusu) şu an yanıt vermiyor → 503.</summary>
+    /// <summary>A dependency (e.g. the model server) is not responding right now → 503.</summary>
     Unavailable = 7,
 
-    /// <summary>Ödeme alınamadı (kart reddedildi) → 402.</summary>
+    /// <summary>Payment could not be taken (card declined) → 402.</summary>
     PaymentRequired = 8,
 }

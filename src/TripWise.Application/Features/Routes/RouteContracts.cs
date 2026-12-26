@@ -2,7 +2,7 @@ using TripWise.Application.Common.Paging;
 
 namespace TripWise.Application.Features.Routes;
 
-/// <param name="RowVersion">Eşzamanlılık damgası (JSON'da base64); güncellemede aynen geri gönderilir.</param>
+/// <param name="RowVersion">Concurrency stamp (base64 in JSON); sent back unchanged on update.</param>
 public sealed record RouteDto(
     Guid Id,
     Guid CompanyId,
@@ -18,16 +18,16 @@ public sealed record RouteDto(
 
 public sealed record RouteStopDto(int Sequence, Guid StationId, string City, string StationName, int MinutesFromStart);
 
-/// <summary>Tek güzergâh, duraklarıyla.</summary>
+/// <summary>A single route, with its stops.</summary>
 public sealed record RouteDetailDto(RouteDto Route, IReadOnlyList<RouteStopDto> Stops);
 
-/// <summary><c>GET /api/admin/routes</c> sorgu parametreleri.</summary>
+/// <summary>Query parameters of <c>GET /api/admin/routes</c>.</summary>
 public sealed class RouteListQuery : PageRequest
 {
-    /// <summary>Admin için isteğe bağlı; CompanyAdmin her zaman kendi firmasını görür.</summary>
+    /// <summary>Optional for an Admin; a CompanyAdmin always sees their own company.</summary>
     public Guid? CompanyId { get; set; }
 
-    /// <summary>Kodda ya da adda geçen metin.</summary>
+    /// <summary>Text contained in the code or the name.</summary>
     public string? Search { get; set; }
 }
 
@@ -35,30 +35,30 @@ public sealed class RouteStopInput
 {
     public Guid StationId { get; set; }
 
-    /// <summary>Kalkıştan itibaren dakika; ilk durakta 0, sonrakilerde artan.</summary>
+    /// <summary>Minutes from departure; 0 at the first stop, increasing at the following ones.</summary>
     public int MinutesFromStart { get; set; }
 }
 
-/// <summary><c>POST /api/admin/routes</c> gövdesi.</summary>
+/// <summary>Body of <c>POST /api/admin/routes</c>.</summary>
 public sealed class CreateRouteRequest
 {
     public Guid CompanyId { get; set; }
 
-    /// <summary>Firma içinde benzersiz kısa kod (ör. <c>IZM-ANK</c>).</summary>
+    /// <summary>Short code unique within the company (e.g. <c>IZM-ANK</c>).</summary>
     public string? Code { get; set; }
 
-    /// <summary>Boş bırakılırsa "Kalkış şehri - Varış şehri" olur.</summary>
+    /// <summary>If left empty it becomes "Departure city - Arrival city".</summary>
     public string? Name { get; set; }
 
     public int DistanceKm { get; set; }
 
-    /// <summary>Sıralı duraklar: ilki kalkış, sonuncusu varış. Süre son durağın dakikasıdır.</summary>
+    /// <summary>Ordered stops: the first is the departure, the last the arrival. The duration is the last stop's minute value.</summary>
     public IReadOnlyList<RouteStopInput>? Stops { get; set; }
 }
 
 /// <summary>
-/// <c>PUT /api/admin/routes/{id}</c> gövdesi. Kod ve duraklar değiştirilemez (planlanmış seferlerin varış saatleri
-/// duraklara bağlıdır); farklı duraklar için yeni güzergâh eklenir.
+/// Body of <c>PUT /api/admin/routes/{id}</c>. The code and the stops cannot be changed (the arrival times of scheduled
+/// trips depend on the stops); for different stops a new route is added.
 /// </summary>
 public sealed class UpdateRouteRequest
 {
@@ -69,7 +69,7 @@ public sealed class UpdateRouteRequest
     public bool IsActive { get; set; } = true;
 
     /// <summary>
-    /// Kaydı okurken gelen <c>rowVersion</c> (base64). Zorunludur; kayıt o okumadan sonra değiştiyse 409 döner.
+    /// The <c>rowVersion</c> (base64) received when the record was read. Required; returns 409 if the record changed after that read.
     /// </summary>
     public byte[]? RowVersion { get; set; }
 }

@@ -18,8 +18,8 @@ internal sealed class RouteOccupancyReportService(IRouteOccupancyReportReader re
 
         var companyId = query.CompanyId;
 
-        // Firma kapsamı: Admin dilediğini süzer; diğer herkes (CompanyAdmin) kendi firmasına sabitlenir.
-        // Kapsam sorgu parametresinden değil, doğrulanmış belirteçteki company_id talebinden gelir.
+        // Company scope: an Admin filters by whichever they like; everyone else (CompanyAdmin) is pinned to their own company.
+        // The scope comes from the company_id claim in the validated token, not from the query parameter.
         if (!currentUser.IsInRole(Roles.Admin))
         {
             if (currentUser.CompanyId is not { } ownCompanyId || (companyId is not null && companyId != ownCompanyId))
@@ -30,7 +30,7 @@ internal sealed class RouteOccupancyReportService(IRouteOccupancyReportReader re
             companyId = ownCompanyId;
         }
 
-        // Günler Türkiye saatiyle verilir; procedure UTC aralığı alır: [from 00:00, to+1 00:00).
+        // The days are given in Turkey time; the procedure takes a UTC range: [from 00:00, to+1 00:00).
         var fromUtc = TurkeyTime.DayRangeUtc(from).Start;
         var toUtc = TurkeyTime.DayRangeUtc(to).End;
 

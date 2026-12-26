@@ -5,13 +5,13 @@ using Microsoft.EntityFrameworkCore.Diagnostics;
 namespace TripWise.IntegrationTests.Trips;
 
 /// <summary>
-/// EF Core'un veritabanına gönderdiği her komutu sayan interceptor. N+1 sorununu yakalamanın en dolaysız yolu:
-/// "bu istek kaç SQL komutu çalıştırdı?" sorusunu testte sayıyla yanıtlamak.
+/// An interceptor that counts every command EF Core sends to the database. The most direct way to catch the N+1 problem:
+/// answering the question "how many SQL commands did this request run?" with a number in the test.
 /// </summary>
 /// <remarks>
-/// DbCommandInterceptor, EF'in komut çalıştırma hattına takılan bir kancadır (Express'teki middleware gibi, ama
-/// SQL komutları için). Sorgular Reader, <c>COUNT</c> gibi tek değerliler Reader ya da Scalar, yazmalar
-/// Reader/NonQuery yolundan geçer; hepsi sayılır.
+/// DbCommandInterceptor is a hook plugged into EF's command execution pipeline (like middleware in Express, but
+/// for SQL commands). Queries go through the Reader path, single-value ones such as <c>COUNT</c> through Reader or Scalar, writes
+/// through Reader/NonQuery; all of them are counted.
 /// </remarks>
 internal sealed class SqlCommandCounter : DbCommandInterceptor
 {
@@ -20,7 +20,7 @@ internal sealed class SqlCommandCounter : DbCommandInterceptor
 
     public IReadOnlyList<string> Commands => [.. _commands];
 
-    /// <summary>Kaydı başlatır; dönen nesne dispose edilince kayıt durur (<c>using</c> ile kullanılır).</summary>
+    /// <summary>Starts recording; recording stops when the returned object is disposed (used with <c>using</c>).</summary>
     public IDisposable Record()
     {
         _commands.Clear();

@@ -1,6 +1,6 @@
 namespace TripWise.Domain.Common;
 
-/// <summary>Para ile ilgili sabitler. Tutarlar decimal(10,2) saklanır; tek para birimi TRY'dir.</summary>
+/// <summary>Money-related constants. Amounts are stored as decimal(10,2); the only currency is TRY.</summary>
 public static class Money
 {
     public const string DefaultCurrency = "TRY";

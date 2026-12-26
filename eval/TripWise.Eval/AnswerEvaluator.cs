@@ -38,7 +38,7 @@ internal static class AnswerEvaluator
         await using var provider = environment.BuildServices(config.ToSettings(minSimilarity));
         await using var scope = provider.CreateAsyncScope();
 
-        // Derlem bu ayarla zaten içe aktarılmışsa hiçbir şey yeniden gömülmez (idempotent).
+        // If the corpus has already been ingested with this configuration, nothing is re-embedded (idempotent).
         RetrievalEvaluator.Unwrap(await scope.ServiceProvider.GetRequiredService<IKnowledgeIngestionService>().IngestAsync(cancellationToken));
 
         var answers = scope.ServiceProvider.GetRequiredService<IKnowledgeAnswerService>();

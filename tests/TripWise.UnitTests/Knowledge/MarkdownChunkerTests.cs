@@ -38,14 +38,14 @@ public sealed class MarkdownChunkerTests
 
         for (var i = 1; i < chunks.Count; i++)
         {
-            // Sonraki parçanın ilk cümlesi, önceki parçanın içinde de geçer (örtüşme cümle sınırındadır).
+            // The first sentence of the next chunk also appears in the previous chunk (the overlap is on a sentence boundary).
             var firstSentence = chunks[i][..(chunks[i].IndexOf('.', StringComparison.Ordinal) + 1)];
 
             Assert.Contains(firstSentence, chunks[i - 1], StringComparison.Ordinal);
             Assert.EndsWith(".", chunks[i - 1], StringComparison.Ordinal);
         }
 
-        // Örtüşme sınırlıdır: her cümle en çok iki parçada geçer ve hiçbir cümle kaybolmaz.
+        // The overlap is bounded: every sentence appears in at most two chunks and no sentence is lost.
         Assert.All(sentences, sentence => Assert.InRange(chunks.Count(chunk => chunk.Contains(sentence, StringComparison.Ordinal)), 1, 2));
     }
 
@@ -65,7 +65,7 @@ public sealed class MarkdownChunkerTests
         var first = string.Join(" ", Enumerable.Repeat("Birinci paragrafın cümlesi.", 5));
         var second = string.Join(" ", Enumerable.Repeat("İkinci paragrafın cümlesi.", 5));
 
-        // Sınır 200: ilk paragraf (139 karakter) sığar, ikinciden iki cümle daha sığardı; yine de paragraf sonunda kesilir.
+        // Limit 200: the first paragraph (139 characters) fits, and two more sentences from the second would fit; it is still cut at the paragraph end.
         var chunks = MarkdownChunker.Split($"{first}\n\n{second}", chunkSize: 200, overlap: 0);
 
         Assert.Equal(first, chunks[0]);

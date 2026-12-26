@@ -4,7 +4,7 @@ namespace TripWise.Api.Common.Errors;
 
 internal static class AppErrorHttpMapping
 {
-    /// <summary>Uygulama hata türünü HTTP durum koduna çevirir. Tek yerde durur; controller'lar kod seçmez.</summary>
+    /// <summary>Maps the application error type to an HTTP status code. It lives in one place; controllers do not pick codes.</summary>
     public static int ToStatusCode(this ErrorType type) => type switch
     {
         ErrorType.Validation => StatusCodes.Status400BadRequest,

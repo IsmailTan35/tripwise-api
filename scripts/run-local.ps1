@@ -1,22 +1,22 @@
 <#
-  API'yi konteyner dışında, host üzerinde çalıştırır (hata ayıklama için).
-  Bağımlılıklar (SQL Server, Redis, Mailpit) compose ile çalışıyor olmalı ve 5080 portu boş olmalıdır:
+  Runs the API outside the container, on the host (for debugging).
+  The dependencies (SQL Server, Redis, Mailpit) must be running through compose and port 5080 must be free:
 
       docker compose up -d sqlserver redis mailpit
       docker compose stop api
       .\scripts\run-local.ps1
 
-  Gizli değerler .env dosyasından okunur; hiçbir şey koda ya da appsettings'e yazılmaz.
+  Secrets are read from the .env file; nothing is written into the code or appsettings.
 #>
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $envFile = Join-Path $root '.env'
 
 if (-not (Test-Path $envFile)) {
-    throw ".env bulunamadi. Once .env.example dosyasini .env olarak kopyalayin."
+    throw ".env not found. Copy .env.example to .env first."
 }
 
-# .env satirlarini (ANAHTAR=deger) bir sozluge oku; yorum ve bos satirlari atla.
+# Read the .env lines (KEY=value) into a dictionary; skip comments and empty lines.
 $vars = @{}
 foreach ($line in Get-Content $envFile) {
     if ($line -match '^\s*([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {

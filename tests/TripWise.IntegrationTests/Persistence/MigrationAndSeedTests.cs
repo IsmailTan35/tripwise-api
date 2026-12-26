@@ -33,10 +33,10 @@ public sealed class MigrationAndSeedTests(TripWiseApiFactory factory)
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
         Assert.Contains(await db.Database.GetAppliedMigrationsAsync(Ct), id => id.EndsWith("_InitialCreate", StringComparison.Ordinal));
 
-        // Model ile son migration arasında fark yok: biri varlığı değiştirip migration eklemeyi unutursa burası kırılır.
+        // No difference between the model and the last migration: if someone changes an entity and forgets to add a migration, this breaks.
         Assert.False(db.Database.HasPendingModelChanges());
 
-        // Şemanın SQL Server'a özgü parçaları gerçekten oluştu mu?
+        // Were the SQL Server-specific parts of the schema really created?
         var embeddingType = await db.Database
             .SqlQuery<string>($"SELECT TYPE_NAME(user_type_id) AS Value FROM sys.columns WHERE object_id = OBJECT_ID('KnowledgeChunks') AND name = 'Embedding'")
             .SingleAsync(Ct);
@@ -69,7 +69,7 @@ public sealed class MigrationAndSeedTests(TripWiseApiFactory factory)
         Assert.Equal(3, first.UserRoles);
         Assert.True(first.BusAmenities > 0);
 
-        // Uygulama yeniden başlatıldı: aynı gün ikinci çalıştırma hiçbir şey eklemez.
+        // The application was restarted: a second run on the same day adds nothing.
         var second = await InitializeAndCountAsync(fresh);
 
         Assert.Equal(first, second);
@@ -150,7 +150,7 @@ public sealed class MigrationAndSeedTests(TripWiseApiFactory factory)
     private static int SeatsOf(BusSeed bus) =>
         bus.Rows * (bus.Layout == TripWise.Domain.Companies.BusLayout.TwoPlusOne ? 3 : 4);
 
-    /// <summary>Açılıştaki adımın aynısını çalıştırır (migration + seed) ve tablo sayılarını döner.</summary>
+    /// <summary>Runs the same step as at startup (migration + seed) and returns the table counts.</summary>
     private static async Task<Counts> InitializeAndCountAsync(FreshDatabase fresh)
     {
         await using var scope = fresh.NewScope();
@@ -175,7 +175,7 @@ public sealed class MigrationAndSeedTests(TripWiseApiFactory factory)
             UserRoles: await db.UserRoles.CountAsync(Ct));
     }
 
-    // record: iki Counts, tüm alanları eşitse eşittir; "ilk çalıştırma = ikinci çalıştırma" tek satırda sınanır.
+    // record: two Counts are equal if all their fields are equal; "first run = second run" is tested in a single line.
     private sealed record Counts(
         int Companies,
         int Stations,

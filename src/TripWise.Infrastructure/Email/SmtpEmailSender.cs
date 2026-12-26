@@ -11,9 +11,9 @@ using TripWise.Application.Features.Notifications;
 namespace TripWise.Infrastructure.Email;
 
 /// <summary>
-/// SMTP ile e-posta gönderir (MailKit). Her gönderimde yeni bağlantı açılır: gönderim seyrek ve arka plandadır,
-/// bağlantı havuzunun karmaşıklığına değmez. SMTP'ye özgü hatalar <see cref="EmailDeliveryException"/> tipine
-/// çevrilir; üst katman "yeniden denemeye değer mi" sorusunu protokol ayrıntısı bilmeden yanıtlar.
+/// Sends e-mail over SMTP (MailKit). A new connection is opened per send: sending is infrequent and in the background,
+/// so a connection pool is not worth the complexity. SMTP-specific errors are translated to
+/// <see cref="EmailDeliveryException"/>; the upper layer answers "is it worth retrying" without knowing protocol details.
 /// </summary>
 internal sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSender
 {
@@ -32,7 +32,7 @@ internal sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSen
         {
             using var mime = BuildMime(message, smtp);
 
-            // "using": blok bitince bağlantı kapatılır (TypeScript'teki try/finally + close karşılığı).
+            // "using": the connection is closed when the block ends (the equivalent of try/finally + close in TypeScript).
             using var client = new SmtpClient { Timeout = smtp.TimeoutMilliseconds };
 
             await client.ConnectAsync(smtp.Host, smtp.Port, ToSocketOptions(smtp.Security), cancellationToken);
@@ -67,15 +67,15 @@ internal sealed class SmtpEmailSender(IOptions<SmtpOptions> options) : IEmailSen
             throw new EmailDeliveryException($"Geçersiz e-posta adresi: {exception.Message}", isTransient: false, exception);
         }
 
-        // multipart/alternative: aynı içeriğin düz metin ve HTML biçimi; istemci gösterebildiğini seçer.
+        // multipart/alternative: plain-text and HTML forms of the same content; the client picks the one it can display.
         mime.Body = new BodyBuilder { TextBody = message.TextBody, HtmlBody = message.HtmlBody }.ToMessageBody();
         return mime;
     }
 
     /// <summary>
-    /// Hata sınıflandırması. Kalıcı: sunucunun 5xx yanıtı (adres yok, ileti reddedildi). Geçici: 4xx yanıtı, bağlantı
-    /// kurulamaması, zaman aşımı, protokol hatası, kimlik doğrulama hatası (yapılandırma düzelince geçer; deneme
-    /// sayısı sınırı sonsuz döngüyü engeller). Çağıranın iptali (uygulama kapanıyor) çevrilmez.
+    /// Error classification. Permanent: a 5xx reply from the server (no such address, message rejected). Transient: a 4xx
+    /// reply, connection failure, timeout, protocol error, authentication error (goes away once the configuration is
+    /// fixed; the attempt limit prevents an infinite loop). The caller's cancellation (application shutting down) is not translated.
     /// </summary>
     private static EmailDeliveryException? Translate(Exception exception, CancellationToken cancellationToken) => exception switch
     {

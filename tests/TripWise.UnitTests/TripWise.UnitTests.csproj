@@ -1,12 +1,12 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
-    <!-- xUnit v3 test projeleri çalıştırılabilir (exe) derlenir. -->
+    <!-- xUnit v3 test projects are compiled as executables (exe). -->
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\TripWise.Api\TripWise.Api.csproj" />
-    <!-- Değerlendirme ölçütleri (İsabet@K, MRR, olgu eşleştirme) de birim testiyle doğrulanır. -->
+    <!-- The evaluation metrics (Hit@K, MRR, fact matching) are also verified by unit tests. -->
     <ProjectReference Include="..\..\eval\TripWise.Eval\TripWise.Eval.csproj" />
   </ItemGroup>
   <ItemGroup>

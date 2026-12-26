@@ -6,12 +6,12 @@ using TripWise.Application.Common.Telemetry;
 namespace TripWise.AI.Assistant;
 
 /// <summary>
-/// Sohbet istemcisinin hemen önünde duran ara katman: modele giden HER çağrıyı (araç döngüsünün her turunu) ölçer.
-/// Fonksiyon çağıran katmanın altında durduğu için tek bir kullanıcı mesajı birden çok kayıt üretir; maliyet ve
-/// gecikme tur tur görülebilir. Kayıtlar <see cref="AssistantTurn"/>'de birikir, ayrıca OpenTelemetry metriklerine yazılır.
+/// Middleware sitting right in front of the chat client: measures EVERY call to the model (each round of the tool loop).
+/// Because it sits below the function-invoking layer, a single user message produces multiple records; cost and
+/// latency can be seen round by round. Records accumulate in <see cref="AssistantTurn"/> and are also written to OpenTelemetry metrics.
 /// </summary>
-// DelegatingChatClient: Microsoft.Extensions.AI'ın ara katman tabanı; çağrıyı içteki istemciye iletir (Express
-// middleware'indeki next() gibi).
+// DelegatingChatClient: the middleware base of Microsoft.Extensions.AI; forwards the call to the inner client (like
+// next() in Express middleware).
 internal sealed class AiCallRecorder(IChatClient inner, AssistantTurn turn, string tier, string fallbackModel) : DelegatingChatClient(inner)
 {
     private static readonly Counter<long> Calls = TripWiseTelemetry.Meter.CreateCounter<long>(
@@ -40,7 +40,7 @@ internal sealed class AiCallRecorder(IChatClient inner, AssistantTurn turn, stri
             var response = await base.GetResponseAsync(messages, options, cancellationToken);
             var elapsed = Stopwatch.GetElapsedTime(started).TotalMilliseconds;
 
-            // Ollama belirteç sayılarını yanıtta verir (prompt_eval_count, eval_count); istemci bunları Usage'a taşır.
+            // Ollama returns token counts in the response (prompt_eval_count, eval_count); the client carries them into Usage.
             var promptTokens = (int)(response.Usage?.InputTokenCount ?? 0);
             var completionTokens = (int)(response.Usage?.OutputTokenCount ?? 0);
 
@@ -60,7 +60,7 @@ internal sealed class AiCallRecorder(IChatClient inner, AssistantTurn turn, stri
 
     private void Record(string model, string outcome, double elapsedMs, int promptTokens, int completionTokens)
     {
-        // TagList: metrik boyutları (Grafana'da model ve katmana göre kırılım).
+        // TagList: metric dimensions (breakdown by model and tier in Grafana).
         var tags = new TagList { { "model", model }, { "tier", tier }, { "outcome", outcome } };
 
         Calls.Add(1, tags);

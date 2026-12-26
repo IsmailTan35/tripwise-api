@@ -4,31 +4,31 @@ using Microsoft.Extensions.AI;
 namespace TripWise.AI.Assistant.Tools;
 
 /// <summary>
-/// Asistan araçlarının tabanı. <see cref="AIFunction"/>, Microsoft.Extensions.AI'ın "modelin çağırabileceği
-/// fonksiyon" soyutlamasıdır; Agent Framework araçları bu tiple alır.
+/// Base of the assistant tools. <see cref="AIFunction"/> is Microsoft.Extensions.AI's "function the model can
+/// call" abstraction; Agent Framework takes tools as this type.
 /// </summary>
 /// <remarks>
-/// Araçlar <c>AIFunctionFactory.Create(metot)</c> ile de üretilebilirdi (şema metot imzasından çıkarılır). Burada
-/// elle yazıldı, çünkü: (1) parametre adları ve biçimleri değerlendirme setiyle ortak bir sözleşmedir
-/// (<c>origin_city</c>, <c>time_window</c> ...), imzadan türetilen şemaya bırakılmaz; (2) otomatik bağlamada model
-/// yanlış tipte değer gönderirse çağrı araca hiç ulaşmadan genel bir hatayla düşer; burada her parametre sunucuda
-/// doğrulanır ve modele neyi düzelteceğini söyleyen bir hata döner.
-/// Yeni araç (ör. ikinci aşamadaki <c>create_reservation_draft</c>) eklemek: bu sınıftan türet, installer'a kaydet.
+/// The tools could also have been produced with <c>AIFunctionFactory.Create(method)</c> (the schema is inferred from the method signature). Here
+/// they are hand-written, because: (1) parameter names and formats are a contract shared with the evaluation set
+/// (<c>origin_city</c>, <c>time_window</c> ...) and are not left to a schema derived from the signature; (2) with automatic binding, if the model
+/// sends a value of the wrong type the call fails with a generic error without ever reaching the tool; here every parameter is validated
+/// on the server and an error telling the model what to fix is returned.
+/// Adding a new tool (e.g. <c>create_reservation_draft</c> in the second phase): derive from this class, register it in the installer.
 /// </remarks>
 internal abstract class AssistantTool : AIFunction
 {
     private JsonElement? _schema;
 
-    /// <summary>Parametrelerin JSON Schema tanımı; modele aynen gönderilir.</summary>
+    /// <summary>JSON Schema definition of the parameters; sent to the model as is.</summary>
     protected abstract string SchemaJson { get; }
 
     public override JsonElement JsonSchema => _schema ??= JsonDocument.Parse(SchemaJson).RootElement.Clone();
 
-    /// <summary>Aracı çalıştırır. Beklenen hatalar (geçersiz parametre, kayıt yok) exception değil <see cref="ToolOutput.Error"/> olarak döner.</summary>
+    /// <summary>Runs the tool. Expected errors (invalid parameter, no record) are returned as <see cref="ToolOutput.Error"/>, not as an exception.</summary>
     public abstract Task<ToolOutput> ExecuteAsync(ToolArguments arguments, CancellationToken cancellationToken);
 
-    // Çerçevenin çağırdığı giriş noktası. Dönen ToolOutput, AssistantAgent'taki fonksiyon ara katmanında kaydedilir
-    // ve modele yalnızca Json alanı verilir.
+    // The entry point called by the framework. The returned ToolOutput is recorded in the function middleware in AssistantAgent
+    // and only the Json field is given to the model.
     protected sealed override async ValueTask<object?> InvokeCoreAsync(AIFunctionArguments arguments, CancellationToken cancellationToken) =>
         await ExecuteAsync(new ToolArguments(arguments), cancellationToken);
 }

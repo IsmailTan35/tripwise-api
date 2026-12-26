@@ -5,11 +5,11 @@ using Microsoft.Extensions.DependencyInjection;
 using TripWise.Application.Features.Knowledge;
 using TripWise.Eval;
 
-// RAG değerlendirme çalıştırıcısı.
-//   dotnet run --project eval/TripWise.Eval                     tüm ölçümler (arama + cevap)
-//   dotnet run --project eval/TripWise.Eval -- --skip-answers   yalnızca arama ve eşik (sohbet modeli çağrılmaz)
-//   dotnet run --project eval/TripWise.Eval -- --min-similarity 0.55   cevap ölçümünde denenecek eşik
-// Gerekenler: çalışan Docker (geçici SQL Server için) ve Ollama (OLLAMA_BASE_URL, varsayılan http://localhost:11434).
+// RAG evaluation runner.
+//   dotnet run --project eval/TripWise.Eval                     all measurements (retrieval + answer)
+//   dotnet run --project eval/TripWise.Eval -- --skip-answers   retrieval and threshold only (the chat model is not called)
+//   dotnet run --project eval/TripWise.Eval -- --min-similarity 0.55   threshold to try in the answer measurement
+// Requirements: a running Docker (for the temporary SQL Server) and Ollama (OLLAMA_BASE_URL, default http://localhost:11434).
 Console.OutputEncoding = Encoding.UTF8;
 
 var skipAnswers = args.Contains("--skip-answers");
@@ -25,7 +25,7 @@ Console.CancelKeyPress += (_, eventArgs) =>
     cancellation.Cancel();
 };
 
-// Asistan değerlendirmesi (araç çağıran asistan, 30 örnek, uçtan uca): dotnet run --project eval/TripWise.Eval -- --assistant
+// Assistant evaluation (tool-calling assistant, 30 samples, end to end): dotnet run --project eval/TripWise.Eval -- --assistant
 if (args.Contains("--assistant"))
 {
     await AssistantEvalProgram.RunAsync(repositoryRoot, outputDirectory, ReadString(args, "--label"), ReadString(args, "--baseline"), ReadString(args, "--only"), cancellation.Token);
@@ -40,7 +40,7 @@ Console.WriteLine("SQL Server konteyneri başlatılıyor...");
 await using var environment = await EvalEnvironment.StartAsync(Path.Combine(repositoryRoot, "docs", "policies"), cancellation.Token);
 Console.WriteLine($"SQL Server {environment.SqlServerVersion}; tam metin araması kurulu: {environment.FullTextInstalled}");
 
-// Karşılaştırılan ayarlar. Her satır bir öncekinden tek bir şeyi değiştirir ki farkın nedeni belli olsun.
+// The configurations being compared. Each row changes a single thing from the previous one so that the cause of the difference is clear.
 RetrievalConfig[] configs =
 [
     new("Başlıksız gömme, 1200/200, yalnızca vektör", 1200, 200, EmbedHeadings: false, Hybrid: false),

@@ -5,7 +5,7 @@ using TripWise.AI.Assistant.Tools;
 
 namespace TripWise.UnitTests.Assistant;
 
-/// <summary>Model çıktısı güvenilmez girdidir: aynı koltuk listesi çok farklı biçimlerde gelebilir.</summary>
+/// <summary>Model output is untrusted input: the same seat list can arrive in many different shapes.</summary>
 public sealed class ToolArgumentsTests
 {
     public static TheoryData<object?, int[]?> SeatLists => new()
@@ -20,10 +20,10 @@ public sealed class ToolArgumentsTests
         { new List<object?> { 14L, "15" }, [14, 15] },
         { 14, [14] },
 
-        // Yinelenen numara tek sayılır.
+        // A repeated number counts once.
         { JsonDocument.Parse("[14, 14, 15]").RootElement, [14, 15] },
 
-        // Sayı olmayan öğe: liste hiç kabul edilmez (yarısını tutmak yanlış koltuğu ayırmak olurdu).
+        // A non-numeric item: the list is not accepted at all (holding half of it would mean reserving the wrong seat).
         { JsonDocument.Parse("""[14, "cam kenarı"]""").RootElement, null },
         { JsonDocument.Parse("[14.5]").RootElement, null },
         { "ön taraf", null },

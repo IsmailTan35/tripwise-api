@@ -2,7 +2,7 @@ using TripWise.Domain.Common;
 
 namespace TripWise.Domain.Payments;
 
-/// <summary>Bir rezervasyon için yapılan ödeme denemesi.</summary>
+/// <summary>A payment attempt for a reservation.</summary>
 public sealed class Payment : Entity
 {
     private Payment()
@@ -32,10 +32,10 @@ public sealed class Payment : Entity
 
     public PaymentStatus Status { get; private set; } = PaymentStatus.Pending;
 
-    /// <summary>Ödeme sağlayıcısının adı (ör. "fake").</summary>
+    /// <summary>Name of the payment provider (e.g. "fake").</summary>
     public string Provider { get; private set; } = null!;
 
-    /// <summary>Sağlayıcının döndürdüğü işlem kimliği.</summary>
+    /// <summary>The transaction id returned by the provider.</summary>
     public string? ProviderReference { get; private set; }
 
     public string? FailureReason { get; private set; }

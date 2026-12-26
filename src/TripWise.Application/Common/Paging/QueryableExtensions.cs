@@ -5,9 +5,9 @@ namespace TripWise.Application.Common.Paging;
 public static class QueryableExtensions
 {
     /// <summary>
-    /// Sorguyu sayfalar: önce toplam sayıyı, sonra yalnızca istenen sayfayı çeker (iki SQL sorgusu).
-    /// Sorgu çağrılmadan önce sıralanmış (OrderBy) ve DTO'ya izdüşürülmüş (Select) olmalıdır;
-    /// sırasız sayfalama her çağrıda farklı satırlar döndürebilir.
+    /// Pages the query: fetches the total count first, then only the requested page (two SQL queries).
+    /// The query must already be ordered (OrderBy) and projected to a DTO (Select) before the call;
+    /// unordered paging can return different rows on each call.
     /// </summary>
     public static async Task<PagedResult<T>> ToPagedResultAsync<T>(
         this IQueryable<T> query,

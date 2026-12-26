@@ -6,8 +6,8 @@ using System.Text.Json;
 namespace TripWise.Eval;
 
 /// <summary>
-/// Asistan değerlendirmesinin giriş noktası (<c>--assistant</c>). Koşar, Markdown raporu ve sayısal özeti (JSON)
-/// yazar. <c>--baseline önceki.json</c> verilirse rapora önce/sonra tablosu eklenir.
+/// Entry point of the assistant evaluation (<c>--assistant</c>). Runs it and writes the Markdown report and the numeric
+/// summary (JSON). If <c>--baseline previous.json</c> is given, a before/after table is added to the report.
 /// </summary>
 internal static class AssistantEvalProgram
 {
@@ -21,7 +21,7 @@ internal static class AssistantEvalProgram
     {
         var samples = AssistantEvalSample.Load(Path.Combine(repositoryRoot, "eval", "assistant_eval.jsonl"));
 
-        // --only id1,id2: hata ayıklamak için birkaç örneği koşar. Kısmi koşu rapor sayılmaz; dosyalar "partial" adıyla yazılır.
+        // --only id1,id2: runs a few samples for debugging. A partial run does not count as a report; files are written with the "partial" name.
         if (only is not null)
         {
             var ids = only.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
@@ -61,7 +61,7 @@ internal static class AssistantEvalProgram
     }
 }
 
-/// <summary>Bir koşunun sayısal özeti; önce/sonra karşılaştırması için JSON olarak da saklanır.</summary>
+/// <summary>Numeric summary of a run; also stored as JSON for before/after comparison.</summary>
 internal sealed record AssistantSummary(
     string Label,
     string StartedAt,
@@ -146,7 +146,7 @@ internal sealed record AssistantSummary(
             all.Count(o => o.Escalated));
     }
 
-    /// <summary>En yakın sıra (nearest-rank) yüzdeliği; küçük örneklemde ara değer uydurmaz.</summary>
+    /// <summary>Nearest-rank percentile; does not invent interpolated values on a small sample.</summary>
     public static long Percentile(IReadOnlyList<long> values, double percentile)
     {
         if (values.Count == 0)

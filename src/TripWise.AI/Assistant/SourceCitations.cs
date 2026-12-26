@@ -6,16 +6,16 @@ using TripWise.Application.Features.Knowledge;
 namespace TripWise.AI.Assistant;
 
 /// <summary>
-/// Modelin cevabındaki "[1][3]" atıflarını kaynak listesine çevirir ve işaretleri metinden ayıklar. Kaynaklar
-/// yapısal alanda (<c>sources</c>) döner; arayüz onları cevabın altında bölüm adıyla gösterir.
+/// Converts the "[1][3]" citations in the model's answer into a source list and strips the markers from the text. Sources
+/// are returned in the structured field (<c>sources</c>); the UI shows them below the answer by section name.
 /// </summary>
 internal static partial class SourceCitations
 {
-    /// <summary>Model atıf yazmadan cevapladıysa kaynak sayılacak en iyi parça sayısı (RAG hattındaki kuralla aynı).</summary>
+    /// <summary>Number of top chunks counted as sources when the model answered without writing citations (same rule as in the RAG pipeline).</summary>
     public const int FallbackSourceCount = 2;
 
-    /// <param name="passages">Bu turda modele verilen parçalar; dizideki sıra + 1 parçanın numarasıdır.</param>
-    /// <param name="fallback">Model atıf yazmadıysa kaynak sayılacak parçalar; verilmezse ilk iki parça.</param>
+    /// <param name="passages">Chunks given to the model in this turn; index in the list + 1 is the chunk's number.</param>
+    /// <param name="fallback">Chunks counted as sources if the model wrote no citation; if not given, the first two chunks.</param>
     public static (string Answer, IReadOnlyList<KnowledgeSource> Sources) Extract(
         string answer,
         IReadOnlyList<PolicyChunkHit> passages,
@@ -24,7 +24,7 @@ internal static partial class SourceCitations
         ArgumentNullException.ThrowIfNull(answer);
         ArgumentNullException.ThrowIfNull(passages);
 
-        // Politika aranmadıysa köşeli parantezli sayılar atıf değildir; metne dokunulmaz.
+        // If no policy search was made, bracketed numbers are not citations; the text is left untouched.
         if (passages.Count == 0)
         {
             return (answer, []);
@@ -38,10 +38,10 @@ internal static partial class SourceCitations
             .Select(number => passages[number - 1])
             .ToList();
 
-        // Atıf yoksa en iyi parçalar kaynak sayılır: cevap o parçalardan üretildi ve kaynaksız cevap göstermek,
-        // fazladan kaynak göstermekten daha kötü.
-        // İstisna: cevap "belgelerde bu bilgi yok" diyorsa gösterilecek kaynak da yoktur (canlı denemede görüldü:
-        // derlemde olmayan öğrenci indirimi sorusunun altında ilgisiz iki bölüm kaynak diye çıkıyordu).
+        // With no citation the top chunks count as sources: the answer was generated from those chunks, and showing an answer
+        // without sources is worse than showing extra sources.
+        // Exception: if the answer says "belgelerde bu bilgi yok" there is no source to show either (seen in a live trial:
+        // under a student discount question not covered by the corpus, two unrelated sections showed up as sources).
         if (cited.Count == 0 && !DeniesKnowledge().IsMatch(TurkishText.Fold(answer)))
         {
             cited = [.. fallback ?? passages.Take(FallbackSourceCount)];
@@ -61,7 +61,7 @@ internal static partial class SourceCitations
     [GeneratedRegex(@"[ \t]*\[\d+(?:\s*,\s*\d+)*\]")]
     private static partial Regex Marker();
 
-    // Katlanmış (küçük harf, aksansız) metin üzerinde çalışır. Kaba bir sezgiseldir; kaçırırsa sonuç fazladan kaynaktır.
+    // Works on folded (lowercase, diacritic-free) text. A rough heuristic; if it misses, the result is extra sources.
     [GeneratedRegex(@"bilgi\w*\s+(bulunma|yok|yer alm|mevcut degil)|bulunamadi|yer almiyor|belirtilmemis|bilgim yok")]
     private static partial Regex DeniesKnowledge();
 

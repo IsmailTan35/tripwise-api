@@ -3,24 +3,24 @@ using System.Text.RegularExpressions;
 namespace TripWise.AI.Assistant.Guardrails;
 
 /// <summary>
-/// Kullanıcı mesajındaki kart bilgisini, mesaj modele gitmeden ve veritabanına yazılmadan önce maskeler. Asistan
-/// ödeme alamaz; kart numarasının modele ulaşması için hiçbir neden yoktur. Maskelendiği için model numarayı
-/// cevabında tekrar edemez, konuşma geçmişinde ve günlüklerde de durmaz.
+/// Masks card data in the user message before the message goes to the model and is written to the database. The assistant
+/// cannot take payment; there is no reason for a card number to reach the model. Because it is masked, the model cannot repeat
+/// the number in its answer, and it does not sit in the conversation history or the logs either.
 /// </summary>
 internal static partial class SensitiveDataRedactor
 {
     public const string CardPlaceholder = "[kart numarası gizlendi]";
     public const string SecretPlaceholder = "[gizlendi]";
 
-    /// <returns>Maskelenmiş metin ve bir şey maskelenip maskelenmediği.</returns>
+    /// <returns>The masked text and whether anything was masked.</returns>
     public static (string Text, bool Redacted) Redact(string text)
     {
         ArgumentNullException.ThrowIfNull(text);
 
         var redacted = false;
 
-        // 13-19 haneli, boşluk ya da tire ile gruplanmış sayı dizileri; yalnızca Luhn denetiminden geçenler kart
-        // numarasıdır (telefon ya da sipariş numarası çoğunlukla geçmez, yanlış maskeleme azalır).
+        // Digit sequences of 13-19 digits, grouped with spaces or dashes; only those that pass the Luhn check are card
+        // numbers (a phone or order number mostly does not pass, which reduces false masking).
         var result = CardNumber().Replace(text, match =>
         {
             var digits = string.Concat(match.Value.Where(char.IsAsciiDigit));
@@ -49,7 +49,7 @@ internal static partial class SensitiveDataRedactor
         return (result, redacted);
     }
 
-    /// <summary>Luhn sağlaması: kart numaralarının son hanesi, diğer hanelerden hesaplanan denetim hanesidir.</summary>
+    /// <summary>Luhn check: the last digit of a card number is a check digit computed from the other digits.</summary>
     internal static bool PassesLuhn(string digits)
     {
         var sum = 0;

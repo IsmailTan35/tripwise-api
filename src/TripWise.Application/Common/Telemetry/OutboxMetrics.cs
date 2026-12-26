@@ -3,8 +3,8 @@ using System.Diagnostics.Metrics;
 namespace TripWise.Application.Common.Telemetry;
 
 /// <summary>
-/// Outbox kuyruğunun metrikleri. İki soruyu yanıtlar: "mesajlar gidiyor mu?" (sayaç ve gecikme histogramı) ve
-/// "kuyruk birikiyor mu?" (bekleyen sayısı ve en eski bekleyenin yaşı).
+/// Metrics of the outbox queue. They answer two questions: "are messages going out?" (counter and delay histogram) and
+/// "is the queue backing up?" (pending count and the age of the oldest pending message).
 /// </summary>
 public static class OutboxMetrics
 {
@@ -17,14 +17,14 @@ public static class OutboxMetrics
         "Mesajın yazılması ile gönderilmesi arasındaki süre.",
         advice: new InstrumentAdvice<double> { HistogramBucketBoundaries = [0.5, 1, 2, 5, 10, 30, 60, 120, 300, 600, 1800, 3600] });
 
-    // Gözlemlenebilir ölçer (observable gauge): değeri biz itmeyiz, dışa aktarıcı her toplama anında sorar. Geri
-    // çağırma eşzamanlıdır ve veritabanına gidemez; bu yüzden arka plan işi son ölçümü buraya yazar, ölçer onu okur.
+    // Observable gauge: we do not push the value, the exporter asks for it at every collection. The callback is
+    // synchronous and cannot go to the database; so the background job writes the latest measurement here and the gauge reads it.
     private static long _pending;
     private static long _failed;
     private static double _oldestPendingAgeSeconds;
 
-// Ölçerler alanda tutulmaz: Meter kendi oluşturduğu ölçerlere başvuruyu saklar. Statik kurucu, sınıfa ilk
-    // dokunulduğunda bir kez çalışır.
+// The gauges are not kept in fields: the Meter holds references to the instruments it creates. The static constructor
+    // runs once, the first time the class is touched.
     static OutboxMetrics()
     {
         TripWiseTelemetry.Meter.CreateObservableGauge(
@@ -47,7 +47,7 @@ public static class OutboxMetrics
 
     public static void Failed(string messageType) => MessagesCounter.Add(1, Tags(messageType, Outcomes.Failed));
 
-    /// <summary>Kuyruğun anlık durumu; outbox işi her turda çağırır.</summary>
+    /// <summary>The queue's current state; the outbox job calls it on every pass.</summary>
     public static void ReportQueue(long pending, long failed, TimeSpan oldestPendingAge)
     {
         Interlocked.Exchange(ref _pending, pending);

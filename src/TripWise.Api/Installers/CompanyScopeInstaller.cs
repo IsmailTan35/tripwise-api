@@ -5,7 +5,7 @@ using TripWise.Application.Common.Security;
 
 namespace TripWise.Api.Installers;
 
-/// <summary>Firma kapsamı politikası (<see cref="CompanyScope.PolicyName"/>) ve işleyicisi.</summary>
+/// <summary>The company scope policy (<see cref="CompanyScope.PolicyName"/>) and its handler.</summary>
 internal sealed class CompanyScopeInstaller : IServiceInstaller
 {
     public void Install(IServiceCollection services, IConfiguration configuration)
@@ -15,7 +15,7 @@ internal sealed class CompanyScopeInstaller : IServiceInstaller
                 .RequireAuthenticatedUser()
                 .AddRequirements(new CompanyScopeRequirement()));
 
-        // Scoped: işleyici, isteğe bağlı ICurrentUser'ı kullanır.
+        // Scoped: the handler uses the request-bound ICurrentUser.
         services.AddScoped<IAuthorizationHandler, CompanyScopeAuthorizationHandler>();
     }
 }

@@ -6,8 +6,8 @@ using TripWise.Application.Common.Results;
 namespace TripWise.Application.Features.Companies;
 
 /// <summary>
-/// Yönetim güncellemelerinde iyimser eşzamanlılık (optimistic concurrency): istemci, kaydı okurken aldığı
-/// <c>rowVersion</c> değerini geri gönderir; kayıt arada değiştiyse güncelleme 409 ile reddedilir.
+/// Optimistic concurrency in admin updates: the client sends back the <c>rowVersion</c> value it received when
+/// reading the record; if the record changed in the meantime the update is rejected with 409.
 /// </summary>
 internal static class RowVersionGuard
 {
@@ -16,12 +16,12 @@ internal static class RowVersionGuard
         "Kayıt siz okuduktan sonra başkası tarafından değiştirildi. Güncel hâlini yükleyip yeniden deneyin.");
 
     /// <summary>
-    /// İki aşamalı denetim. (1) Yüklenen satırın sürümü istemcinin gönderdiğiyle aynı mı? Değilse hemen 409.
-    /// (2) EF'e "özgün değer"i istemcinin sürümü olarak verir: UPDATE'e <c>AND RowVersion = @istemcininSürümü</c>
-    /// koşulu eklenir. Biz okuduktan sonra, kaydetmeden önce başkası yazarsa 0 satır etkilenir ve EF
-    /// DbUpdateConcurrencyException fırlatır (GlobalExceptionHandler bunu da 409'a çevirir).
+    /// Two-stage check. (1) Is the version of the loaded row the same as the one the client sent? If not, 409 right away.
+    /// (2) Gives EF the client's version as the "original value": the condition <c>AND RowVersion = @clientVersion</c>
+    /// is added to the UPDATE. If someone else writes after we read but before we save, 0 rows are affected and EF
+    /// throws DbUpdateConcurrencyException (GlobalExceptionHandler maps that to 409 as well).
     /// </summary>
-    /// <returns>Çakışma varsa hata, yoksa <c>null</c>.</returns>
+    /// <returns>An error if there is a conflict, otherwise <c>null</c>.</returns>
     public static AppError? Expect<TEntity>(
         IApplicationDbContext db,
         TEntity entity,
@@ -31,7 +31,7 @@ internal static class RowVersionGuard
     {
         var property = db.Entry(entity).Property(rowVersion);
 
-        // Diziler başvuruyla karşılaştırılır; içerik karşılaştırması için SequenceEqual.
+        // Arrays are compared by reference; SequenceEqual for a content comparison.
         if (!property.CurrentValue.AsSpan().SequenceEqual(expected))
         {
             return Conflict();
@@ -41,7 +41,7 @@ internal static class RowVersionGuard
         return null;
     }
 
-    /// <summary>Güncelleme gövdelerindeki <c>rowVersion</c> alanı için ortak kural: zorunlu ve 8 bayt.</summary>
+    /// <summary>Shared rule for the <c>rowVersion</c> field in update bodies: required and 8 bytes.</summary>
     public static IRuleBuilderOptions<T, byte[]?> RequiredRowVersion<T>(this IRuleBuilder<T, byte[]?> rule) => rule
         .NotEmpty().WithMessage("rowVersion zorunludur: kaydı okurken gelen değeri geri gönderin.")
         .Must(value => value is null || value.Length == 8).WithMessage("rowVersion geçersiz.");

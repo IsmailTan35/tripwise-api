@@ -8,8 +8,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Persistence;
 
 /// <summary>
-/// api-catalog'un eklediği migration'lar (rapor view/procedure'ü ve arama indeksleri) boş veritabanına uygulanır,
-/// <c>Down</c> ile geri alınır ve yeniden uygulanabilir.
+/// The migrations added by api-catalog (the report view/procedure and the search indexes) are applied to an empty database,
+/// reverted with <c>Down</c>, and can be applied again.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class CatalogMigrationTests(TripWiseApiFactory factory)
@@ -26,8 +26,8 @@ public sealed class CatalogMigrationTests(TripWiseApiFactory factory)
         await using var scope = fresh.NewScope();
         var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
 
-        // IMigrator: "dotnet ef database update <hedef>" komutunun kod karşılığı; belirli bir migration'a
-        // ileri ya da geri gider (geri giderken aradaki migration'ların Down metotları çalışır).
+        // IMigrator: the code equivalent of the "dotnet ef database update <target>" command; it moves forward or back
+        // to a specific migration (when going back, the Down methods of the migrations in between run).
         var migrator = db.GetService<IMigrator>();
 
         await db.Database.MigrateAsync(Ct);
@@ -55,11 +55,11 @@ public sealed class CatalogMigrationTests(TripWiseApiFactory factory)
         Assert.Empty(await db.Database.GetPendingMigrationsAsync(Ct));
         Assert.False(db.Database.HasPendingModelChanges());
 
-        // Yeniden kurulan şema kullanılabilir: seed çalışır. (Seed güncel modelle yazar; geri alınmış şemada
-        // RowVersion sütunları olmadığı için orada çalıştırılmaz.)
+        // The rebuilt schema is usable: the seed runs. (The seed writes with the current model; it is not run on the
+        // reverted schema because the RowVersion columns do not exist there.)
         await scope.ServiceProvider.GetRequiredService<TripWise.Infrastructure.Persistence.Seed.DatabaseSeeder>().SeedAsync(Ct);
 
-        // Procedure dolu veriyle çalışıyor.
+        // The procedure works with populated data.
         var reader = scope.ServiceProvider.GetRequiredService<TripWise.Application.Features.Reports.IRouteOccupancyReportReader>();
         var routes = await reader.ReadAsync(Now.UtcDateTime.AddDays(-1), Now.UtcDateTime.AddDays(2), companyId: null, Ct);
         Assert.Equal(20, routes.Count);

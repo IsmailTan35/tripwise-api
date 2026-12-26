@@ -15,7 +15,7 @@ using TripWise.Infrastructure.Persistence.Seed;
 
 namespace TripWise.IntegrationTests.Auth;
 
-/// <summary>Kayıt, giriş, kilitlenme ve <c>me</c>: HTTP → controller → Identity → gerçek SQL Server.</summary>
+/// <summary>Register, login, lockout and <c>me</c>: HTTP → controller → Identity → real SQL Server.</summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class AuthFlowTests(TripWiseApiFactory factory) : IAsyncLifetime
 {
@@ -86,7 +86,7 @@ public sealed class AuthFlowTests(TripWiseApiFactory factory) : IAsyncLifetime
         Assert.Equal(auth.ExpiresAt, token.ValidTo);
         Assert.Equal(TimeSpan.FromMinutes(jwtOptions.AccessTokenMinutes), token.ValidTo - token.ValidFrom);
 
-        // Belirteç uygulamanın gerçek doğrulama hattından geçer ve ICurrentUser'ı doldurur.
+        // The token goes through the application's real validation pipeline and populates ICurrentUser.
         var whoAmI = await (await factory.CreateClientWithToken(auth.AccessToken).GetAsync("/_probe/whoami", Ct)).ReadJsonAsync();
         Assert.Equal(companyId, whoAmI.GetProperty("companyId").GetGuid());
         Assert.Equal(auth.User.Id, whoAmI.GetProperty("userId").GetGuid());
@@ -154,7 +154,7 @@ public sealed class AuthFlowTests(TripWiseApiFactory factory) : IAsyncLifetime
         var first = await wrongPassword.ReadProblemAsync();
         var second = await unknownEmail.ReadProblemAsync();
 
-        // Yanıt, e-postanın kayıtlı olup olmadığını ele vermemeli: kod, başlık ve açıklama birebir aynı.
+        // The response must not reveal whether the e-mail is registered: code, title and detail are exactly the same.
         Assert.Equal("auth.invalid_credentials", first.GetProperty("code").GetString());
         Assert.Equal(first.GetProperty("code").GetString(), second.GetProperty("code").GetString());
         Assert.Equal(first.GetProperty("title").GetString(), second.GetProperty("title").GetString());
@@ -174,7 +174,7 @@ public sealed class AuthFlowTests(TripWiseApiFactory factory) : IAsyncLifetime
             Assert.Equal(HttpStatusCode.Unauthorized, (await _client.PostLoginAsync(email, "Yanlis-Parola-1")).StatusCode);
         }
 
-        // Kilitliyken doğru parola da reddedilir ve yanıt yanlış parolayla aynıdır (kilit bilgisi sızmaz).
+        // While locked out the correct password is rejected too, and the response is the same as for a wrong password (the lockout does not leak).
         var locked = await _client.PostLoginAsync(email, password);
         Assert.Equal(HttpStatusCode.Unauthorized, locked.StatusCode);
         Assert.Equal("auth.invalid_credentials", (await locked.ReadProblemAsync()).GetProperty("code").GetString());
@@ -187,7 +187,7 @@ public sealed class AuthFlowTests(TripWiseApiFactory factory) : IAsyncLifetime
         Assert.True(await users.IsLockedOutAsync(user));
         Assert.InRange(user.LockoutEnd!.Value, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(1));
 
-        // Kilit süresi dolunca (burada süre elle bitirilir) doğru parola yeniden çalışır.
+        // Once the lockout period expires (here it is ended manually) the correct password works again.
         await users.SetLockoutEndDateAsync(user, DateTimeOffset.UtcNow.AddSeconds(-1));
         await _client.LoginAsync(email, password);
     }
@@ -220,7 +220,7 @@ public sealed class AuthFlowTests(TripWiseApiFactory factory) : IAsyncLifetime
     [Fact]
     public async Task Me_with_token_of_a_user_that_no_longer_exists_returns_401()
     {
-        // İmzası geçerli ama veritabanında karşılığı olmayan kullanıcı (ör. hesap silinmiş).
+        // A user with a valid signature but no matching row in the database (e.g. the account was deleted).
         var response = await factory.CreateClientAs(Roles.Passenger).GetAsync("/api/auth/me", Ct);
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);

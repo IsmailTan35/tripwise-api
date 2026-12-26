@@ -19,8 +19,8 @@ using static TripWise.IntegrationTests.Trips.CatalogTestSupport;
 namespace TripWise.IntegrationTests.Admin;
 
 /// <summary>
-/// Sefer yönetimi: koltukların toplu üretimi, otobüs çakışması (paralel isteklerle), güncelleme ve RowVersion
-/// çakışması, silme/iptal kuralı, ve yönetimden eklenen seferin herkese açık aramadaki görünümü.
+/// Trip management: bulk seat generation, bus overlap (with parallel requests), update and RowVersion
+/// conflict, the delete/cancel rule, and how a trip added from admin appears in the public search.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(factory)
@@ -28,7 +28,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
     private Guid _routeId;
     private BusDto _bus = null!;
 
-    /// <summary>Poyraz için Adana→Bursa güzergâhı (600 dk) ve 2+1, 10 sıralı (30 koltuk) bir otobüs.</summary>
+    /// <summary>An Adana→Bursa route (600 min) for Poyraz and a 2+1, 10-row (30-seat) bus.</summary>
     private async Task ArrangeAsync()
     {
         _routeId = (await CreateRouteAsync(Admin, PoyrazId)).Route.Id;
@@ -75,8 +75,8 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
             (await PostTripAsync(client, _routeId, _bus.Id, Departure(2, 9))).EnsureSuccessStatusCode();
         }
 
-        // 1 sefer + 30 koltuk = 31 INSERT; satır başına bir gidiş-dönüş olsaydı 31+ komut görülürdü.
-        // Beklenen: güzergâh, otobüs+koltuklar, kilit, çakışma denetimi, toplu INSERT, yanıt için okuma.
+        // 1 trip + 30 seats = 31 INSERTs; with one round trip per row, 31+ commands would be seen.
+        // Expected: route, bus+seats, lock, overlap check, bulk INSERT, read for the response.
         var commands = counter.Commands;
         Assert.InRange(commands.Count, 1, 10);
         Assert.Equal(30, await QueryDbAsync(db => db.TripSeats.CountAsync(s => db.Trips.Any(t => t.Id == s.TripId && t.RouteId == _routeId), Ct)));
@@ -96,11 +96,11 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         Assert.All(new[] { inside, straddlingStart, sameDeparture }, r => Assert.Equal(HttpStatusCode.Conflict, r.StatusCode));
         Assert.Equal("trip.bus_overlap", await ProblemCodeAsync(inside));
 
-        // Tam varış anında başlayan sefer çakışmaz ([kalkış, varış) yarı açık aralık); başka otobüs de serbesttir.
+        // A trip starting exactly at the arrival instant does not overlap ([departure, arrival) half-open interval); another bus is free too.
         await CreateTripAsync(Admin, _routeId, _bus.Id, first.ArrivalAt);
         await CreateTripAsync(Admin, _routeId, otherBus.Id, Departure(2, 12));
 
-        // İptal edilen sefer otobüsü serbest bırakır.
+        // A cancelled trip frees the bus.
         (await Admin.PostAsync($"/api/admin/trips/{first.Id}/cancel", null, Ct)).EnsureSuccessStatusCode();
         await CreateTripAsync(Admin, _routeId, _bus.Id, Departure(2, 8));
     }
@@ -110,8 +110,8 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
     {
         await ArrangeAsync();
 
-        // 12 istek aynı anda: hepsi aynı otobüs, hepsi birbiriyle çakışan saatler (09:00, 09:05, 09:10...).
-        // Kilit olmasaydı birkaçı "çakışma yok" görüp aynı anda INSERT ederdi.
+        // 12 requests at once: all the same bus, all with mutually overlapping times (09:00, 09:05, 09:10...).
+        // Without the lock, several would see "no overlap" and INSERT at the same time.
         var responses = await Task.WhenAll(Enumerable.Range(0, 12).Select(i =>
             PostTripAsync(Factory.CreateClientAs(Roles.Admin), _routeId, _bus.Id, Departure(2, 9, i * 5))));
 
@@ -141,7 +141,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         Assert.Equal(HttpStatusCode.BadRequest, zeroPrice.StatusCode);
         Assert.Equal(HttpStatusCode.BadRequest, noTimeZone.StatusCode);
 
-        // Pasif otobüse sefer planlanamaz.
+        // A trip cannot be scheduled on an inactive bus.
         (await Admin.PutAsJsonAsync($"/api/admin/buses/{_bus.Id}", new { plateNumber = _bus.PlateNumber, model = _bus.Model, isActive = false, rowVersion = _bus.RowVersion }, Ct)).EnsureSuccessStatusCode();
         var inactiveBus = await PostTripAsync(Admin, _routeId, _bus.Id, Departure(2, 9));
         Assert.Equal("trip.inactive_route_or_bus", await ProblemCodeAsync(inactiveBus));
@@ -181,7 +181,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
 
         var prices = await QueryDbAsync(db => db.TripSeats.AsNoTracking().Where(s => s.TripId == trip.Id).Select(s => new { s.Seat!.Number, s.Seat.IsSingle, s.Price }).ToListAsync(Ct));
 
-        // Satılmış 2 numara eski fiyatında kalır; diğerleri 50 TL artar, tekli farkı (80) korunur.
+        // Sold seat number 2 keeps its old price; the others go up by 50 TL, the single-seat surcharge (80) is preserved.
         Assert.Equal(400, prices.Single(p => p.Number == 2).Price);
         Assert.All(prices.Where(p => p.Number != 2 && !p.IsSingle), p => Assert.Equal(450, p.Price));
         Assert.All(prices.Where(p => p.IsSingle), p => Assert.Equal(530, p.Price));
@@ -199,7 +199,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
 
         Assert.Equal(HttpStatusCode.Conflict, overlap.StatusCode);
         Assert.Equal("trip.bus_overlap", await ProblemCodeAsync(overlap));
-        Assert.Equal(HttpStatusCode.OK, ownSlot.StatusCode); // kendi eski aralığıyla çakışma sayılmaz
+        Assert.Equal(HttpStatusCode.OK, ownSlot.StatusCode); // overlapping its own old slot does not count
 
         (await Admin.PostAsync($"/api/admin/trips/{morning.Id}/cancel", null, Ct)).EnsureSuccessStatusCode();
         var cancelledEdit = await Admin.PutAsJsonAsync($"/api/admin/trips/{morning.Id}", new { departureAt = Departure(2, 7), basePrice = 400, rowVersion = morning.RowVersion }, Ct);
@@ -214,9 +214,9 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         await ArrangeAsync();
         var trip = await CreateTripAsync(Admin, _routeId, _bus.Id, Departure(2, 9), basePrice: 400);
 
-        // Yarışı belirlenimli kurmak için: güncelleme koltukları okuduktan SONRA, kaydetmeden hemen ÖNCE başka bir
-        // bağlantı bir koltuğu satılmış yapar (bir yolcunun o anda satın alması). Koltuk satırının RowVersion'ı
-        // değiştiği için güncellemenin UPDATE'i 0 satır etkiler → DbUpdateConcurrencyException → 409.
+        // To set up the race deterministically: AFTER the update reads the seats and right BEFORE it saves, another
+        // connection marks a seat as sold (a passenger buying at that moment). Because the seat row's RowVersion
+        // changed, the update's UPDATE affects 0 rows → DbUpdateConcurrencyException → 409.
         var race = new RunOnceBeforeSave(() => SetSeatStatusAsync(trip.Id, seatNumber: 5, TripSeatStatus.Sold));
 
         using var racingFactory = Factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
@@ -224,21 +224,21 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         using var client = racingFactory.CreateClient();
         client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", Factory.Jwt.Create(Guid.NewGuid(), [Roles.Admin]));
 
-        // İstemciyi oluşturmak uygulamayı başlatır (seed de SaveChanges çağırır); kanca ancak şimdi kurulur.
+        // Creating the client starts the application (the seed calls SaveChanges too); the hook is armed only now.
         race.Arm();
         var response = await client.PutAsJsonAsync($"/api/admin/trips/{trip.Id}", new { departureAt = Departure(3, 9), basePrice = 500, rowVersion = trip.RowVersion }, Ct);
 
         Assert.Equal(HttpStatusCode.Conflict, response.StatusCode);
         Assert.Equal("concurrency.conflict", await ProblemCodeAsync(response));
 
-        // Transaction geri alındı: ne kalkış ne fiyat değişti; yolcunun satın alması duruyor.
+        // The transaction was rolled back: neither the departure nor the price changed; the passenger's purchase stands.
         var after = await Admin.GetFromJsonAsync<AdminTripDto>($"/api/admin/trips/{trip.Id}", Json, Ct);
         Assert.Equal(trip.DepartureAt, after!.DepartureAt);
         Assert.Equal(400, after.BasePrice);
         Assert.Equal(1, after.SoldSeats);
         Assert.Equal(30, await QueryDbAsync(db => db.TripSeats.CountAsync(s => s.TripId == trip.Id && s.Price == 400, Ct)));
 
-        // Yeniden denenince başarılı olur. Seferin kendi satırı geri alındığı için sürümü değişmedi.
+        // It succeeds when retried. The trip's own row was rolled back, so its version did not change.
         Assert.Equal(trip.RowVersion, after.RowVersion);
         var retry = await Admin.PutAsJsonAsync($"/api/admin/trips/{trip.Id}", new { departureAt = Departure(3, 9), basePrice = 500, rowVersion = after.RowVersion }, Ct);
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
@@ -266,7 +266,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         Assert.Equal("trip.has_sold_seats", await ProblemCodeAsync(deleteSold));
         Assert.Equal(HttpStatusCode.Conflict, deleteHeld.StatusCode);
 
-        // Satışı olan sefer iptal edilir: satır ve koltuk kayıtları kalır, durum değişir.
+        // A trip with sales is cancelled: the row and seat records remain, the status changes.
         var cancel = await PoyrazAdmin.PostAsync($"/api/admin/trips/{sold.Id}/cancel", null, Ct);
         var cancelled = (await cancel.Content.ReadFromJsonAsync<AdminTripDto>(Json, Ct))!;
 
@@ -304,7 +304,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         await ArrangeAsync();
         var day = Today.AddDays(2);
 
-        // 01:30 Türkiye = bir önceki günün 22:30'u UTC. Sefer, Türkiye takvimine göre "day" gününün gece seferidir.
+        // 01:30 Türkiye = 22:30 UTC of the previous day. By the Türkiye calendar, the trip is the night trip of day "day".
         var trip = await CreateTripAsync(Admin, _routeId, _bus.Id, Departure(2, 1, 30), basePrice: 380, singleSeatSurcharge: 60);
         var anonymous = Factory.CreateAnonymousClient();
 
@@ -322,7 +322,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         Assert.Empty(morning.Items);
         Assert.Empty(previousDay.Items);
 
-        // Ara durak (Konya) uçtan uca arama sonucu değildir.
+        // The intermediate stop (Konya) is not an end-to-end search result.
         Assert.Empty((await anonymous.SearchAsync(SearchUrl("adana", "konya", day))).Items);
     }
 
@@ -334,17 +334,17 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         var trip = await CreateTripAsync(Admin, _routeId, _bus.Id, Departure(2, 9));
         var anonymous = Factory.CreateAnonymousClient();
 
-        // 2+1: 1 numara tekli+cam, 2 koridor, 3 cam; 4 numara (2. sıra) tekli+cam.
+        // 2+1: number 1 is single+window, 2 aisle, 3 window; number 4 (row 2) is single+window.
         await SetSeatStatusAsync(trip.Id, 1, TripSeatStatus.Sold);
         await SetSeatStatusAsync(trip.Id, 2, TripSeatStatus.Held, DateTime.UtcNow.AddMinutes(10));
-        await SetSeatStatusAsync(trip.Id, 4, TripSeatStatus.Held, DateTime.UtcNow.AddMinutes(-1)); // süresi dolmuş tutma
+        await SetSeatStatusAsync(trip.Id, 4, TripSeatStatus.Held, DateTime.UtcNow.AddMinutes(-1)); // expired hold
 
         var found = Assert.Single((await anonymous.SearchAsync(SearchUrl("Adana", "Bursa", day))).Items);
 
         Assert.Equal(30, found.TotalSeats);
-        Assert.Equal(28, found.AvailableSeats);        // 1 satıldı, 2 tutuluyor; 4'ün tutması dolduğu için boş sayılır
-        Assert.Equal(19, found.AvailableWindowSeats);  // 20 cam kenarından 1 numara gitti
-        Assert.Equal(9, found.AvailableSingleSeats);   // 10 tekliden 1 numara gitti
+        Assert.Equal(28, found.AvailableSeats);        // 1 is sold, 2 is held; 4 counts as free because its hold has expired
+        Assert.Equal(19, found.AvailableWindowSeats);  // of the 20 window seats, number 1 is gone
+        Assert.Equal(9, found.AvailableSingleSeats);   // of the 10 single seats, number 1 is gone
 
         var seats = (await anonymous.GetFromJsonAsync<List<TripSeatDto>>($"/api/trips/{trip.Id}/seats", Json, Ct))!;
         var available = await anonymous.GetFromJsonAsync<List<TripSeatDto>>($"/api/trips/{trip.Id}/seats?availableOnly=true", Json, Ct);
@@ -357,7 +357,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
         Assert.DoesNotContain(available, s => s.Number is 1 or 2);
         Assert.Equal(found.AvailableWindowSeats, availableWindow!.Count);
 
-        // İptal edilen sefer aramada görünmez; ayrıntısı durumuyla okunabilir.
+        // A cancelled trip does not appear in search; its detail can still be read with its status.
         (await Admin.PostAsync($"/api/admin/trips/{trip.Id}/cancel", null, Ct)).EnsureSuccessStatusCode();
         Assert.Empty((await anonymous.SearchAsync(SearchUrl("Adana", "Bursa", day))).Items);
         Assert.Equal(TripStatus.Cancelled, (await anonymous.GetFromJsonAsync<TripDetailDto>($"/api/trips/{trip.Id}", Json, Ct))!.Status);
@@ -368,7 +368,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
 
     private static string TurkeyLocalIso(DateOnly date, string time) => $"{Iso(date)}T{time}:00+03:00";
 
-    /// <summary>Kurulduktan (Arm) sonraki ilk SaveChanges'ten hemen önce verilen işi bir kez çalıştırır (eşzamanlı bir işlemi taklit eder).</summary>
+    /// <summary>Runs the given work once, right before the first SaveChanges after being armed (Arm); mimics a concurrent operation.</summary>
     private sealed class RunOnceBeforeSave(Func<Task> action) : SaveChangesInterceptor
     {
         private int _armed;
@@ -380,7 +380,7 @@ public sealed class AdminTripTests(TripWiseApiFactory factory) : AdminTestBase(f
             InterceptionResult<int> result,
             CancellationToken cancellationToken = default)
         {
-            // Interlocked.Exchange: "değeri değiştir ve eskisini ver" işlemini bölünmez (atomik) yapar; iş bir kez çalışır.
+            // Interlocked.Exchange: makes the "swap the value and return the old one" operation indivisible (atomic); the work runs once.
             if (Interlocked.Exchange(ref _armed, 0) == 1)
             {
                 await action();

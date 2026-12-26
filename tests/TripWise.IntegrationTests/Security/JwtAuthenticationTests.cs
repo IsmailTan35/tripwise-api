@@ -5,7 +5,7 @@ using TripWise.IntegrationTests.Infrastructure;
 
 namespace TripWise.IntegrationTests.Security;
 
-/// <summary>JWT doğrulaması, politikalar ve ICurrentUser; test derlemesindeki yoklama uç noktaları üzerinden.</summary>
+/// <summary>JWT validation, policies and ICurrentUser; through the probe endpoints in the test assembly.</summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class JwtAuthenticationTests(TripWiseApiFactory factory)
 {

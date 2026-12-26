@@ -11,24 +11,24 @@ using TripWise.Domain.Reservations;
 namespace TripWise.Application.Features.Assistant;
 
 /// <summary>
-/// Asistanın hazırladığı taslağın kullanıcı tarafından onaylanması. Bu adımı model çağıramaz: bir araç değildir,
-/// yalnızca kullanıcının kendi oturumuyla yaptığı HTTP isteğinden (<c>POST /api/assistant/drafts/{id}/confirm</c>)
-/// gelir. Yetki sınırı istemde değil buradadır.
+/// Confirmation by the user of a draft prepared by the assistant. The model cannot invoke this step: it is not a tool,
+/// it comes only from an HTTP request made with the user's own session (<c>POST /api/assistant/drafts/{id}/confirm</c>).
+/// The authorization boundary is here, not in the prompt.
 /// </summary>
 public interface IAssistantDraftService
 {
     /// <summary>
-    /// Taslağa yolcuları yazar ve ödeme bekleyen duruma geçirir; ödeme normal <c>POST /api/reservations/{id}/payments</c>
-    /// uç noktasından yapılır. Hatalar: <c>assistant.draft_not_found</c> (404: taslak yok, başkasının ya da asistan
-    /// kaynaklı değil) ve <see cref="IReservationService.ConfirmAsync"/> hatalarının tümü.
+    /// Writes the passengers to the draft and moves it to the awaiting-payment state; payment is made through the regular
+    /// <c>POST /api/reservations/{id}/payments</c> endpoint. Errors: <c>assistant.draft_not_found</c> (404: no such draft,
+    /// someone else's, or not created by the assistant) and all <see cref="IReservationService.ConfirmAsync"/> errors.
     /// </summary>
     Task<Result<ReservationDto>> ConfirmAsync(Guid draftId, ConfirmReservationRequest request, CancellationToken cancellationToken);
 }
 
 /// <summary>
-/// İnce sarmalayıcı: onay kuralları (süre, yolcu-koltuk eşleşmesi, durum geçişi) <see cref="IReservationService"/>
-/// içindedir ve burada yinelenmez. Eklenen tek şey kapsam denetimidir: kayıt çağıranın olmalı ve asistan
-/// tarafından oluşturulmuş olmalıdır.
+/// Thin wrapper: the confirmation rules (expiry, passenger-seat matching, state transition) live in
+/// <see cref="IReservationService"/> and are not repeated here. The only thing added is the scope check: the record
+/// must belong to the caller and must have been created by the assistant.
 /// </summary>
 internal sealed class AssistantDraftService(
     IApplicationDbContext db,
@@ -39,8 +39,8 @@ internal sealed class AssistantDraftService(
     {
         var userId = currentUser.RequireUserId();
 
-        // Üç koşul tek sorguda: başkasının taslağı, web'den açılmış rezervasyon ve var olmayan kimlik aynı 404'ü
-        // verir; kimliğin var olduğu bilgisi sızmaz.
+        // Three conditions in one query: someone else's draft, a reservation opened from the web and a non-existent id
+        // all yield the same 404; whether the id exists does not leak.
         var isAssistantDraftOfCaller = await db.Reservations
             .AsNoTracking()
             .AnyAsync(r => r.Id == draftId && r.UserId == userId && r.Source == ReservationSource.Assistant, cancellationToken);

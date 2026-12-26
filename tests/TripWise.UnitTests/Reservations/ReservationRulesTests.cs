@@ -36,7 +36,7 @@ public sealed class ReservationRulesTests
     [InlineData(ReservationStatus.Cancelled)]
     public void Closed_reservations_keep_their_status(ReservationStatus stored)
     {
-        // Kesinleşmiş ve iptal edilmiş rezervasyonda ExpiresAt boştur.
+        // On a confirmed and on a cancelled reservation ExpiresAt is empty.
         Assert.Equal(stored, ReservationReader.WithEffectiveStatus(Dto(stored, expiresAt: null), Now).Status);
     }
 

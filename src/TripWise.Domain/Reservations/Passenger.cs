@@ -2,7 +2,7 @@ using TripWise.Domain.Common;
 
 namespace TripWise.Domain.Reservations;
 
-/// <summary>Bilette adı geçen yolcu. Hesap sahibinden farklı olabilir (ör. aile üyesi).</summary>
+/// <summary>The passenger named on the ticket. May differ from the account owner (e.g. a family member).</summary>
 public sealed class Passenger : Entity
 {
     private Passenger()
@@ -19,7 +19,7 @@ public sealed class Passenger : Entity
         BirthDate = birthDate;
     }
 
-    /// <summary>Yolcu kaydını oluşturan hesap; misafir akışı için boş olabilir.</summary>
+    /// <summary>The account that created the passenger record; may be empty for the guest flow.</summary>
     public Guid? UserId { get; private set; }
 
     public string FirstName { get; private set; } = null!;
@@ -28,7 +28,7 @@ public sealed class Passenger : Entity
 
     public Gender Gender { get; private set; }
 
-    /// <summary>T.C. kimlik ya da pasaport numarası (isteğe bağlı).</summary>
+    /// <summary>Turkish national ID or passport number (optional).</summary>
     public string? IdentityNumber { get; private set; }
 
     public DateOnly? BirthDate { get; private set; }

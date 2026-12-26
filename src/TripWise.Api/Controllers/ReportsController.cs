@@ -6,15 +6,15 @@ using TripWise.Application.Features.Reports;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Raporlar (firma yöneticisi ve admin).</summary>
+/// <summary>Reports (company admin and admin).</summary>
 [Route("api/reports")]
 [Tags("Reports")]
 [Authorize(Policy = Policies.CompanyStaff)]
 public sealed class ReportsController(IRouteOccupancyReportService occupancy) : ApiControllerBase
 {
     /// <summary>
-    /// Güzergâh bazında doluluk: sefer sayısı, toplam ve satılan koltuk, doluluk oranı, gelir. Veri
-    /// <c>usp_GetRouteOccupancyReport</c> stored procedure'ünden gelir. CompanyAdmin yalnızca kendi firmasını görür.
+    /// Occupancy per route: trip count, total and sold seats, occupancy rate, revenue. The data comes from the
+    /// <c>usp_GetRouteOccupancyReport</c> stored procedure. A CompanyAdmin sees only their own company.
     /// </summary>
     [HttpGet("route-occupancy")]
     [ProducesResponseType<IReadOnlyList<RouteOccupancyRow>>(StatusCodes.Status200OK)]

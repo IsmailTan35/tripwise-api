@@ -7,10 +7,10 @@ using TripWise.Application.Features.Knowledge;
 namespace TripWise.Infrastructure.Knowledge;
 
 /// <summary>
-/// <c>Knowledge:IngestOnStartup</c> açıksa belgeleri API açılırken içe aktarır. Arka planda çalışır: Ollama kapalı
-/// ya da yavaş olsa bile API açılır ve istek kabul eder; içe aktarma başarısız olursa yalnızca günlüğe yazılır.
+/// If <c>Knowledge:IngestOnStartup</c> is on, ingests the documents while the API starts. Runs in the background: the
+/// API starts and accepts requests even if Ollama is down or slow; if ingestion fails it is only logged.
 /// </summary>
-// BackgroundService: uygulama başlarken ExecuteAsync'i çağıran, uygulama kapanırken iptal eden taban sınıf.
+// BackgroundService: the base class that calls ExecuteAsync when the application starts and cancels it on shutdown.
 internal sealed partial class KnowledgeStartupIngestion(
     IServiceScopeFactory scopeFactory,
     IOptions<KnowledgeOptions> options,
@@ -23,12 +23,12 @@ internal sealed partial class KnowledgeStartupIngestion(
             return;
         }
 
-        // Açılışı bekletmemek için hemen arka plana geçilir.
+        // Switch to the background right away so startup is not held up.
         await Task.Yield();
 
         try
         {
-            // Servis scoped (DbContext kullanıyor); tekil (singleton) bir arka plan servisi onu kendi açtığı kapsamdan alır.
+            // The service is scoped (it uses DbContext); a singleton background service resolves it from a scope it opens itself.
             await using var scope = scopeFactory.CreateAsyncScope();
             var ingestion = scope.ServiceProvider.GetRequiredService<IKnowledgeIngestionService>();
             var result = await ingestion.IngestAsync(stoppingToken);
@@ -40,9 +40,9 @@ internal sealed partial class KnowledgeStartupIngestion(
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Uygulama kapanıyor.
+            // The application is shutting down.
         }
-#pragma warning disable CA1031 // Arka plan işi hiçbir hatayla uygulamayı düşürmemeli; hata günlüğe yazılır.
+#pragma warning disable CA1031 // A background job must not bring the application down on any error; the error is logged.
         catch (Exception exception)
 #pragma warning restore CA1031
         {

@@ -9,8 +9,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Observability;
 
 /// <summary>
-/// Özel metrikler gerçek akışta doğru yerde ve doğru etiketle artıyor mu? Ölçümler, OpenTelemetry'nin de kullandığı
-/// <see cref="MeterListener"/> ile süreç içinde dinlenir (dışa aktarıcı ya da Grafana gerekmez).
+/// Do the custom metrics increase at the right place and with the right tag in the real flow? The measurements are listened to
+/// in-process with <see cref="MeterListener"/>, which OpenTelemetry also uses (no exporter or Grafana needed).
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class BookingMetricsTests(TripWiseApiFactory factory) : OutboxTestBase(factory)
@@ -24,14 +24,14 @@ public sealed class BookingMetricsTests(TripWiseApiFactory factory) : OutboxTest
 
         using var metrics = new MetricRecorder();
 
-        // İki koltuk tutulur; rakip aynı koltuğu ister ve 409 alır.
+        // Two seats are held; a rival asks for the same seat and gets 409.
         var pending = await HoldAndConfirmAsync(traveller.Client, tripId, 1, 2);
         Assert.Equal(HttpStatusCode.Conflict, (await PostHoldAsync(rival.Client, tripId, 2, 3)).StatusCode);
 
         Assert.Equal(2, metrics.Sum("tripwise.seats.held", ("source", "web")));
         Assert.Equal(1, metrics.Sum("tripwise.seat_holds.conflicts", ("reason", "seat_unavailable")));
 
-        // Reddedilen kart, yanıt vermeyen sağlayıcı, başarılı ödeme ve aynı anahtarla yeniden oynatma.
+        // Declined card, unresponsive provider, successful payment and a replay with the same key.
         Assert.Equal(HttpStatusCode.PaymentRequired, (await PostPaymentAsync(traveller.Client, pending.Id, NewKey(), Card(FakeCards.Declined))).StatusCode);
         Assert.Equal(HttpStatusCode.ServiceUnavailable, (await PostPaymentAsync(traveller.Client, pending.Id, NewKey(), Card(FakeCards.Timeout))).StatusCode);
 
@@ -39,7 +39,7 @@ public sealed class BookingMetricsTests(TripWiseApiFactory factory) : OutboxTest
         await PayAsync(traveller.Client, pending.Id, key);
         Assert.Equal(HttpStatusCode.OK, (await PostPaymentAsync(traveller.Client, pending.Id, key)).StatusCode);
 
-        // Zaten ödenmiş rezervasyon için yeni anahtarla istek: tahsilata gitmeden reddedilir.
+        // A request with a new key for an already paid reservation: rejected without going to charge.
         Assert.Equal(HttpStatusCode.Conflict, (await PostPaymentAsync(traveller.Client, pending.Id, NewKey())).StatusCode);
 
         Assert.Equal(1, metrics.Sum("tripwise.payments", ("outcome", "declined")));
@@ -48,13 +48,13 @@ public sealed class BookingMetricsTests(TripWiseApiFactory factory) : OutboxTest
         Assert.Equal(1, metrics.Sum("tripwise.payments", ("outcome", "rejected")));
         Assert.Equal(1, metrics.Sum("tripwise.payments.idempotent_replays"));
 
-        // Yeniden oynatılan yanıt yeni bir ödeme sonucu sayılmaz: toplam deneme 4, 5 değil.
+        // A replayed response does not count as a new payment outcome: 4 attempts in total, not 5.
         Assert.Equal(4, metrics.Sum("tripwise.payments"));
 
-        // Sağlayıcıya üç çağrı gitti (ret, zaman aşımı, başarı); her birinin süresi ölçüldü.
+        // Three calls went to the provider (decline, timeout, success); the duration of each was measured.
         Assert.Equal(3, metrics.Count("tripwise.payments.gateway.duration"));
 
-        // İptal: iki satılmış koltuk bırakılır.
+        // Cancellation: two sold seats are released.
         Assert.Equal(HttpStatusCode.OK, (await traveller.Client.PostAsync($"/api/reservations/{pending.Id}/cancel", null, Ct)).StatusCode);
         Assert.Equal(2, metrics.Sum("tripwise.seats.released", ("reason", "cancelled")));
     }
@@ -78,12 +78,12 @@ public sealed class BookingMetricsTests(TripWiseApiFactory factory) : OutboxTest
         Assert.Equal(1, metrics.Sum("tripwise.outbox.messages", ("type", "ticket.issued"), ("outcome", "sent")));
         Assert.Equal(0, metrics.Sum("tripwise.outbox.messages", ("outcome", "failed")));
 
-        // Gecikme: mesajın yazılmasından gönderilmesine kadar geçen süre (saniye), gönderilen mesaj başına bir ölçüm.
+        // Lag: the time from the message being written until it is sent (seconds), one measurement per sent message.
         var lag = Assert.Single(metrics.Values("tripwise.outbox.delivery.lag"));
         Assert.InRange(lag, 0, 60);
     }
 
-    /// <summary>"TripWise" ölçerinin ölçümlerini toplar; testin başında oluşturulur, böylece yalnızca testin ürettiği farkı görür.</summary>
+    /// <summary>Collects the measurements of the "TripWise" meter; created at the start of the test, so it sees only the delta the test produces.</summary>
     private sealed class MetricRecorder : IDisposable
     {
         private readonly MeterListener _listener = new();
@@ -93,7 +93,7 @@ public sealed class BookingMetricsTests(TripWiseApiFactory factory) : OutboxTest
         {
             _listener.InstrumentPublished = (instrument, listener) =>
             {
-                // Gözlemlenebilir ölçerler (kuyruk boyu) itilmez, sorulur; burada yalnızca sayaç ve histogramlar dinlenir.
+                // Observable instruments (queue length) are not pushed, they are polled; here only counters and histograms are listened to.
                 if (instrument.Meter.Name == TripWiseTelemetry.SourceName && !instrument.IsObservable)
                 {
                     listener.EnableMeasurementEvents(instrument);

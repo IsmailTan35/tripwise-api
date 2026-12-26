@@ -2,7 +2,7 @@ using TripWise.Domain.Common;
 
 namespace TripWise.Domain.Assistant;
 
-/// <summary>Kullanıcının asistanla yaptığı bir sohbet.</summary>
+/// <summary>A conversation between the user and the assistant.</summary>
 public sealed class AssistantConversation : Entity
 {
     private readonly List<AssistantMessage> _messages = [];

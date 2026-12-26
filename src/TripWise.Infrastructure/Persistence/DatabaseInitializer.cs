@@ -6,7 +6,7 @@ using TripWise.Infrastructure.Persistence.Seed;
 
 namespace TripWise.Infrastructure.Persistence;
 
-/// <summary>Açılışta veritabanını hazırlar: bekleyen migration'ları uygular, ardından örnek veriyi ekler.</summary>
+/// <summary>Prepares the database at startup: applies pending migrations, then adds the sample data.</summary>
 public sealed partial class DatabaseInitializer(
     TripWiseDbContext db,
     DatabaseSeeder seeder,
@@ -18,8 +18,8 @@ public sealed partial class DatabaseInitializer(
     {
         if (databaseOptions.Value.MigrateOnStartup)
         {
-            // MigrateAsync, veritabanı yoksa oluşturur ve __EFMigrationsHistory tablosunda olmayan
-            // migration'ları sırayla çalıştırır. Zaten güncelse hiçbir şey yapmaz.
+            // MigrateAsync creates the database if it does not exist and runs, in order, the migrations
+            // missing from the __EFMigrationsHistory table. If already up to date it does nothing.
             await db.Database.MigrateAsync(cancellationToken);
             LogMigrated(logger);
         }
@@ -36,10 +36,10 @@ public sealed partial class DatabaseInitializer(
 
 public static class DatabaseInitializerExtensions
 {
-    /// <summary>Program.cs'ten çağrılır. Scoped servisler için kısa ömürlü bir kapsam açar.</summary>
+    /// <summary>Called from Program.cs. Opens a short-lived scope for the scoped services.</summary>
     public static async Task InitializeDatabaseAsync(this IServiceProvider services, CancellationToken cancellationToken = default)
     {
-        // "await using": kapsam, blok bitince asenkron olarak kapatılır (TypeScript'teki "await using" ile aynı fikir).
+        // "await using": the scope is disposed asynchronously when the block ends (same idea as "await using" in TypeScript).
         await using var scope = services.CreateAsyncScope();
         await scope.ServiceProvider.GetRequiredService<DatabaseInitializer>().InitializeAsync(cancellationToken);
     }

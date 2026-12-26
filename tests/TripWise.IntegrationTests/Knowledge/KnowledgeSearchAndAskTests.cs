@@ -7,9 +7,9 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Knowledge;
 
 /// <summary>
-/// Arama ve cevap uç noktaları: gerçek SQL Server'da <c>VECTOR_DISTANCE</c>, sahte gömme ve sahte sohbet modeliyle.
-/// Sahte gömme kelime örtüşmesine dayandığı için sorular belgedeki kelimelerle yazılmıştır; anlamsal isabet
-/// gerçek modelle değerlendirme çalıştırıcısında ölçülür.
+/// Search and answer endpoints: <c>VECTOR_DISTANCE</c> on real SQL Server, with the fake embedding and the fake chat model.
+/// Because the fake embedding relies on word overlap, the questions are written with words from the document; semantic
+/// accuracy is measured with the real model in the evaluation runner.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class KnowledgeSearchAndAskTests(TripWiseApiFactory factory) : IAsyncLifetime
@@ -17,7 +17,7 @@ public sealed class KnowledgeSearchAndAskTests(TripWiseApiFactory factory) : IAs
     private const string SearchUrl = "/api/knowledge/search";
     private const string AskUrl = "/api/knowledge/ask";
 
-    // Sahte gömmede ilgisiz soru 0, ilgili soru 0,3 üstü benzerlik verir; eşik ikisinin arasındadır.
+    // With the fake embedding an unrelated question gives a similarity of 0 and a related one above 0.3; the threshold sits between the two.
     private static readonly Dictionary<string, string> Settings = new() { ["Knowledge:MinSimilarity"] = "0.2" };
 
     private readonly KnowledgeTestHost _host = new(factory, Settings);
@@ -66,7 +66,7 @@ public sealed class KnowledgeSearchAndAskTests(TripWiseApiFactory factory) : IAs
         Assert.True(result.IsAnswerable);
         Assert.InRange(top.Similarity, 0.2, 1.0);
 
-        // Sonuçlar benzerliğe göre azalan sıradadır.
+        // The results are in descending order of similarity.
         Assert.Equal(result.Hits.Select(h => h.Similarity).OrderByDescending(s => s), result.Hits.Select(h => h.Similarity));
     }
 
@@ -77,7 +77,7 @@ public sealed class KnowledgeSearchAndAskTests(TripWiseApiFactory factory) : IAs
     [InlineData("tripwise", new[] { "tripwise" })]
     public async Task Company_filter_returns_only_that_company_and_platform_documents(string company, string[] allowed)
     {
-        // Her firmanın belgesinde geçen genel bir soru: süzgeç olmasa üç firmadan da parça gelirdi.
+        // A general question that appears in every company's document: without the filter, chunks would come from all three companies.
         var result = await SearchAsync("ücretsiz bagaj hakkı kaç kg, iptal kesinti oranı, rezervasyon ödeme", company, topK: 20);
 
         Assert.NotEmpty(result.Hits);
@@ -148,7 +148,7 @@ public sealed class KnowledgeSearchAndAskTests(TripWiseApiFactory factory) : IAs
         Assert.Equal(3, result!.Hits.Count);
         Assert.Equal(("ege-yildizi-bagaj.md", "Bisiklet ve büyük eşya"), (result.Hits[0].FileName, result.Hits[0].Section));
 
-        // Hibritte sıralama puanı RRF'dir (en çok 2/61); benzerlik ayrıca döner.
+        // In hybrid mode the ranking score is RRF (at most 2/61); the similarity is returned separately.
         Assert.InRange(result.Hits[0].Score, 0.0, 2.0 / 61);
         Assert.InRange(result.Hits[0].Similarity, 0.0, 1.0);
     }
@@ -171,7 +171,7 @@ public sealed class KnowledgeSearchAndAskTests(TripWiseApiFactory factory) : IAs
         Assert.Equal("fake-chat", answer.Diagnostics.Model);
         Assert.Null(answer.Diagnostics.RefusedBy);
 
-        // Modele giden istem: numaralı kaynaklar, soru ve sonda dil hatırlatması; çıktı JSON şemasına kısıtlı.
+        // The prompt sent to the model: numbered sources, the question and a language reminder at the end; the output is constrained to a JSON schema.
         var user = Assert.Single(_host.Chat.Calls)[1].Text;
         Assert.Contains("[1] Poyraz Turizm Bagaj Politikası - Ücretsiz bagaj hakkı", user, StringComparison.Ordinal);
         Assert.Contains("30 kg", user, StringComparison.Ordinal);
@@ -202,7 +202,7 @@ public sealed class KnowledgeSearchAndAskTests(TripWiseApiFactory factory) : IAs
 
         Assert.False(answer.Answered);
         Assert.Empty(answer.Sources);
-        // Modelin kendi cümlesi değil, sabit reddetme metni döner.
+        // The fixed refusal text is returned, not the model's own sentence.
         Assert.StartsWith("Bu konuda elimdeki belgelerde bilgi yok", answer.Answer, StringComparison.Ordinal);
         Assert.Equal("model", answer.Diagnostics.RefusedBy);
         Assert.Single(_host.Chat.Calls);

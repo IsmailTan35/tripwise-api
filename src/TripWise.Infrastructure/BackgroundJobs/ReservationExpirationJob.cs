@@ -5,31 +5,32 @@ using TripWise.Application.Features.Reservations;
 
 namespace TripWise.Infrastructure.BackgroundJobs;
 
-/// <summary>Süresi dolan tutmaları bırakan işin ayarları (<c>Jobs:ReservationExpiration</c>).</summary>
+/// <summary>Settings of the job that releases expired holds (<c>Jobs:ReservationExpiration</c>).</summary>
 public sealed class ReservationExpirationJobOptions
 {
     public const string SectionName = "Jobs:ReservationExpiration";
 
     public bool Enabled { get; init; } = true;
 
-    /// <summary>Tur aralığı (<c>hh:mm:ss</c>). Süresi dolan bir rezervasyon en geç bu kadar sonra <c>Expired</c> olur.</summary>
+    /// <summary>Round interval (<c>hh:mm:ss</c>). An expired reservation becomes <c>Expired</c> after at most this long.</summary>
     public TimeSpan Interval { get; init; } = TimeSpan.FromSeconds(30);
 
-    /// <summary>Bir turda kapatılan en çok rezervasyon.</summary>
+    /// <summary>Maximum number of reservations closed in one round.</summary>
     public int BatchSize { get; init; } = 100;
 }
 
 /// <summary>
-/// Süresi dolan taslak ve ödeme bekleyen rezervasyonları kapatır, koltuklarını bırakır. İş mantığı Application'daki
-/// <see cref="IReservationExpirationService"/> içindedir; bu sınıf yalnızca onu düzenli çağırır.
+/// Closes expired draft and payment-pending reservations and releases their seats. The business logic lives in
+/// <see cref="IReservationExpirationService"/> in Application; this class only calls it periodically.
 /// </summary>
 /// <remarks>
-/// <b>Birden çok API kopyası.</b> Her kopya bu işi çalıştırır ve aralarında kilit ya da lider seçimi yoktur. Bu
-/// bilinçli bir seçimdir: iki kopyanın aynı rezervasyonu aynı anda kapatmaya çalışması <b>zararsızdır</b>. Servis
-/// her rezervasyonu ayrı <c>SaveChanges</c> ile, <c>RowVersion</c> koşuluyla yazar; ilk yazan kazanır, ikincisi
-/// <c>DbUpdateConcurrencyException</c> alıp o rezervasyonu atlar. Koltuk iki kez bırakılmaz, sayaç iki kez artmaz.
-/// Ayrıca doğruluk bu işe hiç bağlı değildir: süresi geçmiş tutma okuma ve satışta zaten boş sayılır; iş yalnızca
-/// kayıtları toparlar. Gerekçe ve seçenekler: <c>docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md</c>.
+/// <b>Multiple API replicas.</b> Every replica runs this job and there is no lock or leader election between them.
+/// This is a deliberate choice: two replicas trying to close the same reservation at the same time is <b>harmless</b>.
+/// The service writes each reservation with a separate <c>SaveChanges</c> under a <c>RowVersion</c> condition; the first
+/// writer wins, the second gets <c>DbUpdateConcurrencyException</c> and skips that reservation. A seat is not released
+/// twice, a counter is not incremented twice. Moreover, correctness does not depend on this job at all: an expired hold
+/// already counts as free for reads and sales; the job only tidies up the records. Rationale and options:
+/// <c>docs/interview/10-arka-plan-isleri-ve-gozlemlenebilirlik.md</c>.
 /// </remarks>
 internal sealed partial class ReservationExpirationJob(
     IServiceScopeFactory scopeFactory,
@@ -58,7 +59,7 @@ internal sealed partial class ReservationExpirationJob(
             LogExpired(_logger, expired);
         }
 
-        // Tam parti geldiyse arkada bekleyen daha vardır; bir sonraki tiki beklemeden devam edilir.
+        // A full batch means more are waiting behind it; continue without waiting for the next tick.
         return expired >= batchSize;
     }
 

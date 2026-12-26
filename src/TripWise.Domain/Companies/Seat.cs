@@ -3,7 +3,7 @@ using TripWise.Domain.Common;
 namespace TripWise.Domain.Companies;
 
 /// <summary>
-/// Otobüsün fiziksel koltuğu. Seferden bağımsızdır; bir seferdeki durumu <c>TripSeat</c> tutar.
+/// A physical seat of the bus. Independent of trips; its state on a trip is held by <c>TripSeat</c>.
 /// </summary>
 public sealed class Seat : Entity
 {
@@ -23,16 +23,16 @@ public sealed class Seat : Entity
 
     public Guid BusId { get; private set; }
 
-    /// <summary>Yolcunun gördüğü koltuk numarası (1'den başlar).</summary>
+    /// <summary>The seat number the passenger sees (starts at 1).</summary>
     public int Number { get; private set; }
 
     public int Row { get; private set; }
 
-    /// <summary>Sıradaki konum, soldan sağa 1'den başlar.</summary>
+    /// <summary>Position in the row, left to right, starting at 1.</summary>
     public int Column { get; private set; }
 
     public bool IsWindow { get; private set; }
 
-    /// <summary>2+1 düzenindeki tekli koltuk mu?</summary>
+    /// <summary>Is this the single seat in a 2+1 layout?</summary>
     public bool IsSingle { get; private set; }
 }

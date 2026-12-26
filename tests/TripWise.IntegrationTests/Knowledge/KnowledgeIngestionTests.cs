@@ -9,8 +9,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Knowledge;
 
 /// <summary>
-/// İçe aktarma hattı gerçek SQL Server'a karşı, sahte (deterministik) gömme üreticisiyle: idempotentlik, değişen ve
-/// kaldırılan belge, bozuk belge ve yetki.
+/// The ingestion pipeline against real SQL Server, with the fake (deterministic) embedding generator: idempotency, changed and
+/// removed documents, broken documents and authorization.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsyncLifetime
@@ -58,7 +58,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
         Assert.Equal(poyrazId, document.CompanyId);
         Assert.Equal(64, document.ContentHash.Length);
 
-        // Belgedeki beş "##" bölümü, sırasıyla beş parça.
+        // The five "##" sections in the document, five chunks in order.
         Assert.Equal(
             ["İptal süreleri ve kesinti oranları", "Biletin açığa alınması", "Sefer değişikliği", "Firma kaynaklı iptal ve gecikme", "İadenin hesaba geçme süresi"],
             document.Chunks.OrderBy(c => c.Ordinal).Select(c => c.Section));
@@ -108,7 +108,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
         var embeddedAfterFirst = _host.Embedder.EmbeddedTexts.Count;
         var before = await SnapshotAsync();
 
-        // Bir kural değişir ve belgeye yeni bir bölüm eklenir.
+        // A rule changes and a new section is added to the document.
         var path = _host.PathOf("bozkir-sss.md");
         var text = (await File.ReadAllTextAsync(path, Ct)).Replace("en az 15 dakika önce", "en az 25 dakika önce", StringComparison.Ordinal);
         await File.WriteAllTextAsync(path, text + "\n## Yeni bölüm\n\nYeni eklenen kural.\n", Ct);
@@ -119,7 +119,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
         Assert.Equal(10, report.Unchanged);
         Assert.Equal("bozkir-sss.md", report.Documents.Single(d => d.Status == IngestionStatus.Updated).FileName);
 
-        // Yalnızca değişen belgenin parçaları yeniden gömüldü (dört eski bölüm + bir yeni).
+        // Only the chunks of the changed document were re-embedded (four old sections + one new).
         Assert.Equal(5, report.ChunksEmbedded);
         Assert.Equal(embeddedAfterFirst + 5, _host.Embedder.EmbeddedTexts.Count);
 
@@ -134,7 +134,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
         Assert.DoesNotContain(chunks, c => c.Content.Contains("15 dakika önce peronda", StringComparison.Ordinal));
         Assert.Equal("Yeni bölüm", chunks[^1].Section);
 
-        // Belge satırı aynı kaldı (kimlik değişmedi), özeti değişti; diğer belgelerin hiçbir satırı değişmedi.
+        // The document row stayed the same (the id did not change), its hash changed; no row of the other documents changed.
         var after = await SnapshotAsync();
         Assert.Equal(before.Documents.Single(d => d.Path == "bozkir-sss.md").Id, after.Documents.Single(d => d.Path == "bozkir-sss.md").Id);
         Assert.NotEqual(before.Documents.Single(d => d.Path == "bozkir-sss.md").Hash, after.Documents.Single(d => d.Path == "bozkir-sss.md").Hash);
@@ -165,7 +165,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
         await IngestAsync();
         var before = await SnapshotAsync();
 
-        // Var olan bir belge bozulur (ön bilgi kapanmıyor), yeni bir belge bilinmeyen bir firmaya ait.
+        // An existing document gets broken (the front matter is not closed), a new document belongs to an unknown company.
         await File.WriteAllTextAsync(_host.PathOf("poyraz-sss.md"), "---\ntitle: Bozuk\ncompany: poyraz\n\n## Bölüm\n\nİçerik.", Ct);
         await File.WriteAllTextAsync(_host.PathOf("metro-sss.md"), "---\ntitle: Metro SSS\ncompany: metro\n---\n\n## Bölüm\n\nİçerik.", Ct);
 
@@ -177,7 +177,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
         Assert.Contains("kapatılmamış", report.Documents.Single(d => d.FileName == "poyraz-sss.md").Error, StringComparison.Ordinal);
         Assert.Contains("Bilinmeyen firma: metro", report.Documents.Single(d => d.FileName == "metro-sss.md").Error, StringComparison.Ordinal);
 
-        // Bozuk dosya eski sürümü silmez; arama çalışan son hâliyle devam eder.
+        // A broken file does not delete the old version; search continues with the last working state.
         Assert.Equal(before, await SnapshotAsync());
     }
 
@@ -203,7 +203,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
     {
         await IngestAsync();
 
-        // Aynı dosyalar, aynı veritabanı; yalnızca parça boyutu küçüldü → özet değişir, her belge yeniden işlenir.
+        // Same files, same database; only the chunk size got smaller → the hash changes, every document is reprocessed.
         await using var smallChunks = new KnowledgeTestHost(factory, new Dictionary<string, string>
         {
             ["Knowledge:ChunkSize"] = "200",
@@ -218,7 +218,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
             await smallChunks.QueryAsync(db => db.KnowledgeChunks.Select(c => c.Content.Length).ToListAsync(Ct)),
             length => Assert.InRange(length, 1, 200));
 
-        // Uzun bölümler artık birden çok parça, ama her parça yine tek bir bölüme ait.
+        // Long sections are now several chunks, but each chunk still belongs to a single section.
         var petChunks = await smallChunks.QueryAsync(db => db.KnowledgeChunks
             .Where(c => c.Document!.SourcePath == "poyraz-bagaj.md" && c.Section == "Evcil hayvan taşıma")
             .CountAsync(Ct));
@@ -230,7 +230,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
     {
         await using var autoIngest = new KnowledgeTestHost(factory, new Dictionary<string, string> { ["Knowledge:IngestOnStartup"] = "true" });
 
-        // Uygulamaya ilk erişim onu başlatır; içe aktarma arka planda çalıştığı için kısa süre beklenir.
+        // The first access to the application starts it; ingestion runs in the background, so we wait briefly.
         _ = autoIngest.App.Services;
         var deadline = DateTime.UtcNow.AddSeconds(30);
         var count = 0;
@@ -265,7 +265,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
 
     private sealed record DocumentState(Guid Id, string Path, string Hash, DateTime IngestedAt);
 
-    // record'ların eşitliği alan alan karşılaştırır ama List<T> başvuruyla karşılaştırılır; bu yüzden Equals elle yazılır.
+    // Record equality compares field by field but List<T> is compared by reference; that is why Equals is written by hand.
     private sealed record Snapshot(List<DocumentState> Documents, List<Guid> ChunkIds)
     {
         public bool Equals(Snapshot? other) =>

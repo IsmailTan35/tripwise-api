@@ -1,11 +1,11 @@
 namespace TripWise.Application.Common.Security;
 
-/// <summary>Rol adları. Veritabanındaki AspNetRoles satırları ve JWT'deki "role" talepleri bu değerleri taşır.</summary>
+/// <summary>Role names. The AspNetRoles rows in the database and the "role" claims in the JWT carry these values.</summary>
 public static class Roles
 {
     public const string Passenger = "Passenger";
 
-    /// <summary>Firma yöneticisi: yalnızca kendi firmasının kayıtlarını yönetir.</summary>
+    /// <summary>Company administrator: manages only their own company's records.</summary>
     public const string CompanyAdmin = "CompanyAdmin";
 
     public const string Admin = "Admin";

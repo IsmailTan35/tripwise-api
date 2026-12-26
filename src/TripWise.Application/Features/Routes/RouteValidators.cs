@@ -28,8 +28,8 @@ internal sealed class CreateRouteRequestValidator : AbstractValidator<CreateRout
         RuleFor(x => x.Name).MaximumLength(200).WithMessage("Güzergâh adı en fazla 200 karakter olabilir.");
         RuleFor(x => x.DistanceKm).InclusiveBetween(1, 5000).WithMessage("Mesafe 1 ile 5000 km arasında olmalıdır.");
 
-        // Durak kurallarının asıl sahibi alan modelidir (Route.Create); burada yalnızca biçim denetlenir ki
-        // istemci tek yanıtta alan bazında hata alsın.
+        // The real owner of the stop rules is the domain model (Route.Create); only the format is checked here so
+        // that the client gets field-level errors in a single response.
         RuleFor(x => x.Stops)
             .NotNull().WithMessage("En az iki durak gereklidir.")
             .Must(stops => stops is null || (stops.Count >= 2 && stops.Count <= MaxStops))

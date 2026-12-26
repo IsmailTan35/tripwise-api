@@ -11,7 +11,7 @@ internal sealed class EmailInstaller : IServiceInstaller
     {
         services.AddOptions<SmtpOptions>().BindConfiguration(SmtpOptions.SectionName);
 
-        // Durum tutmaz (her gönderimde yeni bağlantı), bu yüzden tek örnek yeterlidir.
+        // Stateless (a new connection per send), so a single instance is enough.
         services.AddSingleton<IEmailSender, SmtpEmailSender>();
     }
 }

@@ -6,9 +6,9 @@ using TripWise.Api.Common.Errors;
 namespace TripWise.Api.Common.OpenApi;
 
 /// <summary>
-/// <c>ProblemDetails</c> şemasına, yanıtta zaten dönen iki alanı ekler: <c>code</c> ve <c>traceId</c>. Bu alanlar
-/// sınıfın özelliği değil, <c>Extensions</c> sözlüğünün girdileridir; şema üreticisi sözlüğün içini göremez, bu yüzden
-/// belgeye elle yazılır. Yanıtın kendisi değişmez; yalnızca belge gerçeğe uyar ve istemci tipleri alanları tanır.
+/// Adds to the <c>ProblemDetails</c> schema two fields the response already returns: <c>code</c> and <c>traceId</c>. They are
+/// not properties of the class but entries of the <c>Extensions</c> dictionary; the schema generator cannot see inside it, so
+/// they are written into the document by hand. The response is unchanged; the document just matches reality and client types know the fields.
 /// </summary>
 internal sealed class ProblemDetailsSchemaTransformer : IOpenApiSchemaTransformer
 {
@@ -16,7 +16,7 @@ internal sealed class ProblemDetailsSchemaTransformer : IOpenApiSchemaTransforme
 
     public Task TransformAsync(OpenApiSchema schema, OpenApiSchemaTransformerContext context, CancellationToken cancellationToken)
     {
-        // ValidationProblemDetails de ProblemDetails'ten türer; ikisi de aynı alanları taşır.
+        // ValidationProblemDetails also derives from ProblemDetails; both carry the same fields.
         if (!typeof(ProblemDetails).IsAssignableFrom(context.JsonTypeInfo.Type))
         {
             return Task.CompletedTask;

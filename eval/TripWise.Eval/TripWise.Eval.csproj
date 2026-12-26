@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <!-- RAG değerlendirme çalıştırıcısı. Test değil, konsol uygulamasıdır: gerçek Ollama ve Testcontainers ile
-       başlatılan geçici bir SQL Server'a karşı çalışır, eval/reports altına Markdown rapor yazar.
-       Nasıl çalıştırılır: eval/README-rag.md -->
+  <!-- RAG evaluation runner. It is a console application, not a test: it runs against a real Ollama and a
+       temporary SQL Server started with Testcontainers, and writes a Markdown report under eval/reports.
+       How to run: eval/README-rag.md -->
   <PropertyGroup>
     <OutputType>Exe</OutputType>
     <IsPackable>false</IsPackable>

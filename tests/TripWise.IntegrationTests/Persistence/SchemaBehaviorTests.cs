@@ -11,8 +11,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Persistence;
 
 /// <summary>
-/// Şemanın sonraki oturumların dayanacağı davranışları: vektör sütunu, RowVersion ile iyimser eşzamanlılık ve
-/// benzersiz kısıtlar. Veri değiştirdiği için her testten önce veritabanı sıfırlanır.
+/// Schema behaviors that later sessions will rely on: the vector column, optimistic concurrency with RowVersion and
+/// unique constraints. Because it modifies data, the database is reset before each test.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class SchemaBehaviorTests(TripWiseApiFactory factory) : IAsyncLifetime
@@ -31,13 +31,13 @@ public sealed class SchemaBehaviorTests(TripWiseApiFactory factory) : IAsyncLife
         await using var scope = factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
 
-        // 1) EF üzerinden okuma: ReadOnlyMemory<float> ↔ vector(1024) dönüşümü kayıpsız.
+        // 1) Reading through EF: the ReadOnlyMemory<float> ↔ vector(1024) conversion is lossless.
         var stored = await db.KnowledgeChunks.AsNoTracking().SingleAsync(c => c.DocumentId == documentId && c.Ordinal == 1, Ct);
         Assert.Equal(KnowledgeChunk.EmbeddingDimensions, stored.Embedding.Length);
         Assert.Equal(1f, stored.Embedding.Span[1]);
         Assert.Equal(0f, stored.Embedding.Span[0]);
 
-        // 2) SQL Server'da tam (exact) arama: sorgu vektörü 1. eksene en yakın, sonra 0. eksene.
+        // 2) Exact search in SQL Server: the query vector is closest to axis 1, then to axis 0.
         var query = new float[KnowledgeChunk.EmbeddingDimensions];
         query[1] = 0.9f;
         query[0] = 0.3f;
@@ -85,7 +85,7 @@ public sealed class SchemaBehaviorTests(TripWiseApiFactory factory) : IAsyncLife
         var dbA = scopeA.ServiceProvider.GetRequiredService<TripWiseDbContext>();
         var dbB = scopeB.ServiceProvider.GetRequiredService<TripWiseDbContext>();
 
-        // İki işlem aynı koltuğu aynı anda "boş" olarak okur.
+        // Two operations read the same seat as "free" at the same time.
         var seatId = await dbA.TripSeats.Where(s => s.Status == TripSeatStatus.Available).Select(s => s.Id).FirstAsync(Ct);
         var seatA = await dbA.TripSeats.SingleAsync(s => s.Id == seatId, Ct);
         var seatB = await dbB.TripSeats.SingleAsync(s => s.Id == seatId, Ct);
@@ -93,7 +93,7 @@ public sealed class SchemaBehaviorTests(TripWiseApiFactory factory) : IAsyncLife
         seatA.Hold(alice, now.AddMinutes(10), now);
         seatB.Hold(bob, now.AddMinutes(10), now);
 
-        // İlki yazar; RowVersion değişir. İkincinin elindeki sürüm artık eski: güncelleme 0 satır etkiler.
+        // The first one writes; RowVersion changes. The version the second one holds is now stale: the update affects 0 rows.
         await dbA.SaveChangesAsync(Ct);
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => dbB.SaveChangesAsync(Ct));
 
@@ -135,7 +135,7 @@ public sealed class SchemaBehaviorTests(TripWiseApiFactory factory) : IAsyncLife
         Category = "sss",
     };
 
-    /// <summary>Üç parça ekler; i. parçanın vektörü i. eksende birim vektördür.</summary>
+    /// <summary>Adds three chunks; the vector of chunk i is the unit vector on axis i.</summary>
     private async Task<Guid> InsertDocumentWithChunksAsync()
     {
         await using var scope = factory.Services.CreateAsyncScope();

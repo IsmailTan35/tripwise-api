@@ -42,7 +42,7 @@ public sealed class CatalogAdminValidatorTests
     [InlineData(8, true)]
     public void Update_requires_an_eight_byte_row_version(int? length, bool expected)
     {
-        // rowversion SQL Server'da her zaman 8 bayttır; eksik ya da bozuk değer veritabanına gitmeden reddedilir.
+        // rowversion is always 8 bytes in SQL Server; a missing or malformed value is rejected before reaching the database.
         var rowVersion = length is { } bytes ? new byte[bytes] : null;
 
         var results = new[]
@@ -105,7 +105,7 @@ public sealed class CatalogAdminValidatorTests
 
         Assert.True(validator.Validate(request).IsValid);
 
-        // "2026-12-28T20:00:00" (Z ya da +03:00 yok) → Kind = Unspecified: hangi saat dilimi belli değil.
+        // "2026-12-28T20:00:00" (no Z or +03:00) → Kind = Unspecified: the time zone is unknown.
         request.DepartureAt = DateTime.SpecifyKind(Departure, DateTimeKind.Unspecified);
         Assert.Equal("DepartureAt", Assert.Single(validator.Validate(request).Errors).PropertyName);
     }

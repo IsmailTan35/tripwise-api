@@ -4,8 +4,8 @@ using System.Text.RegularExpressions;
 namespace TripWise.Eval;
 
 /// <summary>
-/// eval/README.md'deki "ortak normalleştirme" ve <c>must_include</c> eşleştirme kuralı. Cevap ile beklenen ifade
-/// karşılaştırılmadan önce ikisine de uygulanır.
+/// The "shared normalization" and <c>must_include</c> matching rule from eval/README.md. It is applied to both the answer
+/// and the expected phrase before they are compared.
 /// </summary>
 internal static partial class EvalTextNormalizer
 {
@@ -13,13 +13,13 @@ internal static partial class EvalTextNormalizer
 
     public static string Normalize(string text)
     {
-        // 1. Türkçe kurallarıyla küçük harf.
+        // 1. Lowercase using Turkish rules.
         var value = text.ToLower(Turkish);
 
-        // 3. Tire, para birimi, kesme işareti.
+        // 3. Dash, currency, apostrophe.
         value = value.Replace('–', '-').Replace('—', '-').Replace("₺", "tl", StringComparison.Ordinal).Replace('’', '\'');
 
-        // 4. Binlik ayırıcı: "3.000" → "3000".
+        // 4. Thousands separator: "3.000" → "3000".
         value = ThousandSeparator().Replace(value, string.Empty);
 
         // 2. "yüzde 15", "% 15", "15%" → "%15".
@@ -30,8 +30,8 @@ internal static partial class EvalTextNormalizer
     }
 
     /// <summary>
-    /// İfade cevapta alt dize olarak geçiyor mu. Rakamla başlayan ifadenin solunda başka rakam olmamalıdır:
-    /// "0 TL", "30 TL" içinde eşleşmiş sayılmaz.
+    /// Whether the phrase occurs in the answer as a substring. A phrase starting with a digit must not have another digit
+    /// to its left: "0 TL" does not count as a match inside "30 TL".
     /// </summary>
     public static bool Contains(string answer, string phrase)
     {

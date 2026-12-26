@@ -7,8 +7,8 @@ using TripWise.Application.Features.Companies;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Firma yönetimi. Admin tüm firmaları yönetir; CompanyAdmin yalnızca kendi firmasını görür ve günceller.</summary>
-// Sınıftaki [Authorize] tüm action'lara uygulanır; action üzerindeki ikinci [Authorize] ek koşuldur (ikisi de sağlanmalı).
+/// <summary>Company management. Admin manages all companies; a CompanyAdmin sees and updates only their own company.</summary>
+// The [Authorize] on the class applies to all actions; a second [Authorize] on an action is an additional requirement (both must be met).
 [Route("api/admin/companies")]
 [Tags("Admin: Companies")]
 [Authorize(Policy = Policies.CompanyStaff)]
@@ -26,7 +26,7 @@ public sealed class AdminCompaniesController(IAdminCompanyService companies) : A
     public async Task<ActionResult<AdminCompanyDto>> GetById(Guid id, CancellationToken cancellationToken) =>
         FromResult(await companies.GetByIdAsync(id, cancellationToken));
 
-    /// <summary>Yeni firma ekler (yalnızca Admin).</summary>
+    /// <summary>Adds a new company (Admin only).</summary>
     [HttpPost]
     [Authorize(Policy = Policies.AdminOnly)]
     [ProducesResponseType<AdminCompanyDto>(StatusCodes.Status201Created)]
@@ -46,7 +46,7 @@ public sealed class AdminCompaniesController(IAdminCompanyService companies) : A
     public async Task<ActionResult<AdminCompanyDto>> Update(Guid id, UpdateCompanyRequest request, CancellationToken cancellationToken) =>
         FromResult(await companies.UpdateAsync(id, request, cancellationToken));
 
-    /// <summary>Firmayı siler (yalnızca Admin). Otobüsü, güzergâhı ya da kullanıcısı varsa 409; pasife alınmalıdır.</summary>
+    /// <summary>Deletes the company (Admin only). 409 if it has a bus, route or user; it must be deactivated instead.</summary>
     [HttpDelete("{id:guid}")]
     [Authorize(Policy = Policies.AdminOnly)]
     [ProducesResponseType(StatusCodes.Status204NoContent)]

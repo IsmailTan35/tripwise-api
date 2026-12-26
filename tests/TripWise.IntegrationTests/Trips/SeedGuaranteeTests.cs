@@ -8,16 +8,16 @@ using TripWise.IntegrationTests.Persistence;
 namespace TripWise.IntegrationTests.Trips;
 
 /// <summary>
-/// ROADMAP'in seed garantisi: İzmir→Ankara hattında 30 günün her günü akşam seferi ve 500 TL altı en az bir
-/// seçenek vardır. Değerlendirme setinin ilk örneği ("Cuma akşamı İzmir'den Ankara'ya 500 TL altı, cam kenarı")
-/// buna dayanır. Test, asistanın <c>search_trips</c> aracının çağıracağı servisin kendisini kullanır.
+/// The seed guarantee: on the İzmir→Ankara line every one of the 30 days has an evening trip and at least one
+/// option under 500 TL. The first example of the evaluation set ("Cuma akşamı İzmir'den Ankara'ya 500 TL altı, cam kenarı")
+/// relies on this. The test uses the very service that the assistant's <c>search_trips</c> tool will call.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class SeedGuaranteeTests(TripWiseApiFactory factory)
 {
     private const int Days = 30;
 
-    // 12:00 Türkiye: bugünün akşam seferleri henüz kalkmamıştır.
+    // 12:00 Türkiye: today's evening trips have not departed yet.
     private static readonly DateTimeOffset Now = new(2026, 12, 26, 9, 0, 0, TimeSpan.Zero);
 
     private static CancellationToken Ct => TestContext.Current.CancellationToken;
@@ -25,7 +25,7 @@ public sealed class SeedGuaranteeTests(TripWiseApiFactory factory)
     [Fact]
     public async Task Every_day_of_the_sales_horizon_has_an_izmir_ankara_evening_trip_under_500_tl_with_window_seats()
     {
-        // Üretimdeki ayarla aynı: boş veritabanı + 30 günlük seed (testlerin ortak veritabanı yalnızca 3 gün içerir).
+        // Same as the production setting: empty database + 30-day seed (the tests' shared database contains only 3 days).
         await using var fresh = new FreshDatabase(factory, Days, Now);
 
         await using (var setup = fresh.NewScope())
@@ -42,7 +42,7 @@ public sealed class SeedGuaranteeTests(TripWiseApiFactory factory)
         {
             var date = today.AddDays(offset);
 
-            // Değerlendirme setindeki araç çağrısının aynısı: akşam, en çok 500 TL.
+            // The same as the tool call in the evaluation set: evening, at most 500 TL.
             var page = await search.SearchAsync(
                 new TripSearchQuery { Origin = "İzmir", Destination = "Ankara", Date = date, TimeWindow = TimeWindow.Evening, MaxPrice = 500 },
                 Ct);
@@ -63,7 +63,7 @@ public sealed class SeedGuaranteeTests(TripWiseApiFactory factory)
 
         Assert.True(missing.Count == 0, $"500 TL altı akşam İzmir→Ankara seferi olmayan günler: {string.Join(", ", missing)}");
 
-        // Ufkun bittiği gün (31. gün) için sefer dönmez.
+        // No trip is returned for the day the horizon ends (day 31).
         var beyond = await search.SearchAsync(
             new TripSearchQuery { Origin = "İzmir", Destination = "Ankara", Date = today.AddDays(Days) },
             Ct);

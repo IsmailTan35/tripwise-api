@@ -1,22 +1,22 @@
 <Project>
-  <!-- Merkezi paket yönetimi: sürümler yalnızca burada durur; .csproj dosyalarında Version yazılmaz.
-       Yeni paket için aşağıya tek satır ekle, dosyayı yeniden biçimlendirme. -->
+  <!-- Central package management: versions live only here; no Version is written in the .csproj files.
+       For a new package add a single line below; do not reformat the file. -->
   <PropertyGroup>
     <ManagePackageVersionsCentrally>true</ManagePackageVersionsCentrally>
-    <!-- Dolaylı (transitive) paketler de buradaki sürüme sabitlenebilir; güvenlik yaması olan bir alt paketi yükseltmek için. -->
+    <!-- Transitive packages can also be pinned to the version here, to upgrade a dependency that has a security patch. -->
     <CentralPackageTransitivePinningEnabled>true</CentralPackageTransitivePinningEnabled>
   </PropertyGroup>
   <ItemGroup>
     <PackageVersion Include="FluentValidation" Version="12.2.0" />
     <PackageVersion Include="FluentValidation.DependencyInjectionExtensions" Version="12.2.0" />
     <PackageVersion Include="MailKit" Version="5.2.0" />
-    <!-- Microsoft Agent Framework. 1.29.0+ Microsoft.Extensions.AI 11.x ister; 1.28.0, 10.11.x hattıyla uyumlu son sürümdür. -->
+    <!-- Microsoft Agent Framework. 1.29.0+ requires Microsoft.Extensions.AI 11.x; 1.28.0 is the last version compatible with the 10.11.x line. -->
     <PackageVersion Include="Microsoft.Agents.AI" Version="1.28.0" />
     <PackageVersion Include="Microsoft.AspNetCore.Authentication.JwtBearer" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.16" />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="10.0.16" />
-    <!-- Dolaylı paket: IdentityModel 10.0.2 sürümünü getiriyor, o sürümde GHSA-jhxf-6qff-p2jg açığı var. -->
+    <!-- Transitive package: IdentityModel brings in version 10.0.2, which has the GHSA-jhxf-6qff-p2jg vulnerability. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.EntityFrameworkCore.Design" Version="10.0.16" />
@@ -26,7 +26,7 @@
     <PackageVersion Include="Microsoft.Extensions.Configuration.Abstractions" Version="10.0.16" />
     <PackageVersion Include="Microsoft.Extensions.Diagnostics.HealthChecks.EntityFrameworkCore" Version="10.0.16" />
     <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.19.2" />
-    <!-- OllamaSharp 5.5.4+ Microsoft.Extensions.AI 11.x ister (.NET 11 dalgası); 5.5.3, 10.x hattıyla uyumlu son sürümdür. -->
+    <!-- OllamaSharp 5.5.4+ requires Microsoft.Extensions.AI 11.x (the .NET 11 wave); 5.5.3 is the last version compatible with the 10.x line. -->
     <PackageVersion Include="OllamaSharp" Version="5.5.3" />
     <PackageVersion Include="OpenTelemetry.Exporter.OpenTelemetryProtocol" Version="1.22.0" />
     <PackageVersion Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />

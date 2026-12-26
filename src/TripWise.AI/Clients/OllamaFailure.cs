@@ -3,25 +3,25 @@ using TripWise.Application.Common.Ai;
 
 namespace TripWise.AI.Clients;
 
-/// <summary>Ollama istemcisinin fırlatabildiği altyapı hatalarını tek tipe (<see cref="AiUnavailableException"/>) çevirir.</summary>
+/// <summary>Converts the infrastructure errors the Ollama client can throw into a single type (<see cref="AiUnavailableException"/>).</summary>
 internal static class OllamaFailure
 {
     /// <summary>
-    /// Hata "sunucuya ulaşılamadı / sunucu isteği karşılayamadı" türünden mi? Çağıranın kendi iptali
-    /// (istemci bağlantıyı kesti) bu sayılmaz; o, olduğu gibi yukarı çıkar.
+    /// Is the error of the "server unreachable / server could not serve the request" kind? The caller's own cancellation
+    /// (the client dropped the connection) does not count; that propagates up as is.
     /// </summary>
     public static bool IsUnavailable(Exception exception, CancellationToken callerToken) => exception switch
     {
-        // Bağlantı reddi, DNS hatası, 5xx.
+        // Connection refused, DNS failure, 5xx.
         HttpRequestException => true,
 
-        // HttpClient zaman aşımı TaskCanceledException olarak gelir; çağıran iptal etmediyse zaman aşımıdır.
+        // An HttpClient timeout arrives as TaskCanceledException; if the caller did not cancel, it is a timeout.
         OperationCanceledException => !callerToken.IsCancellationRequested,
 
-        // Sunucu yanıt verdi ama hata döndü (ör. model yüklü değil, bellek yetmedi).
+        // The server responded but returned an error (e.g. model not loaded, out of memory).
         OllamaException or ResponseError => true,
 
-        // Yanıt akışı yarıda kesildi.
+        // The response stream was cut off midway.
         IOException => true,
 
         _ => false,

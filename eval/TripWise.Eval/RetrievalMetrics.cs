@@ -1,11 +1,11 @@
 namespace TripWise.Eval;
 
 /// <summary>
-/// Arama ölçütleri. Bir sonuç, beklenen (dosya, bölüm) çiftlerinden biriyle eşleşiyorsa "ilgili"dir.
+/// Retrieval metrics. A result is "relevant" if it matches one of the expected (file, section) pairs.
 /// </summary>
 internal static class RetrievalMetrics
 {
-    /// <summary>İlk ilgili sonucun sırası (1'den başlar); hiç yoksa null.</summary>
+    /// <summary>Rank of the first relevant result (1-based); null if there is none.</summary>
     public static int? FirstRelevantRank(IReadOnlyList<ExpectedSource> retrieved, IReadOnlyCollection<ExpectedSource> expected)
     {
         for (var i = 0; i < retrieved.Count; i++)
@@ -19,13 +19,13 @@ internal static class RetrievalMetrics
         return null;
     }
 
-    /// <summary>İsabet@K: ilk K sonuçta en az bir ilgili parça var mı.</summary>
+    /// <summary>Hit@K: whether there is at least one relevant passage in the first K results.</summary>
     public static bool HitAt(int? firstRelevantRank, int k) => firstRelevantRank is { } rank && rank <= k;
 
-    /// <summary>Karşılıklı sıra: ilk ilgili sonuç 1. sıradaysa 1, 2. sıradaysa 0,5...; yoksa 0. Ortalaması MRR'dir.</summary>
+    /// <summary>Reciprocal rank: 1 if the first relevant result is at rank 1, 0.5 at rank 2...; 0 if there is none. Its mean is the MRR.</summary>
     public static double ReciprocalRank(int? firstRelevantRank) => firstRelevantRank is { } rank ? 1.0 / rank : 0;
 
-    /// <summary>Kapsama@K: beklenen kaynakların ilk K sonuçta bulunan oranı (birden çok belge gerektiren sorular için).</summary>
+    /// <summary>Recall@K: the share of expected sources found in the first K results (for questions that need more than one document).</summary>
     public static double RecallAt(IReadOnlyList<ExpectedSource> retrieved, IReadOnlyCollection<ExpectedSource> expected, int k)
     {
         if (expected.Count == 0)
@@ -37,7 +37,7 @@ internal static class RetrievalMetrics
         return expected.Count(top.Contains) / (double)expected.Count;
     }
 
-    /// <summary>Yüzdelik değer (en yakın sıra yöntemi); boş listede 0.</summary>
+    /// <summary>Percentile value (nearest-rank method); 0 for an empty list.</summary>
     public static long Percentile(IEnumerable<long> values, double percentile)
     {
         var sorted = values.Order().ToList();

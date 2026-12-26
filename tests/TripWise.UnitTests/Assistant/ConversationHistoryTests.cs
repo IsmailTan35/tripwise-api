@@ -27,7 +27,7 @@ public sealed class ConversationHistoryTests
         var call = Assert.IsType<FunctionCallContent>(Assert.Single(messages[1].Contents));
         Assert.Equal(("c1", "search_trips", "İzmir"), (call.CallId, call.Name, call.Arguments!["origin_city"]!.ToString()));
 
-        // Sefer sonucu aynen geri okunur: sonraki turda model trip_id'yi buradan alır.
+        // The trip result is read back as is: in the next turn the model takes the trip_id from here.
         var result = Assert.IsType<FunctionResultContent>(Assert.Single(messages[2].Contents));
         Assert.Equal(("c1", """{"trips":[{"trip_id":"abc"}]}"""), (result.CallId, result.Result!.ToString()));
     }

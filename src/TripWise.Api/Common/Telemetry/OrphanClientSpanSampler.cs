@@ -4,13 +4,13 @@ using OpenTelemetry.Trace;
 namespace TripWise.Api.Common.Telemetry;
 
 /// <summary>
-/// Kök izler için örnekleme kuralı: üst izi olmayan <b>istemci</b> izleri (span) atılır, diğerleri tutulur.
+/// Sampling rule for root spans: <b>client</b> spans without a parent are dropped, the rest are kept.
 /// </summary>
 /// <remarks>
-/// Arka plan işleri birkaç saniyede bir "bekleyen iş var mı" diye veritabanına bakar. Bu sorguların üstünde bir
-/// HTTP isteği olmadığı için her biri tek başına, tek satırlık bir iz olurdu ve iz listesini doldururdu. Bir istek
-/// ya da outbox mesajı işlenirken yapılan SQL, Redis ve SMTP çağrıları ise üst ize bağlıdır ve tutulur.
-/// <see cref="ParentBasedSampler"/> ile birlikte kullanılır: üst iz varsa onun kararı geçerlidir.
+/// Background jobs check the database every few seconds for "is there pending work". Since there is no HTTP request
+/// above these queries, each would become a standalone single-line trace and flood the trace list. SQL, Redis and
+/// SMTP calls made while a request or an outbox message is being processed are attached to a parent span and are kept.
+/// Used together with <see cref="ParentBasedSampler"/>: if there is a parent span, its decision applies.
 /// </remarks>
 internal sealed class OrphanClientSpanSampler : Sampler
 {

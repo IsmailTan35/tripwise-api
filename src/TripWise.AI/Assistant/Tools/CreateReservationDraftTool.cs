@@ -9,14 +9,14 @@ using TripWise.Domain.Reservations;
 namespace TripWise.AI.Assistant.Tools;
 
 /// <summary>
-/// <c>create_reservation_draft</c>: asistanın yazma yetkisi olan tek aracı. Koltukları kısa süre tutan bir
-/// <b>taslak</b> oluşturur (<c>POST /api/reservations</c> ile aynı servis, kaynak <c>Assistant</c>). Onaylamaz,
-/// ödeme almaz: onay <c>POST /api/assistant/drafts/{id}/confirm</c> ile kullanıcıdan gelir.
+/// <c>create_reservation_draft</c>: the assistant's only tool with write access. Creates a <b>draft</b> that holds
+/// the seats for a short time (same service as <c>POST /api/reservations</c>, source <c>Assistant</c>). It does not confirm
+/// and does not take payment: confirmation comes from the user via <c>POST /api/assistant/drafts/{id}/confirm</c>.
 /// </summary>
 /// <remarks>
-/// Kimlik modelden alınmaz: taslak her zaman oturum sahibi (<see cref="ICurrentUser"/>) adına açılır; model
-/// parametreyle başka bir kullanıcı gösteremez. Bir kullanıcı mesajında en fazla bir taslak oluşur: döngüye giren
-/// bir model art arda koltuk tutamaz.
+/// Identity is not taken from the model: the draft is always opened on behalf of the session owner (<see cref="ICurrentUser"/>); the model
+/// cannot point to another user through a parameter. At most one draft is created per user message: a model stuck in a loop
+/// cannot hold seats one after another.
 /// </remarks>
 internal sealed class CreateReservationDraftTool(
     IReservationDraftService drafts,
@@ -85,7 +85,7 @@ internal sealed class CreateReservationDraftTool(
 
         var reservation = result.Value;
 
-        // ExpiresAt taslakta her zaman doludur; boş gelirse kart yanlış bir süre göstermesin diye "şimdi" yazılmaz, kural süresi eklenir.
+        // ExpiresAt is always set on a draft; if it comes back empty, "now" is not written so the card does not show a wrong time; the rule duration is added instead.
         var expiresAt = reservation.ExpiresAt ?? reservation.CreatedAt + ReservationRules.HoldDuration;
 
         turn.AddDraft(new AssistantDraftCardDto(
@@ -121,8 +121,8 @@ internal sealed class CreateReservationDraftTool(
     }
 
     /// <summary>
-    /// Servis hatasını modelin bir sonraki adımı seçebileceği yönergeyle birlikte verir. Ortak nokta: koltuk
-    /// alınamadıysa model kendi kafasına göre başka koltuk tutmaz, kullanıcıya seçenek sunar.
+    /// Returns the service error together with guidance the model can use to choose its next step. The common point: if the
+    /// seat could not be taken the model does not hold another seat on its own initiative, it offers the user options.
     /// </summary>
     private static string Explain(AppError error) => error.Code switch
     {

@@ -4,17 +4,17 @@ using TripWise.Application.Common.Results;
 namespace TripWise.Application.Features.Trips;
 
 /// <summary>
-/// Sefer arama ve sefer ayrıntısı. HTTP'den bağımsızdır: <c>TripsController</c> ve asistanın
-/// <c>search_trips</c> aracı aynı servisi çağırır.
+/// Trip search and trip detail. Independent of HTTP: <c>TripsController</c> and the assistant's
+/// <c>search_trips</c> tool call the same service.
 /// </summary>
 public interface ITripSearchService
 {
     /// <summary>
-    /// Satışa açık (planlı, kalkmamış, 30 günlük ufuk içindeki) seferleri kalkışa göre sıralı döner.
-    /// Geçmiş ya da ufuk dışı bir tarih hata değildir; boş sayfa döner.
+    /// Returns the trips open for sale (scheduled, not departed, within the 30-day horizon) ordered by departure.
+    /// A past date or one beyond the horizon is not an error; an empty page is returned.
     /// </summary>
     Task<PagedResult<TripSummaryDto>> SearchAsync(TripSearchQuery query, CancellationToken cancellationToken);
 
-    /// <summary>Tek sefer; geçmiş ve iptal edilmiş seferler de döner (bilet ekranı için), durum alanıyla.</summary>
+    /// <summary>A single trip; past and cancelled trips are returned too (for the ticket screen), with the status field.</summary>
     Task<Result<TripDetailDto>> GetByIdAsync(Guid id, CancellationToken cancellationToken);
 }

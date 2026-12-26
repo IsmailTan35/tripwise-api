@@ -1,20 +1,20 @@
 namespace TripWise.Application.Common.Messaging;
 
-/// <summary>Outbox'tan alınmış, işlenmeyi bekleyen mesaj.</summary>
-/// <param name="Attempt">Kaçıncı deneme olduğu (ilk deneme 1).</param>
+/// <summary>A message taken from the outbox, waiting to be processed.</summary>
+/// <param name="Attempt">The attempt number (the first attempt is 1).</param>
 public sealed record OutboxEnvelope(Guid Id, string Type, string Payload, DateTime OccurredAt, int Attempt);
 
 /// <summary>
-/// Bir outbox mesaj türünü işler. Outbox işi mesajı <see cref="MessageType"/> ile eşleştirip çağırır.
+/// Handles one outbox message type. The outbox job matches the message by <see cref="MessageType"/> and calls it.
 /// </summary>
 /// <remarks>
-/// Teslim <b>en az bir kez</b>dir: aynı mesaj birden çok kez gelebilir (işleyici gönderdikten sonra, satır
-/// işaretlenmeden süreç çökerse). İşleyici bunu göz önünde tutmalıdır. Başarı: metot normal döner. Geçici hata:
-/// herhangi bir exception (yeniden denenir). Kalıcı hata: <see cref="OutboxPermanentException"/> (bir daha denenmez).
+/// Delivery is <b>at least once</b>: the same message may arrive more than once (if the process crashes after the
+/// handler has sent it but before the row is marked). The handler must account for this. Success: the method returns
+/// normally. Transient failure: any exception (retried). Permanent failure: <see cref="OutboxPermanentException"/> (never retried).
 /// </remarks>
 public interface IOutboxMessageHandler
 {
-    /// <summary><c>OutboxMessage.Type</c> değeri (ör. "ticket.issued").</summary>
+    /// <summary>The <c>OutboxMessage.Type</c> value (e.g. "ticket.issued").</summary>
     string MessageType { get; }
 
     Task HandleAsync(OutboxEnvelope message, CancellationToken cancellationToken);

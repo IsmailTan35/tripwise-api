@@ -2,7 +2,7 @@ using TripWise.Domain.Common;
 
 namespace TripWise.Domain.Companies;
 
-/// <summary>Bir firmanın otobüsü. Koltukları, düzenine göre oluşturulurken üretilir.</summary>
+/// <summary>A company's bus. Its seats are generated on creation according to its layout.</summary>
 public sealed class Bus : Entity
 {
     public const int MinRows = 4;
@@ -36,8 +36,8 @@ public sealed class Bus : Entity
     public bool IsActive { get; private set; } = true;
 
     /// <summary>
-    /// İyimser eşzamanlılık damgası: SQL Server satır her değiştiğinde kendisi artırır. Yönetim ekranı okuduğu
-    /// değeri güncellemeyle geri gönderir; arada başkası değiştirdiyse güncelleme 409 ile reddedilir.
+    /// Optimistic concurrency stamp: SQL Server increments it itself every time the row changes. The admin screen sends
+    /// the value it read back with the update; if someone else changed the row in between, the update is rejected with 409.
     /// </summary>
     public byte[] RowVersion { get; private set; } = [];
 
@@ -46,8 +46,8 @@ public sealed class Bus : Entity
     public IReadOnlyCollection<Amenity> Amenities => _amenities;
 
     /// <summary>
-    /// Otobüsü ve koltuklarını oluşturur. 2+1: sıra başına 3 koltuk (1. sütun tekli ve cam kenarı);
-    /// 2+2: sıra başına 4 koltuk (1. ve 4. sütun cam kenarı).
+    /// Creates the bus and its seats. 2+1: 3 seats per row (column 1 is single and window);
+    /// 2+2: 4 seats per row (columns 1 and 4 are window).
     /// </summary>
     public static Bus Create(Guid companyId, string plateNumber, string model, BusLayout layout, int rows)
     {
@@ -74,7 +74,7 @@ public sealed class Bus : Entity
         return bus;
     }
 
-    /// <summary>Plaka ve modeli günceller. Düzen ve sıra sayısı değişmez: koltuklar ve geçmiş seferler onlara bağlıdır.</summary>
+    /// <summary>Updates the plate and model. The layout and row count do not change: seats and past trips depend on them.</summary>
     public void UpdateDetails(string plateNumber, string model)
     {
         PlateNumber = Guard.NotBlank(plateNumber, nameof(plateNumber)).ToUpperInvariant();

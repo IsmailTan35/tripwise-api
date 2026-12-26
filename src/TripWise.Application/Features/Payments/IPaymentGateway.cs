@@ -1,12 +1,12 @@
 namespace TripWise.Application.Features.Payments;
 
-/// <summary>Kart bilgisi. Yalnızca sağlayıcıya iletilir; saklanmaz ve günlüğe yazılmaz.</summary>
+/// <summary>Card details. Passed only to the provider; never stored and never logged.</summary>
 public sealed record PaymentCard(string Number, string HolderName, int ExpiryMonth, int ExpiryYear, string Cvv);
 
 /// <param name="IdempotencyKey">
-/// Sağlayıcıya iletilen anahtar: aynı anahtarla gelen ikinci tahsilat isteği yeni tahsilat yapmaz, ilkinin
-/// sonucunu döner (Stripe ve iyzico gibi sağlayıcılar bunu destekler). Zaman aşımından sonra güvenle yeniden
-/// denemeyi mümkün kılan budur.
+/// The key passed to the provider: a second charge request with the same key does not charge again, it returns
+/// the result of the first (providers such as Stripe and iyzico support this). This is what makes it safe to
+/// retry after a timeout.
 /// </param>
 public sealed record ChargeRequest(string IdempotencyKey, decimal Amount, string Currency, PaymentCard Card, string Description);
 
@@ -22,13 +22,13 @@ public sealed record RefundRequest(string IdempotencyKey, string ChargeReference
 public sealed record RefundResult(bool Succeeded, string? Reference, string? Error);
 
 /// <summary>
-/// Ödeme sağlayıcısı. Uygulaması Infrastructure'dadır (şimdilik sahte servis); gerçek bir sağlayıcının test
-/// adaptörü aynı arayüzle eklenebilir. Zaman aşımını çağıran yönetir: <paramref name="cancellationToken"/> iptal
-/// edilince uygulama <see cref="OperationCanceledException"/> fırlatır.
+/// The payment provider. Its implementation is in Infrastructure (a fake service for now); a test adapter for a real
+/// provider can be added behind the same interface. The caller manages the timeout: when <paramref name="cancellationToken"/>
+/// is cancelled the implementation throws <see cref="OperationCanceledException"/>.
 /// </summary>
 public interface IPaymentGateway
 {
-    /// <summary><c>Payment.Provider</c> sütununa yazılan ad (ör. "fake").</summary>
+    /// <summary>The name written to the <c>Payment.Provider</c> column (e.g. "fake").</summary>
     string Name { get; }
 
     Task<ChargeResult> ChargeAsync(ChargeRequest request, CancellationToken cancellationToken);

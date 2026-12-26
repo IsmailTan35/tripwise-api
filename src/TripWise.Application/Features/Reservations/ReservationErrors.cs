@@ -19,19 +19,19 @@ public static class ReservationErrors
         "reservation.seat_not_found",
         $"Bu seferde şu numaralı koltuk yok: {string.Join(", ", seatNumbers)}");
 
-    /// <summary>Koltuk satılmış ya da başkası tarafından tutuluyor. 409: istek doğru, kaynağın şu anki durumuyla çakışıyor.</summary>
+    /// <summary>The seat is sold or held by someone else. 409: the request is correct, it conflicts with the resource's current state.</summary>
     public static AppError SeatsUnavailable(IEnumerable<int> seatNumbers) => AppError.Conflict(
         "reservation.seats_unavailable",
         $"Şu koltuklar artık uygun değil: {string.Join(", ", seatNumbers)}. Lütfen başka koltuk seçin.");
 
-    /// <summary>Koltuk tam bu anda başka bir istek tarafından işleniyor (kısa kilit dolu ya da art arda çakışma).</summary>
+    /// <summary>The seat is being processed by another request at this very moment (the short lock is taken, or repeated conflicts).</summary>
     public static AppError SeatsBusy() => AppError.Conflict(
         "reservation.seats_busy",
         "Seçtiğiniz koltuklardan biri şu anda başka bir işlemde. Koltuk haritasını yenileyip yeniden deneyin.");
 
     /// <summary>
-    /// 410 değil 409: rezervasyon kaydı duruyor ve okunabiliyor (durumu <c>Expired</c>); "kaynak kalıcı olarak yok"
-    /// demek yanlış olur. İstek, kaynağın şu anki durumuyla çakışıyor.
+    /// 409, not 410: the reservation record still exists and can be read (its status is <c>Expired</c>); saying "the
+    /// resource is permanently gone" would be wrong. The request conflicts with the resource's current state.
     /// </summary>
     public static AppError Expired() => AppError.Conflict(
         "reservation.expired",

@@ -4,54 +4,54 @@ using TripWise.Application.Common.Results;
 namespace TripWise.Application.Features.Reservations;
 
 /// <summary>
-/// Taslak rezervasyon oluşturur ve koltukları tutar. HTTP'ye bağlı değildir (<c>ICurrentUser</c> okumaz): kullanıcı
-/// ve kaynak komutla gelir. Asistanın <c>create_reservation_draft</c> aracı bu servisi doğrudan çağırır.
+/// Creates a draft reservation and holds the seats. Not tied to HTTP (does not read <c>ICurrentUser</c>): the user
+/// and the source come with the command. The assistant's <c>create_reservation_draft</c> tool calls this service directly.
 /// </summary>
 public interface IReservationDraftService
 {
     /// <summary>
-    /// Hatalar: <c>validation.failed</c> (400), <c>trip.not_found</c> (404), <c>reservation.too_many_seats</c>,
+    /// Errors: <c>validation.failed</c> (400), <c>trip.not_found</c> (404), <c>reservation.too_many_seats</c>,
     /// <c>reservation.trip_not_on_sale</c>, <c>reservation.seat_not_found</c> (422),
     /// <c>reservation.seats_unavailable</c>, <c>reservation.seats_busy</c> (409).
     /// </summary>
     Task<Result<ReservationDto>> CreateDraftAsync(CreateReservationDraftCommand command, CancellationToken cancellationToken);
 }
 
-/// <summary>Oturum sahibinin kendi rezervasyonu üzerindeki işlemler (<c>ICurrentUser</c> ile).</summary>
+/// <summary>Operations of the signed-in user on their own reservation (via <c>ICurrentUser</c>).</summary>
 public interface IReservationService
 {
-    /// <summary>Taslağa yolcuları yazar ve ödeme bekleyen duruma geçirir. Tutma süresi uzamaz.</summary>
+    /// <summary>Writes the passengers to the draft and moves it to the awaiting-payment state. The hold is not extended.</summary>
     Task<Result<ReservationDto>> ConfirmAsync(Guid reservationId, ConfirmReservationRequest request, CancellationToken cancellationToken);
 
-    /// <summary>İptal eder; kesinleşmiş rezervasyonda firmanın kuralına göre iade yapar.</summary>
+    /// <summary>Cancels; for a confirmed reservation refunds according to the company's rule.</summary>
     Task<Result<ReservationCancellationDto>> CancelAsync(Guid reservationId, CancelReservationRequest? request, CancellationToken cancellationToken);
 
-    /// <summary>Kesinleşmiş rezervasyon şimdi iptal edilirse ne kadar iade edileceğini hesaplar; hiçbir şeyi değiştirmez.</summary>
+    /// <summary>Computes how much would be refunded if the confirmed reservation were cancelled now; changes nothing.</summary>
     Task<Result<RefundQuoteDto>> GetCancellationQuoteAsync(Guid reservationId, CancellationToken cancellationToken);
 }
 
 public interface IReservationQueryService
 {
-    /// <summary>Oturum sahibinin rezervasyonları, yeniden eskiye. Asistanın <c>get_my_reservations</c> aracı da bunu çağırır.</summary>
+    /// <summary>The signed-in user's reservations, newest first. The assistant's <c>get_my_reservations</c> tool calls this too.</summary>
     Task<PagedResult<ReservationDto>> ListMineAsync(ReservationListQuery query, CancellationToken cancellationToken);
 
-    /// <summary>Belirli bir kullanıcının rezervasyonları (HTTP'den bağımsız çağrı için).</summary>
+    /// <summary>The reservations of a specific user (for calls independent of HTTP).</summary>
     Task<PagedResult<ReservationDto>> ListForUserAsync(Guid userId, ReservationListQuery query, CancellationToken cancellationToken);
 
-    /// <summary>Sahibi, o seferin firmasının yöneticisi ya da Admin görebilir; diğerleri için <c>reservation.not_found</c>.</summary>
+    /// <summary>Visible to its owner, the administrator of that trip's company, or an Admin; <c>reservation.not_found</c> for everyone else.</summary>
     Task<Result<ReservationDto>> GetByIdAsync(Guid reservationId, CancellationToken cancellationToken);
 
-    /// <summary>Firma yöneticisi kendi firmasının, Admin tüm firmaların rezervasyonlarını listeler.</summary>
+    /// <summary>A company administrator lists the reservations of their own company, an Admin those of all companies.</summary>
     Task<Result<PagedResult<ReservationDto>>> ListForCompanyAsync(AdminReservationListQuery query, CancellationToken cancellationToken);
 }
 
 /// <summary>
-/// Süresi dolan taslak ve ödeme bekleyen rezervasyonları kapatır, koltuklarını serbest bırakır. Arka plan işi
-/// (başka oturum) bunu düzenli çağırır. Doğruluk bu işe bağlı değildir: süresi geçmiş tutma, okuma ve yeni tutma
-/// isteklerinde zaten boş sayılır (<c>TripSeat.IsAvailableAt</c>); bu servis yalnızca kayıtları toparlar.
+/// Closes expired draft and awaiting-payment reservations and releases their seats. The background job
+/// (another session) calls it regularly. Correctness does not depend on this job: an expired hold already counts as free in
+/// read and new-hold requests (<c>TripSeat.IsAvailableAt</c>); this service only tidies up the records.
 /// </summary>
 public interface IReservationExpirationService
 {
-    /// <returns>Kapatılan rezervasyon sayısı.</returns>
+    /// <returns>Number of reservations closed.</returns>
     Task<int> ExpireDueAsync(int batchSize, CancellationToken cancellationToken);
 }

@@ -14,8 +14,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Reservations;
 
 /// <summary>
-/// Koltuk eşzamanlılığının kanıtı: gerçek SQL Server ve Redis'e karşı paralel istekler. Her senaryo iki kez koşar:
-/// Redis ayaktayken (iki katman birlikte) ve Redis'e hiç ulaşılamazken (yalnızca veritabanı katmanı).
+/// Proof of seat concurrency: parallel requests against real SQL Server and Redis. Each scenario runs twice:
+/// with Redis up (both layers together) and with Redis completely unreachable (database layer only).
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class SeatHoldConcurrencyTests(TripWiseApiFactory factory) : BookingTestBase(factory)
@@ -33,7 +33,7 @@ public sealed class SeatHoldConcurrencyTests(TripWiseApiFactory factory) : Booki
         var tripId = await FindTripAsync();
         var travellers = await NewTravellersAsync(ParallelUsers, host);
 
-        // Hepsi aynı anda aynı koltuğu ister.
+        // All of them ask for the same seat at the same time.
         var responses = await InParallelAsync(travellers, t => PostHoldAsync(t.Client, tripId, 7));
 
         var winners = responses.Where(r => r.Response.StatusCode == HttpStatusCode.Created).ToList();
@@ -48,7 +48,7 @@ public sealed class SeatHoldConcurrencyTests(TripWiseApiFactory factory) : Booki
             Assert.Contains(await ProblemCodeAsync(loser.Response), LosingCodes);
         }
 
-        // Veritabanı: tam bir rezervasyon, tek kalem; koltuk kazananın adına tutuluyor.
+        // Database: exactly one reservation, a single item; the seat is held on behalf of the winner.
         var winner = winners[0];
         var reservation = (await winner.Response.Content.ReadFromJsonAsync<ReservationDto>(Json, Ct))!;
         var seat = (await SeatRowsAsync(tripId))[7];
@@ -72,7 +72,7 @@ public sealed class SeatHoldConcurrencyTests(TripWiseApiFactory factory) : Booki
         await using var host = CreateHost(redisAvailable);
         var tripId = await FindTripAsync();
 
-        // Birbirine zincir gibi değen kümeler: her istek en az bir komşusuyla çakışır, hiçbiri bir diğeriyle aynı değil.
+        // Sets that touch each other like a chain: every request overlaps at least one neighbor, none is identical to another.
         int[][] seatSets =
         [
             [1, 2, 3], [3, 4, 5], [5, 6, 7], [7, 8, 9], [9, 10, 1],
@@ -91,24 +91,24 @@ public sealed class SeatHoldConcurrencyTests(TripWiseApiFactory factory) : Booki
         Assert.NotEmpty(won);
         Assert.All(responses.Where(r => r.Response.StatusCode != HttpStatusCode.Created), r => Assert.Equal(HttpStatusCode.Conflict, r.Response.StatusCode));
 
-        // 1. Kazananların koltuk kümeleri ayrık: hiçbir koltuk iki rezervasyona girmedi.
+        // 1. The winners' seat sets are disjoint: no seat ended up in two reservations.
         var wonSeats = won.SelectMany(w => w.Seats).ToList();
         Assert.Equal(wonSeats.Count, wonSeats.Distinct().Count());
 
-        // 2. Kısmi tutma yok: tutulan koltuklar TAM OLARAK kazananların koltuklarıdır. Kaybeden bir istek, kümesindeki
-        //    çakışmayan koltukları tutulu bırakmış olsaydı burada fazladan koltuk görünürdü.
+        // 2. No partial hold: the held seats are EXACTLY the winners' seats. If a losing request had left the
+        //    non-overlapping seats of its set held, extra seats would show up here.
         var seats = await SeatRowsAsync(tripId);
         var held = seats.Values.Where(s => s.Status == TripSeatStatus.Held).Select(s => s.Number).Order().ToList();
 
         Assert.Equal(wonSeats.Order().ToList(), held);
 
-        // 3. Her tutulan koltuk, onu isteyen kazananın adına.
+        // 3. Every held seat is on behalf of the winner that asked for it.
         foreach (var winner in won)
         {
             Assert.All(winner.Seats, number => Assert.Equal(winner.Traveller.UserId, seats[number].HeldByUserId));
         }
 
-        // 4. Rezervasyon tarafı da aynı şeyi söylüyor: kazanan sayısı kadar taslak, kalem sayısı = tutulan koltuk sayısı.
+        // 4. The reservation side says the same thing: as many drafts as winners, item count = held seat count.
         var (reservationCount, itemCount) = await QueryDbAsync(async db => (
             await db.Reservations.CountAsync(r => r.TripId == tripId && r.Status == ReservationStatus.Draft, Ct),
             await db.ReservationItems.CountAsync(i => i.TripSeat!.TripId == tripId, Ct)));
@@ -120,7 +120,7 @@ public sealed class SeatHoldConcurrencyTests(TripWiseApiFactory factory) : Booki
     [Fact]
     public async Task Database_layer_alone_rejects_a_hold_based_on_a_stale_seat_version()
     {
-        // Yarışın yavaş çekimi, Redis ve HTTP olmadan: iki işlem aynı koltuğu okur, ikisi de "boş" görür.
+        // The race in slow motion, without Redis and HTTP: two operations read the same seat, both see "free".
         var tripId = await FindTripAsync();
         var users = await NewTravellersAsync(2);
 
@@ -137,10 +137,10 @@ public sealed class SeatHoldConcurrencyTests(TripWiseApiFactory factory) : Booki
         seatReadByFirst.Hold(users[0].UserId, now.AddMinutes(10), now);
         seatReadBySecond.Hold(users[1].UserId, now.AddMinutes(10), now);
 
-        // İlki yazar: UPDATE ... WHERE Id = @id AND RowVersion = @okunan → 1 satır; SQL Server sürümü ilerletir.
+        // The first one writes: UPDATE ... WHERE Id = @id AND RowVersion = @read → 1 row; SQL Server advances the version.
         await first.SaveChangesAsync(Ct);
 
-        // İkincinin elindeki sürüm artık eski: 0 satır etkilenir, EF bunu hata olarak bildirir.
+        // The version the second one holds is now stale: 0 rows are affected, and EF reports this as an error.
         await Assert.ThrowsAsync<DbUpdateConcurrencyException>(() => second.SaveChangesAsync(Ct));
 
         var seat = (await SeatRowsAsync(tripId))[3];
@@ -162,8 +162,8 @@ public sealed class SeatHoldConcurrencyTests(TripWiseApiFactory factory) : Booki
     }
 
     /// <summary>
-    /// Redis'e ulaşılamayan uygulama örneği: aynı SQL Server'a bağlanır, Redis adresi ise kimsenin dinlemediği bir
-    /// porttur. Böylece sınanan şey sahte bir kilit değil, gerçekten kopuk bir Redis bağlantısıdır.
+    /// An application instance that cannot reach Redis: it connects to the same SQL Server, while the Redis address is a port
+    /// nobody is listening on. So what is tested is not a fake lock but a genuinely broken Redis connection.
     /// </summary>
     private WebApplicationFactory<Program> CreateHost(bool redisAvailable)
     {
@@ -179,12 +179,12 @@ public sealed class SeatHoldConcurrencyTests(TripWiseApiFactory factory) : Booki
         return host;
     }
 
-    /// <summary>Tüm istekleri aynı anda başlatır (her biri kendi iş parçacığında) ve yanıtları toplar.</summary>
+    /// <summary>Starts all requests at the same time (each on its own thread) and collects the responses.</summary>
     private static async Task<List<(T Traveller, HttpResponseMessage Response)>> InParallelAsync<T>(
         IReadOnlyList<T> items,
         Func<T, Task<HttpResponseMessage>> send)
     {
-        // Başlama işareti: görevler hazır bekler, işaret verilince hepsi birden yola çıkar.
+        // Start signal: the tasks wait ready, and when the signal is given they all set off at once.
         var start = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
         var tasks = items.Select(item => Task.Run(async () =>

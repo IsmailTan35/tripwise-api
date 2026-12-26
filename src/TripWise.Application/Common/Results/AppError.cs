@@ -1,11 +1,11 @@
 namespace TripWise.Application.Common.Results;
 
 /// <summary>
-/// Beklenen bir başarısızlığın tanımı. <see cref="Code"/> makinece okunur sabit anahtardır
-/// (ör. "station.not_found"); <see cref="Message"/> kullanıcıya gösterilebilecek Türkçe açıklamadır.
+/// Describes an expected failure. <see cref="Code"/> is the stable machine-readable key
+/// (e.g. "station.not_found"); <see cref="Message"/> is the Turkish description that can be shown to the user.
 /// </summary>
 /// <remarks>
-/// "record": değer eşitliği olan, değiştirilemez veri tipi. İki Error aynı alanlara sahipse eşittir.
+/// "record": an immutable data type with value equality. Two Errors are equal if they have the same fields.
 /// </remarks>
 public sealed record AppError(
     string Code,
@@ -31,7 +31,7 @@ public sealed record AppError(
 
     public static AppError Validation(string code, string message) => new(code, message, ErrorType.Validation);
 
-    /// <summary>Alan bazında doğrulama hataları: anahtar alan adı, değer o alanın mesajları.</summary>
+    /// <summary>Per-field validation errors: the key is the field name, the value is that field's messages.</summary>
     public static AppError Validation(IReadOnlyDictionary<string, string[]> errors) =>
         new("validation.failed", "Bir ya da daha fazla alan geçersiz.", ErrorType.Validation, errors);
 }

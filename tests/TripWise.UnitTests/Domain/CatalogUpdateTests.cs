@@ -4,7 +4,7 @@ using TripWise.Domain.Trips;
 
 namespace TripWise.UnitTests.Domain;
 
-/// <summary>Yönetim güncellemelerinin alan kuralları: otobüs, güzergâh ve sefer.</summary>
+/// <summary>The domain rules of the admin updates: bus, route and trip.</summary>
 public sealed class CatalogUpdateTests
 {
     [Fact]

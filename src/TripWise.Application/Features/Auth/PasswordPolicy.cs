@@ -1,13 +1,13 @@
 namespace TripWise.Application.Features.Auth;
 
 /// <summary>
-/// Parola kuralları. İki yerde uygulanır: doğrulayıcıda (alan bazında Türkçe mesaj için) ve ASP.NET Core
-/// Identity'de (son söz; <c>IdentityInstaller</c> aynı sabitleri kullanır).
+/// Password rules. Enforced in two places: in the validator (for per-field Turkish messages) and in ASP.NET Core
+/// Identity (the final say; <c>IdentityInstaller</c> uses the same constants).
 /// </summary>
 public static class PasswordPolicy
 {
     public const int MinLength = 8;
 
-    /// <summary>Çok uzun parolayı özetlemek (hash) pahalıdır; üst sınır hizmet engelleme saldırısını önler.</summary>
+    /// <summary>Hashing a very long password is expensive; the upper bound prevents a denial-of-service attack.</summary>
     public const int MaxLength = 128;
 }

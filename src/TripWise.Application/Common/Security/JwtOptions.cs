@@ -1,8 +1,8 @@
 namespace TripWise.Application.Common.Security;
 
 /// <summary>
-/// JWT ayarları ("Jwt" bölümü). Api katmanı bunlarla belirteci doğrular; kimlik özelliği aynı ayarlarla üretir.
-/// <see cref="SigningKey"/> gizlidir: yalnızca ortam değişkeninden (Jwt__SigningKey) gelir.
+/// JWT settings (the "Jwt" section). The Api layer validates tokens with them; the auth feature issues tokens with the same settings.
+/// <see cref="SigningKey"/> is secret: it comes only from the environment variable (Jwt__SigningKey).
 /// </summary>
 public sealed class JwtOptions
 {

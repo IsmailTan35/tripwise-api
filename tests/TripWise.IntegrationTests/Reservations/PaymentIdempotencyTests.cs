@@ -14,8 +14,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Reservations;
 
 /// <summary>
-/// İdempotent ödemenin kanıtı. "Tek tahsilat" iddiası yalnızca kendi tablomuzdan değil, sahte sağlayıcının yaptığı
-/// tahsilatların sayısından da doğrulanır: para tarafında gerçekten bir kez çekim olmalıdır.
+/// Proof of idempotent payment. The "single charge" claim is verified not only from our own table but also from the number
+/// of charges the fake provider made: on the money side there must really be exactly one charge.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : BookingTestBase(factory)
@@ -40,7 +40,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Equal("fake", payment.Provider);
         Assert.StartsWith("fake_ch_", payment.ProviderReference, StringComparison.Ordinal);
 
-        // Rezervasyon kesinleşti, bilet numaraları üretildi, süre sınırı kalktı.
+        // The reservation was confirmed, ticket numbers were generated, the time limit was lifted.
         Assert.Equal(ReservationStatus.Confirmed, payment.Reservation.Status);
         Assert.Null(payment.Reservation.ExpiresAt);
         Assert.NotNull(payment.Reservation.ConfirmedAt);
@@ -48,16 +48,16 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
             [$"TW-{reservation.Pnr}-01", $"TW-{reservation.Pnr}-02"],
             payment.Reservation.Items.Select(i => i.TicketNumber).Order());
 
-        // Koltuklar satıldı.
+        // The seats were sold.
         var seats = await SeatRowsAsync(tripId);
         Assert.All(PaidSeats, n => Assert.Equal(TripSeatStatus.Sold, seats[n].Status));
 
-        // Sağlayıcıda tam bir tahsilat, doğru tutarla.
+        // Exactly one charge at the provider, with the right amount.
         var charge = Assert.Single(Gateway.Charges.Skip(chargesBefore));
         Assert.Equal(reservation.TotalAmount, charge.Amount);
         Assert.Equal(payment.ProviderReference, charge.Reference);
 
-        // Outbox satırı aynı transaction'da yazıldı; henüz işlenmedi (gönderen iş başka oturumda).
+        // The outbox row was written in the same transaction; it has not been processed yet (the sending job comes in another session).
         var outbox = Assert.Single(await QueryDbAsync(db => db.OutboxMessages.AsNoTracking().ToListAsync(Ct)));
         Assert.Equal(TicketIssuedMessage.MessageType, outbox.Type);
         Assert.Null(outbox.ProcessedAt);
@@ -68,7 +68,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Equal(payment.PaymentId, message.PaymentId);
         Assert.Equal(reservation.ContactEmail, message.ContactEmail);
 
-        // Kart bilgisi hiçbir yerde saklanmadı.
+        // The card details were not stored anywhere.
         var record = Assert.Single(await QueryDbAsync(db => db.IdempotencyRecords.AsNoTracking().ToListAsync(Ct)));
         Assert.DoesNotContain(FakeCards.Success, record.ResponseBody, StringComparison.Ordinal);
         Assert.DoesNotContain(FakeCards.Success, outbox.Payload, StringComparison.Ordinal);
@@ -86,7 +86,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         var first = await PostPaymentAsync(traveller.Client, reservation.Id, key);
         var second = await PostPaymentAsync(traveller.Client, reservation.Id, key);
 
-        // JSON'daki boşluk ve kart numarasındaki ayraç farkı "farklı istek" sayılmaz.
+        // Differences in JSON whitespace and in card number separators do not count as a "different request".
         var third = await PostPaymentAsync(traveller.Client, reservation.Id, key, Card("4242 4242 4242 4242"));
 
         Assert.Equal(HttpStatusCode.OK, first.StatusCode);
@@ -97,12 +97,12 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Equal("true", second.Headers.GetValues("Idempotent-Replayed").Single());
         Assert.Equal("true", third.Headers.GetValues("Idempotent-Replayed").Single());
 
-        // Yanıt gövdesi bayt bayt aynı.
+        // The response body is byte-for-byte identical.
         var firstBody = await first.Content.ReadAsStringAsync(Ct);
         Assert.Equal(firstBody, await second.Content.ReadAsStringAsync(Ct));
         Assert.Equal(firstBody, await third.Content.ReadAsStringAsync(Ct));
 
-        // Tek tahsilat, tek ödeme satırı, tek outbox mesajı.
+        // One charge, one payment row, one outbox message.
         Assert.Single(Gateway.Charges.Skip(chargesBefore));
         Assert.Equal(1, await QueryDbAsync(db => db.Payments.CountAsync(p => p.ReservationId == reservation.Id, Ct)));
         Assert.Equal(1, await QueryDbAsync(db => db.OutboxMessages.CountAsync(Ct)));
@@ -120,18 +120,18 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         await PayAsync(traveller.Client, paid.Id, key);
         var chargesAfterFirst = Gateway.Charges.Count;
 
-        // Aynı anahtar, farklı kart.
+        // Same key, different card.
         var differentCard = await PostPaymentAsync(traveller.Client, paid.Id, key, Card(FakeCards.Slow));
         await AssertProblemAsync(differentCard, HttpStatusCode.UnprocessableEntity, "idempotency.key_reused");
 
-        // Aynı anahtar, farklı rezervasyon.
+        // Same key, different reservation.
         var differentReservation = await PostPaymentAsync(traveller.Client, another.Id, key);
         await AssertProblemAsync(differentReservation, HttpStatusCode.UnprocessableEntity, "idempotency.key_reused");
 
         Assert.Equal(chargesAfterFirst, Gateway.Charges.Count);
         Assert.Equal(ReservationStatus.PendingPayment, (await GetReservationAsync(traveller.Client, another.Id)).Status);
 
-        // Anahtar kullanıcıya özeldir: başka bir kullanıcı aynı anahtarı kendi ödemesinde kullanabilir.
+        // The key is per user: another user can use the same key for their own payment.
         var other = await NewTravellerAsync();
         var othersReservation = await HoldAndConfirmAsync(other.Client, tripId, 3);
         Assert.Equal(HttpStatusCode.OK, (await PostPaymentAsync(other.Client, othersReservation.Id, key)).StatusCode);
@@ -153,7 +153,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
             Assert.True((await response.ReadProblemAsync()).GetProperty("errors").TryGetProperty("Idempotency-Key", out _));
         }
 
-        // Geçersiz kart (Luhn tutmuyor) da 400'dür ve anahtarı yakmaz.
+        // An invalid card (fails Luhn) is also 400 and does not burn the key.
         var keyForRetry = NewKey();
         var badCard = await PostPaymentAsync(traveller.Client, reservation.Id, keyForRetry, Card("4242424242424241"));
         Assert.Equal(HttpStatusCode.BadRequest, badCard.StatusCode);
@@ -173,15 +173,15 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         var key = NewKey();
         var chargesBefore = Gateway.Charges.Count;
 
-        // Yavaş kart: tahsilat ~1,5 sn sürer, böylece tüm istekler ilki bitmeden gelir (yarış penceresi açık kalır).
+        // Slow card: the charge takes ~1.5 s, so all requests arrive before the first one finishes (the race window stays open).
         var responses = await InParallelAsync(ParallelRequests, () => PostPaymentAsync(traveller.Client, reservation.Id, key, Card(FakeCards.Slow)));
 
-        // Para: tam bir tahsilat.
+        // Money: exactly one charge.
         var charge = Assert.Single(Gateway.Charges.Skip(chargesBefore));
         Assert.Equal(reservation.TotalAmount, charge.Amount);
 
-        // Yanıtlar: tahsil eden istek 200 alır; diğerleri ya "işlem sürüyor" (409) ya da bitmiş işlemin saklanan
-        // yanıtını (200) alır. Başka hiçbir sonuç olamaz.
+        // Responses: the request that charges gets 200; the others get either "in progress" (409) or the stored
+        // response of the finished operation (200). No other outcome is possible.
         var succeeded = responses.Where(r => r.StatusCode == HttpStatusCode.OK).ToList();
         Assert.NotEmpty(succeeded);
 
@@ -194,13 +194,13 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Single(bodies.Distinct());
         Assert.Single(succeeded, r => !r.Headers.Contains("Idempotent-Replayed"));
 
-        // Veritabanı: tek başarılı ödeme, başka ödeme satırı yok, tek outbox mesajı, rezervasyon kesinleşmiş.
+        // Database: one successful payment, no other payment row, one outbox message, the reservation confirmed.
         var payments = await QueryDbAsync(db => db.Payments.AsNoTracking().Where(p => p.ReservationId == reservation.Id).ToListAsync(Ct));
         Assert.Equal(PaymentStatus.Succeeded, Assert.Single(payments).Status);
         Assert.Equal(1, await QueryDbAsync(db => db.OutboxMessages.CountAsync(Ct)));
         Assert.Equal(ReservationStatus.Confirmed, (await GetReservationAsync(traveller.Client, reservation.Id)).Status);
 
-        // 409 alan istemci aynı anahtarla yeniden denediğinde saklanan yanıtı alır; yine tahsilat olmaz.
+        // When a client that got 409 retries with the same key it gets the stored response; again no charge is made.
         var retry = await PostPaymentAsync(traveller.Client, reservation.Id, key, Card(FakeCards.Slow));
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
         Assert.Equal(bodies[0], await retry.Content.ReadAsStringAsync(Ct));
@@ -210,8 +210,8 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
     [Fact]
     public async Task Parallel_requests_with_different_keys_for_one_reservation_charge_exactly_once()
     {
-        // Çift tıklama: istemci her tıklamada yeni anahtar üretmiş. Idempotency kaydı bunu yakalayamaz;
-        // "rezervasyon başına tek bekleyen ödeme" indeksi yakalar.
+        // Double click: the client generated a new key on every click. The idempotency record cannot catch this;
+        // the "one pending payment per reservation" index does.
         var tripId = await FindTripAsync();
         var traveller = await NewTravellerAsync();
         var reservation = await HoldAndConfirmAsync(traveller.Client, tripId, 18);
@@ -231,7 +231,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         var payments = await QueryDbAsync(db => db.Payments.AsNoTracking().Where(p => p.ReservationId == reservation.Id).ToListAsync(Ct));
         Assert.Equal(PaymentStatus.Succeeded, Assert.Single(payments).Status);
 
-        // Reddedilen isteklerin anahtarları yakılmadı: yalnızca tahsil eden isteğin kaydı kaldı.
+        // The keys of the rejected requests were not burned: only the record of the request that charged remained.
         Assert.Equal(1, await QueryDbAsync(db => db.IdempotencyRecords.CountAsync(Ct)));
     }
 
@@ -247,7 +247,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         var declined = await PostPaymentAsync(traveller.Client, reservation.Id, key, Card(FakeCards.Declined));
         await AssertProblemAsync(declined, HttpStatusCode.PaymentRequired, "payment.declined");
 
-        // Aynı anahtar aynı reddi döner; yeni ödeme denemesi açılmaz.
+        // The same key returns the same decline; no new payment attempt is created.
         var replayed = await PostPaymentAsync(traveller.Client, reservation.Id, key, Card(FakeCards.Declined));
         await AssertProblemAsync(replayed, HttpStatusCode.PaymentRequired, "payment.declined");
         Assert.Equal("true", replayed.Headers.GetValues("Idempotent-Replayed").Single());
@@ -256,7 +256,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Equal(PaymentStatus.Failed, failed.Status);
         Assert.StartsWith("card_declined", failed.FailureReason, StringComparison.Ordinal);
 
-        // Rezervasyon ödeme bekliyor, süre aynı (başarısız ödeme süreyi uzatmaz), koltuk hâlâ tutulu.
+        // The reservation is pending payment, the expiry is the same (a failed payment does not extend it), the seat is still held.
         var after = await GetReservationAsync(traveller.Client, reservation.Id);
         Assert.Equal(ReservationStatus.PendingPayment, after.Status);
         Assert.Equal(reservation.ExpiresAt, after.ExpiresAt);
@@ -264,13 +264,13 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Equal(chargesBefore, Gateway.Charges.Count);
         Assert.Equal(0, await QueryDbAsync(db => db.OutboxMessages.CountAsync(Ct)));
 
-        // Yetersiz bakiye de 402.
+        // Insufficient funds is also 402.
         await AssertProblemAsync(
             await PostPaymentAsync(traveller.Client, reservation.Id, NewKey(), Card(FakeCards.InsufficientFunds)),
             HttpStatusCode.PaymentRequired,
             "payment.declined");
 
-        // Başka kart + yeni anahtar: başarılı.
+        // Another card + a new key: success.
         Assert.Equal(HttpStatusCode.OK, (await PostPaymentAsync(traveller.Client, reservation.Id, NewKey())).StatusCode);
         Assert.Single(Gateway.Charges.Skip(chargesBefore));
     }
@@ -278,7 +278,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
     [Fact]
     public async Task Gateway_timeout_returns_503_and_the_same_key_can_be_retried_without_a_double_charge()
     {
-        // Sağlayıcı zaman aşımı kısaltılmış ikinci uygulama örneği (aynı veritabanı).
+        // A second application instance with a shortened provider timeout (same database).
         await using var host = Factory.WithWebHostBuilder(builder => builder.UseSetting("Payments:GatewayTimeoutMilliseconds", "400"));
         var gateway = host.Services.GetRequiredService<FakePaymentGateway>();
 
@@ -286,7 +286,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         var traveller = await NewTravellerAsync(host);
         var reservation = await HoldAndConfirmAsync(traveller.Client, tripId, 5);
 
-        // 1. Sağlayıcı hiç yanıt vermiyor ve tahsilat yok.
+        // 1. The provider does not respond at all and there is no charge.
         var neverAnswers = await PostPaymentAsync(traveller.Client, reservation.Id, NewKey(), Card(FakeCards.Timeout));
         await AssertProblemAsync(neverAnswers, HttpStatusCode.ServiceUnavailable, "payment.gateway_timeout");
 
@@ -294,7 +294,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Equal(0, await QueryDbAsync(db => db.IdempotencyRecords.CountAsync(Ct)));
         Assert.Equal(ReservationStatus.PendingPayment, (await GetReservationAsync(traveller.Client, reservation.Id)).Status);
 
-        // 2. En kötü durum: tahsilat YAPILDI ama yanıt kayboldu. İstemci 503 alır ve sonucu bilmez.
+        // 2. Worst case: the charge WAS MADE but the response was lost. The client gets 503 and does not know the outcome.
         var key = NewKey();
         var lost = await PostPaymentAsync(traveller.Client, reservation.Id, key, Card(FakeCards.LostResponse));
         await AssertProblemAsync(lost, HttpStatusCode.ServiceUnavailable, "payment.gateway_timeout");
@@ -302,7 +302,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Single(gateway.Charges);
         Assert.Equal(ReservationStatus.PendingPayment, (await GetReservationAsync(traveller.Client, reservation.Id)).Status);
 
-        // 3. Aynı anahtarla yeniden deneme: sağlayıcı aynı tahsilatı döner (yeniden çekmez), rezervasyon kesinleşir.
+        // 3. Retry with the same key: the provider returns the same charge (does not charge again), the reservation is confirmed.
         var retry = await PostPaymentAsync(traveller.Client, reservation.Id, key, Card(FakeCards.LostResponse));
         Assert.Equal(HttpStatusCode.OK, retry.StatusCode);
 
@@ -312,7 +312,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Equal(charge.Reference, payment.ProviderReference);
         Assert.Equal(ReservationStatus.Confirmed, payment.Reservation.Status);
 
-        // Ödeme denemeleri: iki zaman aşımı (Failed) + bir başarılı.
+        // Payment attempts: two timeouts (Failed) + one success.
         var statuses = await QueryDbAsync(db => db.Payments.AsNoTracking().Where(p => p.ReservationId == reservation.Id).Select(p => p.Status).ToListAsync(Ct));
         Assert.Equal(2, statuses.Count(s => s == PaymentStatus.Failed));
         Assert.Equal(1, statuses.Count(s => s == PaymentStatus.Succeeded));
@@ -321,7 +321,7 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
     [Fact]
     public async Task Abandoned_in_progress_record_is_taken_over_after_the_processing_timeout()
     {
-        // Süreç, anahtarı sahiplendikten sonra çökmüş gibi: yanıtı olmayan eski bir kayıt ve bekleyen bir ödeme kalmış.
+        // As if the process crashed after claiming the key: an old record without a response and a pending payment are left behind.
         var tripId = await FindTripAsync();
         var traveller = await NewTravellerAsync();
         var reservation = await HoldAndConfirmAsync(traveller.Client, tripId, 6);
@@ -345,11 +345,11 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
             });
         }
 
-        // Kayıt tazeyken (sahibi yaşıyor olabilir) yeni istek beklemeye alınır.
+        // While the record is fresh (its owner may still be alive) a new request is told to wait.
         await SeedCrashedAttemptAsync(DateTime.UtcNow.AddSeconds(-5));
         await AssertProblemAsync(await PostPaymentAsync(traveller.Client, reservation.Id, key), HttpStatusCode.Conflict, "payment.in_progress");
 
-        // Kayıt ve bekleyen ödeme işlem zaman aşımından (60 sn) eski: işlem devralınır ve tamamlanır.
+        // The record and the pending payment are older than the operation timeout (60 s): the operation is taken over and completed.
         var stale = DateTime.UtcNow.AddMinutes(-5);
         await QueryDbAsync(async db =>
         {
@@ -380,12 +380,12 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         var chargesBefore = Gateway.Charges.Count;
         var refundsBefore = Gateway.Refunds.Count;
 
-        // Ödeme başlar (yavaş kart, ~1,5 sn sağlayıcıda bekler)...
+        // The payment starts (slow card, waits ~1.5 s at the provider)...
         var paying = PostPaymentAsync(traveller.Client, reservation.Id, key, Card(FakeCards.Slow));
         await Task.Delay(500, Ct);
 
-        // ...ve tahsilat sürerken koltuk başkasına geçer (tutma süresi tam bu arada dolmuş ve koltuk yeniden tutulmuş
-        // gibi). Satır değiştiği için RowVersion ilerler.
+        // ...and while the charge is in progress the seat goes to someone else (as if the hold expired right then and the seat
+        // was held again). Because the row changed, RowVersion advances.
         var seatId = reservation.Items[0].TripSeatId;
         var heldUntil = DateTime.UtcNow.AddMinutes(10);
         await QueryDbAsync(db => db.TripSeats.Where(s => s.Id == seatId)
@@ -393,10 +393,10 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
 
         var response = await paying;
 
-        // Satış yazılamadı; kullanıcıya açık bir hata döner.
+        // The sale could not be written; a clear error is returned to the user.
         await AssertProblemAsync(response, HttpStatusCode.Conflict, "payment.reservation_changed");
 
-        // Para çekildi ve TAMAMI iade edildi.
+        // The money was charged and refunded IN FULL.
         var charge = Assert.Single(Gateway.Charges.Skip(chargesBefore));
         var refund = Assert.Single(Gateway.Refunds.Skip(refundsBefore));
         Assert.Equal(charge.Reference, refund.ChargeReference);
@@ -406,14 +406,14 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         Assert.Equal(PaymentStatus.Refunded, payment.Status);
         Assert.Equal(payment.Amount, payment.RefundedAmount);
 
-        // Hiçbir şey yarım yazılmadı: rezervasyon kesinleşmedi, bilet yok, outbox boş, koltuk yeni sahibinde.
+        // Nothing was half-written: the reservation was not confirmed, no ticket, the outbox is empty, the seat is with its new owner.
         var after = await QueryDbAsync(db => db.Reservations.AsNoTracking().Include(r => r.Items).SingleAsync(r => r.Id == reservation.Id, Ct));
         Assert.Equal(ReservationStatus.PendingPayment, after.Status);
         Assert.All(after.Items, i => Assert.Null(i.TicketNumber));
         Assert.Equal(0, await QueryDbAsync(db => db.OutboxMessages.CountAsync(Ct)));
         Assert.Equal(thief.UserId, (await SeatRowsAsync(tripId))[14].HeldByUserId);
 
-        // Sonuç saklandı: aynı anahtar aynı yanıtı döner, yeniden tahsilat ya da iade olmaz.
+        // The outcome was stored: the same key returns the same response, with no new charge or refund.
         var replay = await PostPaymentAsync(traveller.Client, reservation.Id, key, Card(FakeCards.Slow));
         await AssertProblemAsync(replay, HttpStatusCode.Conflict, "payment.reservation_changed");
         Assert.Single(Gateway.Charges.Skip(chargesBefore));
@@ -428,25 +428,25 @@ public sealed class PaymentIdempotencyTests(TripWiseApiFactory factory) : Bookin
         var other = await NewTravellerAsync();
         var chargesBefore = Gateway.Charges.Count;
 
-        // Taslak (henüz onaylanmamış).
+        // Draft (not confirmed yet).
         var draft = await HoldAsync(traveller.Client, tripId, 1);
         await AssertProblemAsync(await PostPaymentAsync(traveller.Client, draft.Id, NewKey()), HttpStatusCode.Conflict, "payment.reservation_not_payable");
 
-        // Başkasının rezervasyonu ve olmayan rezervasyon.
+        // Someone else's reservation and a non-existent reservation.
         var pending = await ConfirmAsync(traveller.Client, draft);
         await AssertProblemAsync(await PostPaymentAsync(other.Client, pending.Id, NewKey()), HttpStatusCode.NotFound, "reservation.not_found");
         await AssertProblemAsync(await PostPaymentAsync(traveller.Client, Guid.NewGuid(), NewKey()), HttpStatusCode.NotFound, "reservation.not_found");
 
-        // Zaten ödenmiş (yeni anahtarla).
+        // Already paid (with a new key).
         await PayAsync(traveller.Client, pending.Id);
         await AssertProblemAsync(await PostPaymentAsync(traveller.Client, pending.Id, NewKey()), HttpStatusCode.Conflict, "payment.reservation_not_payable");
 
-        // Süresi dolmuş.
+        // Expired.
         var expired = await HoldAndConfirmAsync(traveller.Client, tripId, 2);
         await ExpireHoldAsync(expired);
         await AssertProblemAsync(await PostPaymentAsync(traveller.Client, expired.Id, NewKey()), HttpStatusCode.Conflict, "reservation.expired");
 
-        // Reddedilen isteklerin hiçbiri tahsilat yapmadı ve anahtar yakmadı.
+        // None of the rejected requests made a charge or burned a key.
         Assert.Single(Gateway.Charges.Skip(chargesBefore));
         Assert.Equal(1, await QueryDbAsync(db => db.IdempotencyRecords.CountAsync(Ct)));
     }

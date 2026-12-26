@@ -1,10 +1,10 @@
 {
   "uid": "tripwise-overview",
-  "title": "TripWise: rezervasyon, ödeme ve outbox",
+  "title": "TripWise: reservations, payments and outbox",
   "tags": [
     "tripwise"
   ],
-  "description": "API'nin iş ve HTTP metrikleri. Kaynak: OpenTelemetry (OTLP) -> Prometheus. Panolar repoda sürümlenir: observability/grafana/dashboards.",
+  "description": "Business and HTTP metrics of the API. Source: OpenTelemetry (OTLP) -> Prometheus. Dashboards are versioned in the repository: observability/grafana/dashboards.",
   "timezone": "browser",
   "editable": true,
   "graphTooltip": 1,
@@ -17,7 +17,7 @@
   },
   "links": [
     {
-      "title": "İzler (Tempo)",
+      "title": "Traces (Tempo)",
       "type": "link",
       "icon": "external link",
       "url": "/explore?left=%7B%22datasource%22:%22tempo%22,%22queries%22:%5B%7B%22refId%22:%22A%22,%22queryType%22:%22traceqlSearch%22%7D%5D%7D",
@@ -34,7 +34,7 @@
     {
       "id": 1,
       "type": "row",
-      "title": "Özet",
+      "title": "Summary",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -47,8 +47,8 @@
     {
       "id": 2,
       "type": "stat",
-      "title": "İstek hızı",
-      "description": "Saniyedeki HTTP isteği (sağlık denetimleri hariç).",
+      "title": "Request rate",
+      "description": "HTTP requests per second (health checks excluded).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -105,8 +105,8 @@
     {
       "id": 3,
       "type": "stat",
-      "title": "p95 gecikme",
-      "description": "İsteklerin %95'i bu süreden kısa sürdü.",
+      "title": "p95 latency",
+      "description": "95% of the requests took less than this.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -171,8 +171,8 @@
     {
       "id": 4,
       "type": "stat",
-      "title": "409 oranı",
-      "description": "Tüm isteklerin içinde 409 (çakışma) yanıtlarının payı. Kalabalık bir seferde yükselmesi olağandır; sürekli yüksekse koltuk haritası bayat gösteriliyor demektir.",
+      "title": "409 ratio",
+      "description": "The share of 409 (conflict) responses among all requests. A rise on a busy trip is normal; if it stays high, the seat map is being shown stale.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -237,8 +237,8 @@
     {
       "id": 5,
       "type": "stat",
-      "title": "Ödeme başarı oranı",
-      "description": "Sonuçlanan ödeme denemeleri içinde başarılı olanların payı (tahsilata gitmeden reddedilenler hariç).",
+      "title": "Payment success ratio",
+      "description": "The share of successful ones among completed payment attempts (those rejected before reaching the charge are excluded).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -303,8 +303,8 @@
     {
       "id": 6,
       "type": "stat",
-      "title": "Outbox kuyruğu",
-      "description": "Gönderilmeyi bekleyen mesaj. Her API kopyası aynı sayıyı bildirir; bu yüzden toplam değil en büyük değer alınır.",
+      "title": "Outbox queue",
+      "description": "Messages waiting to be sent. Every API instance reports the same number, so the maximum is taken, not the sum.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -369,8 +369,8 @@
     {
       "id": 7,
       "type": "stat",
-      "title": "Kalıcı başarısız mesaj",
-      "description": "Bir daha denenmeyecek outbox satırları (FailedAt dolu). Sıfırdan büyükse elle bakılmalı: SELECT * FROM OutboxMessages WHERE FailedAt IS NOT NULL.",
+      "title": "Permanently failed messages",
+      "description": "Outbox rows that will not be retried (FailedAt is set). If greater than zero, look at them by hand: SELECT * FROM OutboxMessages WHERE FailedAt IS NOT NULL.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -431,7 +431,7 @@
     {
       "id": 8,
       "type": "row",
-      "title": "HTTP: istek hızı, gecikme, çakışmalar",
+      "title": "HTTP: request rate, latency, conflicts",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -444,8 +444,8 @@
     {
       "id": 9,
       "type": "timeseries",
-      "title": "İstek hızı (uç noktaya göre)",
-      "description": "Saniyedeki istek, yol şablonuna göre.",
+      "title": "Request rate (by endpoint)",
+      "description": "Requests per second, by route template.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -505,8 +505,8 @@
     {
       "id": 10,
       "type": "timeseries",
-      "title": "Gecikme (p50 / p95 / p99)",
-      "description": "Tüm uç noktalar. p50 tipik isteği, p95 ve p99 kuyruğu gösterir; ortalama, yavaş isteklerin azınlığını gizler.",
+      "title": "Latency (p50 / p95 / p99)",
+      "description": "All endpoints. p50 shows the typical request, p95 and p99 show the tail; the mean hides the minority of slow requests.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -588,8 +588,8 @@
     {
       "id": 11,
       "type": "timeseries",
-      "title": "409 oranı (uç noktaya göre)",
-      "description": "Uç noktanın isteklerinden yüzde kaçı 409 ile bitti. POST api/reservations: koltuk başkasında. .../payments: ödeme sürüyor ya da rezervasyon değişti.",
+      "title": "409 ratio (by endpoint)",
+      "description": "The percentage of the endpoint's requests that ended with 409. POST api/reservations: the seat is held by someone else. .../payments: a payment is in progress or the reservation changed.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -650,8 +650,8 @@
     {
       "id": 12,
       "type": "timeseries",
-      "title": "Yanıt kodları",
-      "description": "Saniyedeki yanıt, durum koduna göre. 4xx istemci kaynaklıdır (409, 402, 422); 5xx bizim sorunumuzdur.",
+      "title": "Response codes",
+      "description": "Responses per second, by status code. 4xx is caused by the client (409, 402, 422); 5xx is our problem.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -711,8 +711,8 @@
     {
       "id": 13,
       "type": "timeseries",
-      "title": "Gecikme p95 (uç noktaya göre)",
-      "description": "Hangi uç nokta yavaş? Ödeme uç noktası sağlayıcı çağrısını içerdiği için en yavaşı olmalıdır.",
+      "title": "Latency p95 (by endpoint)",
+      "description": "Which endpoint is slow? The payment endpoint should be the slowest because it includes the provider call.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -772,7 +772,7 @@
     {
       "id": 14,
       "type": "row",
-      "title": "Koltuk tutma ve eşzamanlılık",
+      "title": "Seat holds and concurrency",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -785,8 +785,8 @@
     {
       "id": 15,
       "type": "timeseries",
-      "title": "Tutulan ve bırakılan koltuklar",
-      "description": "Dakikadaki koltuk. Bırakılanlar nedenine göre: expired (süre doldu, arka plan işi bıraktı), cancelled (kullanıcı iptal etti). Tutulanların çoğu expired olarak geri dönüyorsa kullanıcılar ödeme adımında kayboluyor.",
+      "title": "Held and released seats",
+      "description": "Seats per minute. Released seats by reason: expired (the hold ran out, the background job released it), cancelled (the user cancelled). If most held seats come back as expired, users are dropping off at the payment step.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -805,7 +805,7 @@
           },
           "refId": "A",
           "expr": "60 * sum by (source) (rate(tripwise_seats_held_total{service_name=\"tripwise-api\"}[$__rate_interval]))",
-          "legendFormat": "tutulan ({{source}})",
+          "legendFormat": "held ({{source}})",
           "range": true,
           "editorMode": "code"
         },
@@ -816,7 +816,7 @@
           },
           "refId": "B",
           "expr": "60 * sum by (reason) (rate(tripwise_seats_released_total{service_name=\"tripwise-api\"}[$__rate_interval]))",
-          "legendFormat": "bırakılan ({{reason}})",
+          "legendFormat": "released ({{reason}})",
           "range": true,
           "editorMode": "code"
         }
@@ -857,8 +857,8 @@
     {
       "id": 16,
       "type": "timeseries",
-      "title": "Koltuk tutma çakışmaları (nedene göre)",
-      "description": "Dakikadaki çakışma. lock_busy: Redis kilidi başkasındaydı, veritabanına gidilmedi. seat_unavailable: koltuk okunduğunda doluydu. row_version: okuduktan sonra değişti; çift satışı engelleyen asıl koruma (iyimser eşzamanlılık) devreye girdi.",
+      "title": "Seat hold conflicts (by reason)",
+      "description": "Conflicts per minute. lock_busy: someone else held the Redis lock, the database was not reached. seat_unavailable: the seat was taken when it was read. row_version: it changed after being read; the real protection against double sale (optimistic concurrency) kicked in.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -918,7 +918,7 @@
     {
       "id": 17,
       "type": "row",
-      "title": "Ödeme",
+      "title": "Payment",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -931,8 +931,8 @@
     {
       "id": 18,
       "type": "timeseries",
-      "title": "Ödeme sonuçları",
-      "description": "Dakikadaki ödeme denemesi, sonuca göre. succeeded: tahsil edildi. declined: kart reddedildi (402). timeout: sağlayıcı yanıt vermedi (503). compensated: tahsil edildi ama satış yazılamadı, iade edildi. rejected: tahsilata gitmeden reddedildi. error: beklenmeyen hata.",
+      "title": "Payment outcomes",
+      "description": "Payment attempts per minute, by outcome. succeeded: charged. declined: the card was declined (402). timeout: the provider did not respond (503). compensated: charged but the sale could not be written, refunded. rejected: rejected before reaching the charge. error: unexpected error.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1083,8 +1083,8 @@
     {
       "id": 19,
       "type": "timeseries",
-      "title": "İdempotent yeniden oynatma",
-      "description": "Dakikada, saklanan yanıtı alan istek. Sıfırdan büyük olması sağlıklıdır (istemciler yeniden deniyor ve ikinci tahsilat olmuyor); ani artış ağ sorunu ya da hatalı istemci demektir.",
+      "title": "Idempotent replays",
+      "description": "Requests per minute that received the stored response. Being greater than zero is healthy (clients retry and no second charge happens); a sudden rise means a network problem or a faulty client.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1103,7 +1103,7 @@
           },
           "refId": "A",
           "expr": "60 * sum(rate(tripwise_payments_idempotent_replays_total{service_name=\"tripwise-api\"}[$__rate_interval]))",
-          "legendFormat": "yeniden oynatma",
+          "legendFormat": "replay",
           "range": true,
           "editorMode": "code"
         }
@@ -1144,8 +1144,8 @@
     {
       "id": 20,
       "type": "timeseries",
-      "title": "Ödeme sağlayıcısı gecikmesi",
-      "description": "Sağlayıcı çağrısının süresi. Zaman aşımı sınırına (10 sn) yaklaşan p95, yakında 503 göreceğimizin habercisidir.",
+      "title": "Payment provider latency",
+      "description": "Duration of the provider call. A p95 approaching the timeout limit (10 s) is a sign that we will see 503s soon.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1216,7 +1216,7 @@
     {
       "id": 21,
       "type": "row",
-      "title": "Outbox ve e-posta",
+      "title": "Outbox and e-mail",
       "collapsed": false,
       "gridPos": {
         "h": 1,
@@ -1229,8 +1229,8 @@
     {
       "id": 22,
       "type": "timeseries",
-      "title": "Kuyruk boyu",
-      "description": "Bekleyen ve kalıcı başarısız mesaj sayısı. Bekleyenlerin sürekli artması, işleyicinin yetişemediğini ya da SMTP'nin düştüğünü gösterir.",
+      "title": "Queue length",
+      "description": "Number of pending and permanently failed messages. A steady rise in pending messages shows that the processor cannot keep up or that SMTP is down.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1249,7 +1249,7 @@
           },
           "refId": "A",
           "expr": "max(tripwise_outbox_pending{service_name=\"tripwise-api\"})",
-          "legendFormat": "bekleyen",
+          "legendFormat": "pending",
           "range": true,
           "editorMode": "code"
         },
@@ -1260,7 +1260,7 @@
           },
           "refId": "B",
           "expr": "max(tripwise_outbox_failed{service_name=\"tripwise-api\"})",
-          "legendFormat": "kalıcı başarısız",
+          "legendFormat": "permanently failed",
           "range": true,
           "editorMode": "code"
         }
@@ -1285,7 +1285,7 @@
           {
             "matcher": {
               "id": "byName",
-              "options": "kalıcı başarısız"
+              "options": "permanently failed"
             },
             "properties": [
               {
@@ -1317,8 +1317,8 @@
     {
       "id": 23,
       "type": "timeseries",
-      "title": "En eski bekleyen mesajın yaşı",
-      "description": "Kuyruk boyundan daha iyi bir alarm sinyali: boy küçükken bile tek bir mesaj saatlerdir bekliyor olabilir. Yeniden deneme beklemesi (en çok 15 dk) bu değeri kısa süre yükseltir.",
+      "title": "Age of the oldest pending message",
+      "description": "A better alert signal than queue length: even when the queue is short, a single message may have been waiting for hours. The retry delay (at most 15 min) raises this value for a short time.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1337,7 +1337,7 @@
           },
           "refId": "A",
           "expr": "max(tripwise_outbox_oldest_pending_age_seconds{service_name=\"tripwise-api\"})",
-          "legendFormat": "yaş",
+          "legendFormat": "age",
           "range": true,
           "editorMode": "code"
         }
@@ -1378,8 +1378,8 @@
     {
       "id": 24,
       "type": "timeseries",
-      "title": "Teslim gecikmesi",
-      "description": "Mesajın yazılması ile e-postanın gönderilmesi arasındaki süre. Sağlıklı durumda yoklama aralığının (5 sn) altında kalır.",
+      "title": "Delivery delay",
+      "description": "The time between the message being written and the e-mail being sent. When healthy it stays below the polling interval (5 s).",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1450,8 +1450,8 @@
     {
       "id": 25,
       "type": "timeseries",
-      "title": "Mesaj sonuçları",
-      "description": "Dakikadaki mesaj. sent: gönderildi. retried: geçici hata, artan beklemeyle yeniden denenecek. failed: kalıcı hata ya da deneme sınırı.",
+      "title": "Message outcomes",
+      "description": "Messages per minute. sent: delivered. retried: transient error, will be retried with increasing delay. failed: permanent error or attempt limit.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1511,8 +1511,8 @@
     {
       "id": 26,
       "type": "timeseries",
-      "title": "Süresi dolan rezervasyonlar",
-      "description": "Dakikada, arka plan işinin kapattığı rezervasyon. İş çalışmıyorsa bu çizgi düzleşir; koltuklar yine de satılabilir (süresi geçmiş tutma boş sayılır) ama kayıtlar Expired olmaz.",
+      "title": "Expired reservations",
+      "description": "Reservations closed by the background job, per minute. If the job is not running this line goes flat; the seats can still be sold (an expired hold counts as free) but the records do not become Expired.",
       "datasource": {
         "type": "prometheus",
         "uid": "prometheus"
@@ -1531,7 +1531,7 @@
           },
           "refId": "A",
           "expr": "60 * sum(rate(tripwise_reservations_expired_total{service_name=\"tripwise-api\"}[$__rate_interval]))",
-          "legendFormat": "kapatılan",
+          "legendFormat": "closed",
           "range": true,
           "editorMode": "code"
         }

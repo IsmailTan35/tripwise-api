@@ -8,7 +8,7 @@ internal static class HttpResponseExtensions
     public static async Task<JsonElement> ReadJsonAsync(this HttpResponseMessage response) =>
         await response.Content.ReadFromJsonAsync<JsonElement>(TestContext.Current.CancellationToken);
 
-    /// <summary>Yanıtın ProblemDetails olduğunu doğrular ve gövdeyi döner.</summary>
+    /// <summary>Verifies that the response is a ProblemDetails and returns the body.</summary>
     public static async Task<JsonElement> ReadProblemAsync(this HttpResponseMessage response)
     {
         Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);

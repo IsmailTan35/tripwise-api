@@ -1,8 +1,8 @@
 namespace TripWise.Api.Common.RateLimiting;
 
 /// <summary>
-/// Kimlik uç noktalarının (giriş, kayıt, yenileme) hız sınırı; "RateLimiting:Auth" bölümü. Ortam değişkeni
-/// karşılığı: <c>RateLimiting__Auth__PermitLimit</c>. Entegrasyon testleri <c>Enabled=false</c> ile kapatır.
+/// Rate limit of the auth endpoints (login, register, refresh); the "RateLimiting:Auth" section. Environment variable
+/// equivalent: <c>RateLimiting__Auth__PermitLimit</c>. Integration tests turn it off with <c>Enabled=false</c>.
 /// </summary>
 public sealed class AuthRateLimitOptions
 {
@@ -10,9 +10,9 @@ public sealed class AuthRateLimitOptions
 
     public bool Enabled { get; set; } = true;
 
-    /// <summary>Bir pencerede, IP ve uç nokta başına izin verilen istek sayısı.</summary>
+    /// <summary>Number of requests allowed per IP and endpoint within one window.</summary>
     public int PermitLimit { get; set; } = 10;
 
-    /// <summary>Pencere uzunluğu (saniye).</summary>
+    /// <summary>Window length (seconds).</summary>
     public int WindowSeconds { get; set; } = 60;
 }

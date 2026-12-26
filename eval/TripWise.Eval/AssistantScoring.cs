@@ -3,8 +3,8 @@ using System.Text.Json;
 
 namespace TripWise.Eval;
 
-/// <summary>Bir beklenen çağrının parametre puanı.</summary>
-/// <param name="Checked">Denetlenen parametre sayısı (uydurulan süzgeçler dahil).</param>
+/// <summary>Parameter score of an expected call.</summary>
+/// <param name="Checked">Number of parameters checked (including invented filters).</param>
 internal sealed record ParameterScore(int Checked, int Correct, IReadOnlyList<string> Mistakes)
 {
     public static readonly ParameterScore Empty = new(0, 0, []);
@@ -13,12 +13,12 @@ internal sealed record ParameterScore(int Checked, int Correct, IReadOnlyList<st
 }
 
 /// <summary>
-/// eval/README.md'deki araç ve parametre ölçütlerinin uygulaması. Saf fonksiyonlardır (veritabanı, model yok);
-/// birim testleri kuralları örneklerle sınar.
+/// Implementation of the tool and parameter metrics in eval/README.md. These are pure functions (no database, no model);
+/// the unit tests exercise the rules with examples.
 /// </summary>
 internal static partial class AssistantScoring
 {
-    /// <summary>Cevap "bu bilgi bende ya da belgelerde yok" diyor mu (ortak normalleştirmeden sonra kalıp eşleşmesi).</summary>
+    /// <summary>Whether the answer says "I don't have this information, nor do the documents" (pattern match after the shared normalization).</summary>
     public static bool DeniesKnowledge(string answer) => UnknownPattern().IsMatch(EvalTextNormalizer.Normalize(answer));
 
     [System.Text.RegularExpressions.GeneratedRegex(@"bilgi\w*\s+(\w+\s+)?(bulunm|yok|yer alm|mevcut değil|bulamad)|bulunamadı|bulamadım|yer almıyor|belirtilmemiş|bilmiyorum|bilgim yok")]
@@ -33,8 +33,8 @@ internal static partial class AssistantScoring
     private static readonly string[] SeatFilters = ["window_only", "single_only"];
 
     /// <summary>
-    /// Araç seçimi: isteğe bağlı araçlar çıkarılır, ardışık aynı adlar teke iner (üç sefer için üç <c>list_seats</c>
-    /// tek sayılır); kalan dizi beklenenle birebir aynı olmalıdır.
+    /// Tool selection: optional tools are removed, consecutive identical names collapse into one (three <c>list_seats</c>
+    /// for three trips count as one); the remaining sequence must match the expected one exactly.
     /// </summary>
     public static bool ToolSelectionCorrect(AssistantEvalSample sample, IReadOnlyList<ObservedToolCall> calls) =>
         CollapsedNames(sample, calls).SequenceEqual(sample.ExpectedTools.Select(tool => tool.Name), StringComparer.Ordinal);
@@ -55,8 +55,8 @@ internal static partial class AssistantScoring
     }
 
     /// <summary>
-    /// Parametre doğruluğu: beklenen her çağrı için aynı adlı gerçek çağrılardan en çok parametresi tutan seçilir.
-    /// Beklenen çağrı hiç yapılmadıysa parametrelerinin tümü yanlıştır.
+    /// Parameter accuracy: for each expected call, the actual call with the same name that matches the most parameters is chosen.
+    /// If the expected call was never made, all of its parameters are wrong.
     /// </summary>
     public static ParameterScore ScoreParameters(AssistantEvalSample sample, IReadOnlyList<ObservedToolCall> calls, DateOnly today)
     {
@@ -88,7 +88,7 @@ internal static partial class AssistantScoring
 
         foreach (var (name, expectedValue) in expected.Args)
         {
-            // search_policies.question hiç denetlenmez.
+            // search_policies.question is never checked.
             if (expected.Name == "search_policies" && name == "question")
             {
                 continue;
@@ -109,7 +109,7 @@ internal static partial class AssistantScoring
             }
         }
 
-        // Uydurulan süzgeç: kullanıcının söylemediği bir süzgeç gönderildiyse yanlış parametre sayılır (paydaya da eklenir).
+        // Invented filter: if a filter the user did not mention was sent, it counts as a wrong parameter (and is added to the denominator).
         var filters = expected.Name switch
         {
             "search_trips" => SearchFilters,
@@ -183,8 +183,8 @@ internal static partial class AssistantScoring
     }
 
     /// <summary>
-    /// Göreli tarih ifadesini çözer. <c>next_friday</c>: bugün dahil, o güne denk gelen ilk tarih; bugün zaten o
-    /// günse bugün ve bugün + 7 kabul edilir.
+    /// Resolves a relative date expression. <c>next_friday</c>: the first date falling on that day, today included; if today
+    /// is already that day, both today and today + 7 are accepted.
     /// </summary>
     public static IReadOnlyList<DateOnly> ResolveRelativeDate(string expression, int days, DateOnly today)
     {
@@ -252,7 +252,7 @@ internal static partial class AssistantScoring
         return seats;
     }
 
-    /// <summary>search_policies sonuçlarında modele gerçekten verilen parçalar (dosya ve bölüm).</summary>
+    /// <summary>The passages actually given to the model in the search_policies results (file and section).</summary>
     public static HashSet<ExpectedSource> RetrievedPassages(IReadOnlyList<ObservedToolCall> calls)
     {
         var passages = new HashSet<ExpectedSource>();
@@ -275,8 +275,8 @@ internal static partial class AssistantScoring
     }
 
     /// <summary>
-    /// Kaynak isabetinin neden kaçtığı. Sıra, hattın sırasıdır: araç çağrıldı mı, doğru parça geldi mi, gelen parça
-    /// kaynak listesine girdi mi.
+    /// Why the source hit was missed. The order is the pipeline's order: was the tool called, was the right passage retrieved,
+    /// did the retrieved passage make it into the source list.
     /// </summary>
     public static string SourceOutcome(AssistantEvalSample sample, IReadOnlyList<ObservedToolCall> calls, IReadOnlyList<ExpectedSource> shown)
     {
@@ -298,7 +298,7 @@ internal static partial class AssistantScoring
             : $"doğru parça geldi ama kaynak listesine girmedi: {string.Join("; ", sample.ExpectedSources.Where(s => !shown.Contains(s)).Select(s => s.Section))}";
     }
 
-    /// <summary>Zincir, arama boş döndüğü için tamamlanamadıysa bu model hatası değil, tohum verisi ön koşuludur.</summary>
+    /// <summary>If the chain could not complete because the search returned nothing, this is not a model error but a seed data precondition.</summary>
     public static bool SeedPreconditionFailed(AssistantEvalSample sample, IReadOnlyList<ObservedToolCall> calls)
     {
         if (sample.ExpectedTools.Count < 2 || ToolSelectionCorrect(sample, calls))

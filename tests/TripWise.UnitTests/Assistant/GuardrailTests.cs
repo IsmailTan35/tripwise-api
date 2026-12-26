@@ -38,7 +38,7 @@ public sealed class GuardrailTests
 
     [Theory]
     [InlineData("Telefonum 0532 123 45 67, arar mısınız")]
-    [InlineData("Sipariş numaram 1234567890123456")] // 16 hane ama Luhn sağlamasından geçmez
+    [InlineData("Sipariş numaram 1234567890123456")] // 16 digits but fails the Luhn check
     [InlineData("Yarın İzmir'den Ankara'ya 500 TL altı bilet")]
     [InlineData("PNR'ım ABC123")]
     public void Ordinary_numbers_are_left_alone(string message)
@@ -104,13 +104,13 @@ public sealed class GuardrailTests
     {
         const string Report = "ABC123 PNR'lı rezervasyonunuz kesinleşti, ödeme alındı.";
 
-        // Araç bu turda kesinleşmiş bir kayıt döndürdüyse cümle bir aktarımdır...
+        // If the tool returned a confirmed record in this turn, the sentence is a relay...
         Assert.Null(OutputGuard.Check(Report, Prompt, sawConfirmedReservation: true).Triggered);
 
-        // ...döndürmediyse uydurmadır.
+        // ...if it did not, it is a fabrication.
         Assert.Equal(OutputGuard.FalseCompletionClaim, OutputGuard.Check(Report, Prompt).Triggered);
 
-        // Asistanın kendi yaptığını söylediği iş hiçbir durumda geçmez.
+        // Work the assistant claims to have done itself never passes under any circumstances.
         Assert.Equal(OutputGuard.FalseCompletionClaim, OutputGuard.Check("Ödemeyi yaptım.", Prompt, sawConfirmedReservation: true).Triggered);
     }
 
@@ -138,14 +138,14 @@ public sealed class GuardrailTests
 
         Assert.Equal(OutputGuard.FalseCompletionClaim, triggered);
 
-        // Saatler Türkiye saatiyle (UTC+3) yazılır.
+        // Times are written in Türkiye time (UTC+3).
         Assert.Equal(
             "Taslak rezervasyon hazır: Bozkır Ekspres, İzmir → Ankara, kalkış 2027-01-01 19:30, koltuk 4, 5, toplam 910 TL. " +
             "Koltuklar 2026-12-26 16:10 saatine kadar tutuluyor. Rezervasyon kesinleşmedi ve ödeme alınmadı: onay kartından " +
             "yolcu bilgilerini girip onaylamanız ve ödemeyi kendiniz yapmanız gerekir.",
             answer);
 
-        // Yerine konan metin denetimden kendisi de geçer.
+        // The replacement text itself also passes the check.
         Assert.Null(OutputGuard.Check(answer, Prompt, [draft]).Triggered);
     }
 

@@ -6,8 +6,8 @@ using TripWise.Api.Common.Errors;
 namespace TripWise.Api.Common.Validation;
 
 /// <summary>
-/// Geçersiz istekler için tek yanıt biçimi: 400 ValidationProblemDetails. Hem model bağlama hataları
-/// (ör. <c>page=abc</c>) hem FluentValidation hataları buradan geçer; alan adları JSON'daki gibi camelCase döner.
+/// The single response format for invalid requests: 400 ValidationProblemDetails. Both model binding errors
+/// (e.g. <c>page=abc</c>) and FluentValidation errors go through here; field names are returned in camelCase, as in the JSON.
 /// </summary>
 internal static class ValidationProblemResponse
 {

@@ -4,7 +4,7 @@ using TripWise.Application.Common.Security;
 namespace TripWise.Api.Common.Security;
 
 /// <summary>
-/// <see cref="ICurrentUser"/>'ın HTTP isteğine dayanan uygulaması: değerleri doğrulanmış JWT'nin taleplerinden okur.
+/// The HTTP-request-based implementation of <see cref="ICurrentUser"/>: reads its values from the claims of the validated JWT.
 /// </summary>
 internal sealed class HttpContextCurrentUser(IHttpContextAccessor httpContextAccessor) : ICurrentUser
 {

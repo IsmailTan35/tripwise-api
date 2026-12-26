@@ -111,7 +111,7 @@ public sealed class RagAnswerLogicTests
             "Dil hatırlatması sorudan sonra gelmeli.");
     }
 
-    // ---- İçe aktarma: parça taslakları ve içerik özeti ----
+    // ---- Ingestion: chunk drafts and content hash ----
 
     [Fact]
     public void Chunks_never_cross_a_section_boundary_and_carry_their_section_heading()
@@ -157,12 +157,12 @@ public sealed class RagAnswerLogicTests
         Assert.NotEqual(hash, PolicyIngestionService.ComputeHash("a\nb", new KnowledgeOptions { EmbedHeadings = false }, "bge-m3"));
     }
 
-    // ---- Hibrit birleştirme ----
+    // ---- Hybrid fusion ----
 
     [Fact]
     public void Hybrid_fusion_lifts_a_chunk_that_matches_the_words_of_the_question()
     {
-        // Uzaklığa göre sıralı satırlar: vektör sıralamasında "kedi" parçası 3. sırada.
+        // Rows sorted by distance: in the vector ranking the "kedi" chunk is 3rd.
         List<SqlPolicySearch.ChunkRow> rows =
         [
             Row("Ücretsiz bagaj hakkı", "Toplam 30 kg ücretsiz bagaj hakkı vardır.", 0.30),
@@ -172,7 +172,7 @@ public sealed class RagAnswerLogicTests
 
         var hits = SqlPolicySearch.FuseWithLexical("kedi götürebilir miyim", rows, new KnowledgeOptions(), topK: 2);
 
-        // "kedi" yalnızca üçüncü parçada geçer: sözcük sıralamasında 1., vektörde 3. → birleşimde 1.
+        // "kedi" appears only in the third chunk: 1st in the lexical ranking, 3rd in the vector one → 1st in the fusion.
         Assert.Equal(["Evcil hayvan taşıma", "Ücretsiz bagaj hakkı"], hits.Select(h => h.Section));
         Assert.Equal(0.68, hits[0].Similarity, precision: 6);
         Assert.Equal((1.0 / 63) + (1.0 / 61), hits[0].Score, precision: 12);

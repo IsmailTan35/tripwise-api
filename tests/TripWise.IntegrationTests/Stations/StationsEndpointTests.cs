@@ -7,8 +7,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Stations;
 
 /// <summary>
-/// Örnek özelliğin uçtan uca testi: HTTP isteği → controller → servis → EF Core → gerçek SQL Server.
-/// Yeni özelliklerin entegrasyon testleri için şablondur.
+/// End-to-end test of the sample feature: HTTP request → controller → service → EF Core → real SQL Server.
+/// It is the template for the integration tests of new features.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class StationsEndpointTests(TripWiseApiFactory factory)

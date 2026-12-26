@@ -5,13 +5,13 @@ using TripWise.Application.Common.Results;
 namespace TripWise.Application.Features.Knowledge;
 
 /// <summary>
-/// <c>docs/policies/*.md</c> biçimini ayrıştırır: en başta <c>---</c> satırları arasında düz "anahtar: değer"
-/// ön bilgisi, ardından <c>## Başlık</c> ile ayrılan bölümler. Ön bilgi yalnızca beş düz alan içerdiği için tam bir
-/// YAML kitaplığı yerine küçük bir ayrıştırıcı yeterli (iç içe yapı, liste, çok satırlı değer desteklenmez).
+/// Parses the <c>docs/policies/*.md</c> format: at the very top, flat "key: value" front matter between <c>---</c>
+/// lines, followed by sections separated by <c>## Heading</c>. Because the front matter contains only five flat fields, a
+/// small parser is enough instead of a full YAML library (nesting, lists and multi-line values are not supported).
 /// </summary>
 public static class PolicyDocumentParser
 {
-    /// <summary>Platformun kendi belgelerinin firma değeri; bu belgeler her firma süzgecinde de görünür.</summary>
+    /// <summary>The company value of the platform's own documents; these documents also show up under every company filter.</summary>
     public const string PlatformCompany = "tripwise";
 
     private const string FrontMatterFence = "---";
@@ -22,8 +22,8 @@ public static class PolicyDocumentParser
         ArgumentException.ThrowIfNullOrWhiteSpace(fileName);
         ArgumentNullException.ThrowIfNull(text);
 
-        // Windows satır sonları (CRLF) ve dosya başındaki BOM tek biçime indirilir; özet ve parça sınırları
-        // dosyanın hangi işletim sisteminde kaydedildiğine bağlı kalmaz.
+        // Windows line endings (CRLF) and a leading BOM are normalized to one form; the hash and the chunk boundaries
+        // do not depend on which operating system the file was saved on.
         var lines = NormalizeNewLines(text).Split('\n');
 
         if (lines.Length == 0 || lines[0].Trim() != FrontMatterFence)
@@ -98,7 +98,7 @@ public static class PolicyDocumentParser
                 continue;
             }
 
-            // Yalnızca ilk ':' ayırıcıdır; değerin içinde ':' olabilir (ör. bir saat).
+            // Only the first ':' is the separator; the value may contain ':' (e.g. a time).
             var colon = line.IndexOf(':', StringComparison.Ordinal);
 
             if (colon <= 0)
@@ -121,7 +121,7 @@ public static class PolicyDocumentParser
     {
         var sections = new List<PolicySection>();
 
-        // İlk "##" başlığından önceki metin (varsa) belge başlığı adıyla ayrı bir bölüm olur.
+        // Text before the first "##" heading (if any) becomes a separate section named after the document title.
         var heading = documentTitle;
         var body = new StringBuilder();
 
@@ -140,7 +140,7 @@ public static class PolicyDocumentParser
         Flush();
         return sections;
 
-        // Yerel fonksiyon: dıştaki değişkenleri (heading, body, sections) doğrudan kullanır.
+        // Local function: uses the outer variables (heading, body, sections) directly.
         void Flush()
         {
             var content = body.ToString().Trim();

@@ -7,8 +7,8 @@ namespace TripWise.Application.Common.DependencyInjection;
 public static class ServiceInstallerExtensions
 {
     /// <summary>
-    /// Verilen derlemelerdeki tüm <see cref="IServiceInstaller"/> sınıflarını bulur ve çalıştırır.
-    /// Sıra, tam tip adına göre sabittir; böylece açılış her makinede aynı davranır.
+    /// Finds and runs all <see cref="IServiceInstaller"/> classes in the given assemblies.
+    /// The order is fixed by full type name, so startup behaves the same on every machine.
     /// </summary>
     public static IServiceCollection AddInstallersFromAssemblies(
         this IServiceCollection services,
@@ -25,7 +25,7 @@ public static class ServiceInstallerExtensions
 
         foreach (var type in installerTypes)
         {
-            // Activator.CreateInstance: tipi çalışma zamanında, adını derleme anında bilmeden örnekler (reflection).
+            // Activator.CreateInstance: instantiates the type at runtime without knowing its name at compile time (reflection).
             var installer = (IServiceInstaller)Activator.CreateInstance(type)!;
             installer.Install(services, configuration);
         }

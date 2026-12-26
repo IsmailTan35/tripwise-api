@@ -6,8 +6,8 @@ using TripWise.Application.Common.DependencyInjection;
 namespace TripWise.Infrastructure.Caching;
 
 /// <summary>
-/// Redis bağlantısı. <see cref="IConnectionMultiplexer"/> tek örnektir (singleton) ve iş parçacığı güvenlidir;
-/// komut çalıştırmak için <c>multiplexer.GetDatabase()</c> çağrılır.
+/// Redis connection. <see cref="IConnectionMultiplexer"/> is a singleton and is thread-safe;
+/// call <c>multiplexer.GetDatabase()</c> to run commands.
 /// </summary>
 internal sealed class RedisInstaller : IServiceInstaller
 {
@@ -26,8 +26,8 @@ internal sealed class RedisInstaller : IServiceInstaller
 
             var options = ConfigurationOptions.Parse(connectionString);
 
-            // Redis açılışta ulaşılamazsa uygulama çökmesin; bağlantı arka planda yeniden denenir
-            // ve durum /health/ready üzerinden görülür.
+            // The application must not crash if Redis is unreachable at startup; the connection is retried
+            // in the background and the state is visible via /health/ready.
             options.AbortOnConnectFail = false;
             return ConnectionMultiplexer.Connect(options);
         });

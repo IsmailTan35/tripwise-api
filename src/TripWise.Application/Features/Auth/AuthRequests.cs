@@ -1,24 +1,24 @@
 namespace TripWise.Application.Features.Auth;
 
-// İstek gövdeleri. Alanlar bilerek "string?" (boş olabilir) tanımlıdır: JSON'da alan hiç gelmezse ASP.NET'in
-// İngilizce "field is required" hatası yerine doğrulayıcılarımızdaki Türkçe mesaj dönsün. Doğrulayıcı action'dan
-// önce çalıştığı için servis bu alanları dolu kabul eder.
+// Request bodies. The fields are deliberately declared "string?" (nullable): if a field is missing from the JSON, the
+// Turkish message from our validators is returned instead of ASP.NET's English "field is required" error. Because the
+// validator runs before the action, the service assumes these fields are populated.
 
-/// <summary><c>POST /api/auth/register</c> gövdesi.</summary>
+/// <summary>Body of <c>POST /api/auth/register</c>.</summary>
 public sealed record RegisterRequest(string? FullName, string? Email, string? Password);
 
-/// <summary><c>POST /api/auth/login</c> gövdesi.</summary>
+/// <summary>Body of <c>POST /api/auth/login</c>.</summary>
 public sealed record LoginRequest(string? Email, string? Password);
 
-/// <summary><c>POST /api/auth/refresh</c> gövdesi.</summary>
+/// <summary>Body of <c>POST /api/auth/refresh</c>.</summary>
 public sealed record RefreshRequest(string? RefreshToken);
 
-/// <summary><c>POST /api/auth/logout</c> gövdesi.</summary>
+/// <summary>Body of <c>POST /api/auth/logout</c>.</summary>
 public sealed record LogoutRequest(string? RefreshToken);
 
 /// <summary>
-/// İsteği yapan istemcinin izleri; yenileme belirteciyle birlikte saklanır ("bu oturum hangi cihazdan açıldı").
-/// Controller doldurur; böylece servis HttpContext'i tanımak zorunda kalmaz.
+/// Traces of the client making the request; stored with the refresh token ("which device opened this session").
+/// The controller fills it in, so the service does not need to know HttpContext.
 /// </summary>
 public sealed record ClientInfo(string? IpAddress, string? UserAgent)
 {

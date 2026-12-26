@@ -2,7 +2,7 @@ using FluentValidation;
 
 namespace TripWise.Application.Features.Knowledge;
 
-/// <summary><c>POST /api/knowledge/search</c> gövdesi: cevap üretmeden yalnızca bulunan parçaları döner.</summary>
+/// <summary>Body of <c>POST /api/knowledge/search</c>: returns only the chunks found, without generating an answer.</summary>
 public sealed class SearchKnowledgeRequest
 {
     public string Question { get; set; } = string.Empty;

@@ -5,20 +5,20 @@ using TripWise.Application.Common.Persistence;
 namespace TripWise.AI.Assistant.Tools;
 
 /// <summary>
-/// Modelin yazdığı şehir ve firma adlarını katalogdaki kayıtlara çözer. Model "Bozkır Ekspres" ya da "bozkir"
-/// yazabilir, "Ankra" gibi bir yazım hatasını aynen aktarabilir; bilinmeyen değerde boş sonuç dönmek yerine
-/// geçerli değerlerin listesiyle hata dönülür, böylece model kendini düzeltebilir.
+/// Resolves the city and company names written by the model to catalog records. The model may write "Bozkır Ekspres" or
+/// "bozkir", or pass along a typo such as "Ankra" as is; for an unknown value, instead of returning an empty result
+/// an error with the list of valid values is returned, so the model can correct itself.
 /// </summary>
 internal sealed class CatalogLookup(IApplicationDbContext db)
 {
     private List<string>? _cities;
     private List<(string Slug, string Name)>? _companies;
 
-    /// <summary>Durağı olan şehirler, katalogdaki yazımıyla.</summary>
+    /// <summary>Cities that have a station, in their catalog spelling.</summary>
     public async Task<IReadOnlyList<string>> GetCitiesAsync(CancellationToken cancellationToken) =>
         _cities ??= await db.Stations.AsNoTracking().Select(s => s.City).Distinct().OrderBy(c => c).ToListAsync(cancellationToken);
 
-    /// <summary>Şehrin katalogdaki yazımı ("izmir" → "İzmir"); bilinmiyorsa null.</summary>
+    /// <summary>The city's catalog spelling ("izmir" → "İzmir"); null if unknown.</summary>
     public async Task<string?> ResolveCityAsync(string city, CancellationToken cancellationToken)
     {
         var wanted = TurkishText.Fold(city);
@@ -42,8 +42,8 @@ internal sealed class CatalogLookup(IApplicationDbContext db)
     }
 
     /// <summary>
-    /// Firma slug'ı. Slug ("ege-yildizi"), tam ad ("Ege Yıldızı") ya da adın ilk kelimesi ("Poyraz", "Bozkır")
-    /// kabul edilir; bilinmiyorsa null.
+    /// The company slug. The slug ("ege-yildizi"), the full name ("Ege Yıldızı") or the first word of the name ("Poyraz", "Bozkır")
+    /// is accepted; null if unknown.
     /// </summary>
     public async Task<string?> ResolveCompanyAsync(string company, CancellationToken cancellationToken)
     {
@@ -66,7 +66,7 @@ internal sealed class CatalogLookup(IApplicationDbContext db)
     public async Task<string> DescribeCompaniesAsync(CancellationToken cancellationToken) =>
         string.Join(", ", (await GetCompaniesAsync(cancellationToken)).Select(c => $"{c.Slug} ({c.Name})"));
 
-    // Karşılaştırma anahtarı: aksansız, küçük harf, boşluk ve tire yok ("Ege Yıldızı" = "ege-yildizi" = "egeyildizi").
+    // Comparison key: diacritic-free, lowercase, no spaces or dashes ("Ege Yıldızı" = "ege-yildizi" = "egeyildizi").
     private static string Key(string text) =>
         TurkishText.Fold(text).Replace(" ", string.Empty, StringComparison.Ordinal).Replace("-", string.Empty, StringComparison.Ordinal);
 }

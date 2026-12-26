@@ -7,7 +7,7 @@ using TripWise.Application.Features.Routes;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Güzergâh yönetimi. CompanyAdmin yalnızca kendi firmasının güzergâhlarını yönetir.</summary>
+/// <summary>Route management. A CompanyAdmin manages only the routes of their own company.</summary>
 [Route("api/admin/routes")]
 [Tags("Admin: Routes")]
 [Authorize(Policy = Policies.CompanyStaff)]
@@ -19,7 +19,7 @@ public sealed class AdminRoutesController(IRouteService routes) : ApiControllerB
     public async Task<ActionResult<PagedResult<RouteDto>>> List([FromQuery] RouteListQuery query, CancellationToken cancellationToken) =>
         FromResult(await routes.ListAsync(query, cancellationToken));
 
-    /// <summary>Güzergâhı duraklarıyla getirir.</summary>
+    /// <summary>Returns the route with its stops.</summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType<RouteDetailDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]
@@ -27,7 +27,7 @@ public sealed class AdminRoutesController(IRouteService routes) : ApiControllerB
     public async Task<ActionResult<RouteDetailDto>> GetById(Guid id, CancellationToken cancellationToken) =>
         FromResult(await routes.GetByIdAsync(id, cancellationToken));
 
-    /// <summary>Güzergâh ekler; ilk durak kalkış, son durak varıştır.</summary>
+    /// <summary>Adds a route; the first stop is the departure, the last stop the arrival.</summary>
     [HttpPost]
     [ProducesResponseType<RouteDetailDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -47,7 +47,7 @@ public sealed class AdminRoutesController(IRouteService routes) : ApiControllerB
     public async Task<ActionResult<RouteDetailDto>> Update(Guid id, UpdateRouteRequest request, CancellationToken cancellationToken) =>
         FromResult(await routes.UpdateAsync(id, request, cancellationToken));
 
-    /// <summary>Seferi olmayan güzergâhı siler; seferi varsa 409 (pasife alınmalıdır).</summary>
+    /// <summary>Deletes a route that has no trips; 409 if it has trips (it must be deactivated instead).</summary>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]

@@ -4,9 +4,9 @@ using TripWise.Application.Common.Paging;
 namespace TripWise.Application.Features.Reservations;
 
 /// <summary>
-/// Biçim kuralları. "En fazla 5 koltuk" bir iş kuralıdır (politika belgesi) ve serviste 422 ile döner; burada
-/// yalnızca isteğin anlamlı olup olmadığına bakılır. Servis bu doğrulayıcıyı kendisi çalıştırır, çünkü asistan
-/// aracı komutu HTTP süzgecinden geçmeden gönderir.
+/// Format rules. "At most 5 seats" is a business rule (policy document) and is returned by the service with 422; here
+/// we only check whether the request makes sense. The service runs this validator itself, because the assistant
+/// tool sends the command without going through the HTTP filter.
 /// </summary>
 internal sealed class CreateReservationDraftCommandValidator : AbstractValidator<CreateReservationDraftCommand>
 {

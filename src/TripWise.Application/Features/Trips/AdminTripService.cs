@@ -16,8 +16,8 @@ internal sealed class AdminTripService(
     IBusScheduleLock scheduleLock,
     TimeProvider timeProvider) : IAdminTripService
 {
-    // Koltuk sayıları ilişkili alt sorgulardır (correlated subquery): ana SELECT ile AYNI SQL komutunun parçası,
-    // sefer başına ayrı bir komut değil. Liste, sayfa boyutundan bağımsız iki komutla döner (sayı + sayfa).
+    // The seat counts are correlated subqueries: part of the SAME SQL command as the main SELECT,
+    // not a separate command per trip. The list is returned with two commands regardless of page size (count + page).
     private static readonly Expression<Func<Trip, AdminTripDto>> ToDto = t => new AdminTripDto(
         t.Id,
         t.CompanyId,
@@ -116,7 +116,7 @@ internal sealed class AdminTripService(
             return forbidden.Error;
         }
 
-        // Otobüs koltuklarıyla yüklenir: Trip.Schedule her koltuk için bir TripSeat üretecek.
+        // The bus is loaded with its seats: Trip.Schedule will produce a TripSeat for every seat.
         var bus = await db.Buses.Include(b => b.Seats).FirstOrDefaultAsync(b => b.Id == request.BusId, cancellationToken);
 
         if (bus is null)
@@ -142,10 +142,10 @@ internal sealed class AdminTripService(
             return TripErrors.DepartureInPast();
         }
 
-        // Alan kuralları burada çalışır (aynı firma, pozitif fiyat...); ihlalde DomainException → 422.
+        // The domain rules run here (same company, positive price...); on a violation DomainException → 422.
         var trip = Trip.Schedule(route, bus, departureAt, arrivalAt, request.BasePrice, request.SingleSeatSurcharge);
 
-        // "await using": blok bitince transaction kapatılır; Commit çağrılmadıysa geri alınır (rollback).
+        // "await using": the transaction is closed when the block ends; if Commit was not called it is rolled back.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
         await scheduleLock.AcquireAsync(bus.Id, cancellationToken);
 
@@ -154,8 +154,8 @@ internal sealed class AdminTripService(
             return TripErrors.BusOverlap(overlap);
         }
 
-        // Sefer + tüm TripSeat satırları tek SaveChanges'te: EF, INSERT'leri toplu (batch) gönderir;
-        // 48 koltuk için 48 ayrı gidiş-dönüş yapılmaz.
+        // The trip + all TripSeat rows in a single SaveChanges: EF sends the INSERTs as a batch;
+        // 48 separate round trips are not made for 48 seats.
         db.Trips.Add(trip);
         await db.SaveChangesAsync(cancellationToken);
         await transaction.CommitAsync(cancellationToken);
@@ -204,12 +204,12 @@ internal sealed class AdminTripService(
             return TripErrors.BusOverlap(overlap);
         }
 
-        // Koltuklar izlenerek yüklenir: fiyat farkı satılmamış koltuklara yansıyacak. Her TripSeat satırında
-        // RowVersion vardır; biz okuduktan sonra bir yolcu koltuğu tutar ya da satın alırsa UPDATE 0 satır etkiler,
-        // EF DbUpdateConcurrencyException fırlatır ve API 409 döner (yönetici yeniden dener).
+        // The seats are loaded with tracking: the price difference will be applied to unsold seats. Every TripSeat row
+        // has a RowVersion; if a passenger holds or buys a seat after we read it, the UPDATE affects 0 rows,
+        // EF throws DbUpdateConcurrencyException and the API returns 409 (the admin retries).
         var trip = await db.Trips.Include(t => t.Seats).FirstAsync(t => t.Id == id, cancellationToken);
 
-        // Seferin kendi sürümü: iki yönetici aynı seferi aynı anda düzenlerse ikincisi 409 alır.
+        // The trip's own version: if two admins edit the same trip at the same time, the second one gets 409.
         if (RowVersionGuard.Expect(db, trip, t => t.RowVersion, request.RowVersion!) is { } conflict)
         {
             return conflict;
@@ -238,7 +238,7 @@ internal sealed class AdminTripService(
             return forbidden.Error;
         }
 
-        // Kalkmış sefer iptal edilemez: Trip.Cancel DomainException fırlatır → 422.
+        // A departed trip cannot be cancelled: Trip.Cancel throws DomainException → 422.
         trip.Cancel();
         await db.SaveChangesAsync(cancellationToken);
 
@@ -259,9 +259,9 @@ internal sealed class AdminTripService(
             return forbidden.Error;
         }
 
-        // Koşul ve silme tek SQL ifadesinde (DELETE ... WHERE NOT EXISTS ...): denetim ile silme arasına bir satış
-        // giremez. Hiçbir koltuğu satılmamış/tutulmamış ve hiç rezervasyonu olmayan sefer silinir; TripSeat
-        // satırları ON DELETE CASCADE ile birlikte gider.
+        // The condition and the delete in a single SQL statement (DELETE ... WHERE NOT EXISTS ...): no sale can slip in
+        // between the check and the delete. A trip with no sold/held seat and no reservation at all is deleted; the TripSeat
+        // rows go along with it via ON DELETE CASCADE.
         var deleted = await db.Trips
             .Where(t => t.Id == id
                 && !t.Seats.Any(s => s.Status != TripSeatStatus.Available)
@@ -272,8 +272,8 @@ internal sealed class AdminTripService(
     }
 
     /// <summary>
-    /// Otobüsün verilen aralıkla kesişen (iptal edilmemiş) bir seferi varsa onun kalkışını döner. İki aralık,
-    /// biri diğeri bitmeden başlıyorsa kesişir: <c>mevcut.Kalkış &lt; yeni.Varış AND mevcut.Varış &gt; yeni.Kalkış</c>.
+    /// Returns the departure of a (non-cancelled) trip of the bus that overlaps the given interval, if any. Two intervals
+    /// overlap if one starts before the other ends: <c>existing.Departure &lt; new.Arrival AND existing.Arrival &gt; new.Departure</c>.
     /// </summary>
     private async Task<DateTime?> FindOverlapAsync(Guid busId, DateTime departureAt, DateTime arrivalAt, Guid? exceptTripId, CancellationToken cancellationToken)
     {
@@ -283,7 +283,7 @@ internal sealed class AdminTripService(
             .Where(t =>
                 (t.Status != TripStatus.Cancelled && t.DepartureAt < arrivalAt && t.ArrivalAt > departureAt)
 
-                // (BusId, DepartureAt) benzersiz indeksi iptal edilmiş seferi de sayar; aynı kalkış anı her durumda çakışmadır.
+                // The unique index (BusId, DepartureAt) also counts a cancelled trip; the same departure instant is a conflict in every case.
                 || t.DepartureAt == departureAt)
             .OrderBy(t => t.DepartureAt)
             .Select(t => (DateTime?)t.DepartureAt)

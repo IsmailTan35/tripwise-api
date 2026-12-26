@@ -5,8 +5,8 @@ using Microsoft.OpenApi;
 namespace TripWise.Api.Common.OpenApi;
 
 /// <summary>
-/// [Authorize] taşıyan uç noktaları belgede "Bearer gerektirir" olarak işaretler; Swagger arayüzü yalnızca
-/// bu uç noktalara Authorization başlığını ekler ve kilit simgesi gösterir.
+/// Marks endpoints carrying [Authorize] as "requires Bearer" in the document; the Swagger UI adds the
+/// Authorization header only to these endpoints and shows a lock icon.
 /// </summary>
 internal sealed class AuthorizeOperationTransformer : IOpenApiOperationTransformer
 {

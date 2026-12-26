@@ -19,7 +19,7 @@ internal sealed class ReservationConfiguration : IEntityTypeConfiguration<Reserv
         builder.HasIndex(r => r.Pnr).IsUnique();
         builder.HasIndex(r => new { r.UserId, r.CreatedAt });
 
-        // Süresi dolan rezervasyonları tarayan iş bu indeksi kullanır.
+        // The job that scans for expired reservations uses this index.
         builder.HasIndex(r => new { r.Status, r.ExpiresAt });
 
         builder.HasOne<ApplicationUser>()

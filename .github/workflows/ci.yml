@@ -11,13 +11,13 @@ concurrency:
 
 jobs:
   build-test:
-    name: Derle ve test et
+    name: Build and test
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
 
-      - name: .NET SDK (global.json sürümü)
+      - name: .NET SDK (version from global.json)
         uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
@@ -25,17 +25,17 @@ jobs:
       - name: Restore
         run: dotnet restore TripWise.slnx
 
-      # Uyarılar hata sayılır (Directory.Build.props: TreatWarningsAsErrors).
+      # Warnings are treated as errors (Directory.Build.props: TreatWarningsAsErrors).
       - name: Build
         run: dotnet build TripWise.slnx --configuration Release --no-restore
 
-      # Entegrasyon testleri Testcontainers ile gerçek SQL Server 2025 ve Redis konteyneri başlatır;
-      # ubuntu runner'da Docker hazır gelir, ek servis tanımı gerekmez.
+      # The integration tests start real SQL Server 2025 and Redis containers with Testcontainers;
+      # Docker is preinstalled on the ubuntu runner, so no extra service definition is needed.
       - name: Test
         run: dotnet test --solution TripWise.slnx --configuration Release --no-build
 
   docker:
-    name: Docker imajı
+    name: Docker image
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
@@ -43,7 +43,7 @@ jobs:
 
       - uses: docker/setup-buildx-action@v3
 
-      # Yalnızca imajın derlenebildiği doğrulanır; hiçbir yere gönderilmez.
+      # Only verifies that the image builds; it is not pushed anywhere.
       - name: Build
         uses: docker/build-push-action@v6
         with:

@@ -24,7 +24,7 @@ public sealed class CompaniesEndpointTests(TripWiseApiFactory factory)
         Assert.Equal("Ege Yıldızı", bySlug["ege-yildizi"]);
         Assert.Equal("Bozkır Ekspres", bySlug["bozkir"]);
 
-        // Ada göre sıralı.
+        // Sorted by name.
         var names = page.Items.Select(c => c.Name).ToList();
         Assert.True(names.IndexOf("Bozkır Ekspres") < names.IndexOf("Ege Yıldızı"));
         Assert.True(names.IndexOf("Ege Yıldızı") < names.IndexOf("Poyraz Turizm"));

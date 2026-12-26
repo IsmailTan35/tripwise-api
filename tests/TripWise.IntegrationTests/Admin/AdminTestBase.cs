@@ -19,9 +19,9 @@ using TripWise.IntegrationTests.Trips;
 namespace TripWise.IntegrationTests.Admin;
 
 /// <summary>
-/// Yönetim testlerinin ortak tabanı. Veri değiştirdikleri için her testten önce veritabanı sıfırlanır.
-/// Yeni kayıtlar seed'de güzergâhı olmayan Adana→Bursa hattında açılır; böylece seed'e dayanan arama
-/// sonuçlarıyla karışmaz.
+/// Common base of the admin tests. Because they modify data, the database is reset before each test.
+/// New records are created on the Adana→Bursa line, which has no route in the seed; that way they do not mix with
+/// the search results that rely on the seed.
 /// </summary>
 public abstract class AdminTestBase(TripWiseApiFactory factory) : IAsyncLifetime
 {
@@ -37,7 +37,7 @@ public abstract class AdminTestBase(TripWiseApiFactory factory) : IAsyncLifetime
 
     protected HttpClient Admin { get; private set; } = null!;
 
-    /// <summary>Poyraz Turizm'in firma yöneticisi.</summary>
+    /// <summary>Company admin of Poyraz Turizm.</summary>
     protected HttpClient PoyrazAdmin { get; private set; } = null!;
 
     public async ValueTask InitializeAsync()
@@ -60,7 +60,7 @@ public abstract class AdminTestBase(TripWiseApiFactory factory) : IAsyncLifetime
         return ValueTask.CompletedTask;
     }
 
-    /// <summary>Kalkış anı: bugünden <paramref name="daysFromToday"/> gün sonra, Türkiye saatiyle verilen saat.</summary>
+    /// <summary>Departure instant: <paramref name="daysFromToday"/> days from today, at the given hour in Türkiye time.</summary>
     protected static DateTime Departure(int daysFromToday, int hour, int minute = 0) =>
         TurkeyTime.ToUtc(CatalogTestSupport.Today.AddDays(daysFromToday), new TimeOnly(hour, minute));
 
@@ -81,7 +81,7 @@ public abstract class AdminTestBase(TripWiseApiFactory factory) : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<BusDto>(Json, Ct))!;
     }
 
-    /// <summary>Adana → Konya (180 dk) → Bursa (600 dk) güzergâhı.</summary>
+    /// <summary>Adana → Konya (180 min) → Bursa (600 min) route.</summary>
     protected async Task<RouteDetailDto> CreateRouteAsync(HttpClient client, Guid companyId, string code = "ADA-BRS")
     {
         var response = await client.PostAsJsonAsync(
@@ -115,21 +115,21 @@ public abstract class AdminTestBase(TripWiseApiFactory factory) : IAsyncLifetime
         return (await response.Content.ReadFromJsonAsync<AdminTripDto>(Json, Ct))!;
     }
 
-    /// <summary>Firmanın güncel eşzamanlılık damgası (güncelleme gövdesinde geri gönderilir).</summary>
+    /// <summary>The company's current concurrency stamp (sent back in the update body).</summary>
     protected async Task<byte[]> CompanyRowVersionAsync(Guid companyId) =>
         (await Admin.GetFromJsonAsync<AdminCompanyDto>($"/api/admin/companies/{companyId}", Json, Ct))!.RowVersion;
 
     protected static async Task<string?> ProblemCodeAsync(HttpResponseMessage response) =>
         (await response.ReadProblemAsync()).GetProperty("code").GetString();
 
-    /// <summary>Bir seferin verilen numaralı koltuğunu doğrudan veritabanında satılmış ya da tutulmuş yapar.</summary>
+    /// <summary>Marks the seat with the given number on a trip as sold or held directly in the database.</summary>
     protected async Task SetSeatStatusAsync(Guid tripId, int seatNumber, TripSeatStatus status, DateTime? heldUntil = null)
     {
         await using var scope = Factory.Services.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<TripWiseDbContext>();
         Guid? holder = status == TripSeatStatus.Available ? null : await Factory.GetSeedUserIdAsync(SeedUsers.PassengerEmail);
 
-        // ExecuteUpdateAsync: satırı belleğe yüklemeden tek UPDATE çalıştırır (private set'li alanlar da yazılabilir).
+        // ExecuteUpdateAsync: runs a single UPDATE without loading the row into memory (fields with a private set can be written too).
         var updated = await db.TripSeats
             .Where(s => s.TripId == tripId && s.Seat!.Number == seatNumber)
             .ExecuteUpdateAsync(

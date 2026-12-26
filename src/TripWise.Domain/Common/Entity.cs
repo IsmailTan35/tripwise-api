@@ -1,8 +1,8 @@
 namespace TripWise.Domain.Common;
 
 /// <summary>
-/// Tüm varlıkların ortak tabanı. Kimlik, nesne oluşturulurken üretilir (zamana göre sıralı UUID v7);
-/// böylece varlık veritabanına yazılmadan önce de başka varlıklar tarafından gösterilebilir.
+/// Common base of all entities. The id is generated when the object is created (time-ordered UUID v7);
+/// this way the entity can be referenced by other entities even before it is written to the database.
 /// </summary>
 public abstract class Entity
 {

@@ -15,9 +15,9 @@ using TripWise.Domain.Assistant;
 namespace TripWise.AI.Assistant;
 
 /// <summary>
-/// Asistanın bir kullanıcı mesajını baştan sona işleyen servis:
-/// (1) konuşmayı sahiplik denetimiyle yükler, (2) kart bilgisini maskeler, (3) model katmanını seçer,
-/// (4) ajanı çalıştırır, (5) cevabı denetler, (6) konuşmayı ve her model çağrısını kaydeder.
+/// The service that processes one user message of the assistant end to end:
+/// (1) loads the conversation with an ownership check, (2) masks card data, (3) picks the model tier,
+/// (4) runs the agent, (5) checks the answer, (6) persists the conversation and every model call.
 /// </summary>
 internal sealed partial class AssistantService(
     IApplicationDbContext db,
@@ -34,7 +34,7 @@ internal sealed partial class AssistantService(
     public const string StepLimit = "step_limit";
     public const string EmptyAnswer = "empty_answer";
 
-    /// <summary>Model hiç metin üretmediğinde (taslak da yokken) dönen cevap. Ret metni değildir: istek reddedilmedi, tamamlanamadı.</summary>
+    /// <summary>The answer returned when the model produced no text at all (and there is no draft either). Not a refusal text: the request was not refused, it could not be completed.</summary>
     public const string EmptyAnswerReply =
         "Bu isteğe şu an cevap üretemedim. İsteği biraz daha dar yazıp yeniden dener misiniz (ör. tek sefer, tek tarih)?";
 
@@ -52,7 +52,7 @@ internal sealed partial class AssistantService(
         var settings = options.Value;
         var now = timeProvider.GetUtcNow().UtcDateTime;
 
-        // 1. Konuşma: süzgeçte UserId var, yani başkasının konuşması "bulunamaz". Kimlik tahmin edilse bile okunamaz.
+        // 1. Conversation: the filter includes UserId, so someone else's conversation is "not found". Even if the id is guessed it cannot be read.
         AssistantConversation? conversation = null;
         List<AssistantMessage> history = [];
 
@@ -73,7 +73,7 @@ internal sealed partial class AssistantService(
                 .ToListAsync(cancellationToken);
         }
 
-        // 2. Kart bilgisi modele ve veritabanına ulaşmadan maskelenir.
+        // 2. Card data is masked before it reaches the model and the database.
         var guardrails = new List<string>();
         var (message, redacted) = SensitiveDataRedactor.Redact(request.Message.Trim());
 
@@ -82,7 +82,7 @@ internal sealed partial class AssistantService(
             guardrails.Add(CardDataRedacted);
         }
 
-        // 3. Yönlendirme: önceki asistan mesajının katmanı kısa devam cevaplarında korunur.
+        // 3. Routing: the tier of the previous assistant message is kept for short follow-up replies.
         var previousTier = history.LastOrDefault(m => m.Role == AssistantMessageRole.Assistant) is { } last
             && ConversationHistory.ReadMetadata(last)?.Tier == "strong"
                 ? ModelTier.Strong
@@ -99,7 +99,7 @@ internal sealed partial class AssistantService(
         var tier = settings.For(routing.Tier);
         LogRouted(logger, routing.TierName, tier.Model, routing.Rule);
 
-        // 4. Ajan.
+        // 4. Agent.
         var instructions = AssistantPrompt.Build(timeProvider);
         var messages = ConversationHistory.ToChatMessages(history, settings.HistoryTurns);
         messages.Add(new Microsoft.Extensions.AI.ChatMessage(Microsoft.Extensions.AI.ChatRole.User, message));
@@ -112,9 +112,9 @@ internal sealed partial class AssistantService(
         {
             run = await agent.RunAsync(instructions, messages, routing, cancellationToken);
 
-            // Yükseltme: hızlı katman veri gerektiren bir soruya hiç araç çağırmadan cevap verdiyse cevap araç
-            // sonucuna dayanmıyordur (değerlendirmede bu durumda sefer ve kural uydurdu). Cevap atılır ve istek
-            // güçlü katmanda yeniden çalıştırılır. Bedeli bir model çağrısı kadar gecikmedir; yalnızca bu durumda ödenir.
+            // Escalation: if the fast tier answered a question that needs data without calling any tool, the answer is not
+            // grounded in a tool result (in the evaluation it made up trips and rules in this case). The answer is discarded and the request
+            // is rerun on the strong tier. The price is the latency of one model call; it is paid only in this case.
             if (routing.Tier == ModelTier.Fast
                 && turn.ToolCalls.Count == 0
                 && ModelRouter.NamesCatalogData(message, await catalog.GetCitiesAsync(cancellationToken)))
@@ -131,15 +131,15 @@ internal sealed partial class AssistantService(
         }
         catch (AiUnavailableException exception)
         {
-            // Model sunucusu kapalı: konuşmaya yarım bir tur yazılmaz (kullanıcı aynı mesajı yeniden gönderebilir),
-            // ama başarısız çağrı kaydı tutulur; "asistan ne sıklıkla düşüyor" sorusu bu tablodan cevaplanır.
+            // Model server is down: no half turn is written to the conversation (the user can resend the same message),
+            // but the failed call is logged; the question "how often does the assistant go down" is answered from this table.
             LogAiUnavailable(logger, exception);
             AddCallLogs(conversation?.Id, userId, routing, firstRouting, firstRoutingCalls, now);
             await db.SaveChangesAsync(cancellationToken);
             return AssistantErrors.AiUnavailable();
         }
 
-        // 5. Çıktı denetimi.
+        // 5. Output check.
         var answer = run.Text.Trim();
 
         if (run.StepLimitReached)
@@ -149,8 +149,8 @@ internal sealed partial class AssistantService(
 
         if (answer.Length == 0)
         {
-            // Model taslağı oluşturup cevap yazamadıysa (adım sınırı, boş çıktı) kullanıcı taslaktan habersiz kalmasın:
-            // koltuk tutuldu ve süre işliyor.
+            // If the model created the draft but could not write an answer (step limit, empty output) the user must not be left unaware of the draft:
+            // the seat is held and the clock is running.
             if (turn.Drafts.Count > 0)
             {
                 answer = OutputGuard.DescribeDraft(turn.Drafts[0]);
@@ -177,14 +177,14 @@ internal sealed partial class AssistantService(
         }
         else
         {
-            // Atıfsız cevapta yedek kaynaklar: tek arama varsa en iyi iki parça, birden çok arama varsa (iki firma,
-            // iki konu) her aramanın en iyi parçası.
+            // Fallback sources for an answer without citations: with a single search the top two chunks, with multiple searches (two companies,
+            // two topics) the top chunk of each search.
             var fallback = turn.TopPassagesPerSearch(turn.PolicySearchCount > 1 ? 1 : SourceCitations.FallbackSourceCount);
             (answer, sources) = SourceCitations.Extract(answer, turn.Passages, fallback);
         }
 
-        // 6. Kayıt: kullanıcı mesajı, araç çağrıları, asistan cevabı ve model çağrıları tek SaveChanges ile (tek
-        // transaction) yazılır; yarım kalmış tur oluşmaz.
+        // 6. Persistence: the user message, tool calls, assistant answer and model calls are written with a single SaveChanges (a single
+        // transaction); no half-finished turn can occur.
         if (conversation is null)
         {
             conversation = new AssistantConversation
@@ -236,8 +236,8 @@ internal sealed partial class AssistantService(
         }
         catch (DbUpdateException exception) when (IsSequenceConflict(exception))
         {
-            // (ConversationId, Sequence) tekildir: aynı konuşmaya eşzamanlı ikinci mesaj aynı sıra numarasını almaya
-            // çalışır ve veritabanı reddeder. Kilit tutmadan, veritabanının tekillik kuralıyla çözülen bir yarış.
+            // (ConversationId, Sequence) is unique: a concurrent second message to the same conversation tries to take the same sequence
+            // number and the database rejects it. A race resolved by the database's uniqueness constraint, without holding a lock.
             return AssistantErrors.ConversationBusy();
         }
 
@@ -289,15 +289,15 @@ internal sealed partial class AssistantService(
             ConversationHistory.ToDtos(rows));
     }
 
-    /// <summary>Bu turdaki her model çağrısı için bir <see cref="AiCallLog"/> satırı ekler (kaydetmez).</summary>
-    /// <param name="firstRouting">Yükseltme olduysa ilk (hızlı katman) karar; ilk <paramref name="firstRoutingCalls"/> çağrı ona aittir.</param>
+    /// <summary>Adds one <see cref="AiCallLog"/> row for every model call in this turn (does not save).</summary>
+    /// <param name="firstRouting">If an escalation happened, the first (fast tier) decision; the first <paramref name="firstRoutingCalls"/> calls belong to it.</param>
     private void AddCallLogs(Guid? conversationId, Guid userId, RoutingDecision finalRouting, RoutingDecision? firstRouting, int firstRoutingCalls, DateTime createdAt)
     {
         for (var index = 0; index < turn.ModelCalls.Count; index++)
         {
             var call = turn.ModelCalls[index];
 
-            // Her çağrı kendi katmanıyla kayda geçer: yükseltilen istekte atılan hızlı katman çağrısı da maliyettir.
+            // Each call is logged with its own tier: in an escalated request the discarded fast tier call is a cost too.
             var routing = firstRouting is not null && index < firstRoutingCalls ? firstRouting : finalRouting;
             var tier = options.Value.For(routing.Tier);
 
@@ -320,7 +320,7 @@ internal sealed partial class AssistantService(
         }
     }
 
-    // TripWise.AI, SqlClient'a başvurmaz (hata numarasına bakamaz); tekillik ihlali indeks adından tanınır.
+    // TripWise.AI does not reference SqlClient (it cannot look at the error number); the uniqueness violation is recognized by the index name.
     private static bool IsSequenceConflict(DbUpdateException exception) =>
         exception.InnerException?.Message.Contains("IX_AssistantMessages_ConversationId_Sequence", StringComparison.Ordinal) == true;
 

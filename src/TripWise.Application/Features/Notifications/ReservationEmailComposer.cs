@@ -7,12 +7,12 @@ using TripWise.Application.Features.Reservations;
 namespace TripWise.Application.Features.Notifications;
 
 /// <summary>
-/// Bilet ve iptal e-postalarının metnini üretir. Her e-posta iki gövde taşır: düz metin ve HTML; e-posta istemcisi
-/// gösterebildiğini seçer. Saf fonksiyonlardır (veritabanı, saat, ağ yok), bu yüzden birim testiyle sınanır.
+/// Produces the text of the ticket and cancellation e-mails. Each e-mail carries two bodies: plain text and HTML; the e-mail
+/// client picks the one it can display. They are pure functions (no database, clock or network), so they are covered by unit tests.
 /// </summary>
 internal static class ReservationEmailComposer
 {
-    // Biçimleme elle yapılır: konteynerde kültür verisi (ICU) olmasa da "1.250,00 TL" ve "27 Aralık 2026" çıkar.
+    // Formatting is done by hand: "1.250,00 TL" and "27 Aralık 2026" come out even if the container has no culture data (ICU).
     private static readonly string[] Months =
         ["Ocak", "Şubat", "Mart", "Nisan", "Mayıs", "Haziran", "Temmuz", "Ağustos", "Eylül", "Ekim", "Kasım", "Aralık"];
 
@@ -171,13 +171,13 @@ internal static class ReservationEmailComposer
             html);
     }
 
-    /// <summary>Outbox satırından türetilen kararlı <c>Message-ID</c>: yeniden gönderimde aynı kalır.</summary>
+    /// <summary>A stable <c>Message-ID</c> derived from the outbox row: it stays the same on a resend.</summary>
     internal static string MessageIdFor(Guid outboxMessageId) => $"{outboxMessageId:N}@outbox.tripwise.local";
 
     internal static string FormatMoney(decimal amount, string currency) =>
         $"{amount.ToString("#,##0.00", TurkishNumbers)} {(currency == "TRY" ? "TL" : currency)}";
 
-    /// <summary>UTC anı Türkiye saatiyle yazar: "27 Aralık 2026 Pazar 21:30".</summary>
+    /// <summary>Writes a UTC instant in Turkey time: "27 Aralık 2026 Pazar 21:30".</summary>
     internal static string FormatDateTime(DateTime utc)
     {
         var local = TurkeyTime.ToLocal(utc);
@@ -195,7 +195,7 @@ internal static class ReservationEmailComposer
     private static string PassengerName(ReservationItemDto item) =>
         item.Passenger is { } passenger ? $"{passenger.FirstName} {passenger.LastName}" : "Yolcu";
 
-    // Yolcu adı gibi kullanıcıdan gelen metin HTML'e kaçışlanarak (escape) yazılır; aksi hâlde ad alanına yazılan
-    // bir <script> e-postanın içine girerdi.
+    // User-supplied text such as the passenger name is written HTML-escaped; otherwise a <script> typed into the
+    // name field would end up inside the e-mail.
     private static string Html(string? value) => WebUtility.HtmlEncode(value ?? string.Empty);
 }

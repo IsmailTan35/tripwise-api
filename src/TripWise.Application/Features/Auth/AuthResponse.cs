@@ -1,16 +1,16 @@
 namespace TripWise.Application.Features.Auth;
 
-/// <summary>Oturum sahibi kullanıcı. Arayüzdeki <c>User</c> tipinin karşılığıdır.</summary>
-/// <param name="CompanyId">Yalnızca CompanyAdmin için dolu.</param>
+/// <summary>The signed-in user. Counterpart of the <c>User</c> type in the UI.</summary>
+/// <param name="CompanyId">Set only for a CompanyAdmin.</param>
 public sealed record UserDto(Guid Id, string Email, string FullName, IReadOnlyList<string> Roles, Guid? CompanyId);
 
 /// <summary>
-/// Kayıt, giriş ve yenileme uç noktalarının ortak yanıtı. Arayüzdeki <c>AuthResponse</c> tipinin karşılığıdır.
+/// Shared response of the register, login and refresh endpoints. Counterpart of the <c>AuthResponse</c> type in the UI.
 /// </summary>
-/// <param name="AccessToken">Kısa ömürlü JWT; her istekte <c>Authorization: Bearer</c> başlığında gönderilir.</param>
+/// <param name="AccessToken">Short-lived JWT; sent in the <c>Authorization: Bearer</c> header on every request.</param>
 /// <param name="RefreshToken">
-/// Uzun ömürlü, tek kullanımlık rastgele dizge. Yalnızca <c>/api/auth/refresh</c> ve <c>/api/auth/logout</c>
-/// uç noktalarına gönderilir; her yenilemede yenisiyle değişir.
+/// Long-lived, single-use random string. Sent only to the <c>/api/auth/refresh</c> and <c>/api/auth/logout</c>
+/// endpoints; replaced with a new one on every refresh.
 /// </param>
-/// <param name="ExpiresAt">Erişim belirtecinin bitiş zamanı (UTC).</param>
+/// <param name="ExpiresAt">Expiry time of the access token (UTC).</param>
 public sealed record AuthResponse(string AccessToken, string RefreshToken, DateTime ExpiresAt, UserDto User);

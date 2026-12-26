@@ -7,8 +7,8 @@ namespace TripWise.UnitTests.Assistant;
 public sealed class ModelRouterTests
 {
     /// <summary>
-    /// Değerlendirme setindeki 30 örneğin beklenen katmanı (<c>expected_tier</c>) kurallarla tutmalı. Kurallar bu
-    /// sete bakılarak yazıldı; bu test genellemeyi değil, set ile kuralların birlikte kalmasını güvenceye alır.
+    /// The expected tier (<c>expected_tier</c>) of the 30 examples in the evaluation set must agree with the rules. The rules
+    /// were written by looking at this set; this test secures not generalization but the set and the rules staying in sync.
     /// </summary>
     [Fact]
     public void Every_evaluation_sample_is_routed_to_its_expected_tier()
@@ -37,8 +37,8 @@ public sealed class ModelRouterTests
     }
 
     /// <summary>
-    /// Taslak aracı modele yalnızca kullanıcı koltuk ayırmak istediğinde verilir. Setteki her örnekte bu karar,
-    /// örneğin beklentisiyle tutmalı: taslağın yasak olduğu örnekte araç verilmez, beklendiği örnekte verilir.
+    /// The draft tool is given to the model only when the user wants to reserve a seat. For every example in the set this decision
+    /// must agree with the example's expectation: the tool is withheld where a draft is forbidden and given where one is expected.
     /// </summary>
     [Fact]
     public void Draft_tool_is_offered_exactly_for_the_evaluation_samples_that_expect_a_draft()
@@ -108,7 +108,7 @@ public sealed class ModelRouterTests
     [Fact]
     public void A_short_reply_after_a_strong_turn_keeps_the_draft_tool_available()
     {
-        // "evet" tek başına ayırma isteği değildir; ama asistanın "ayırayım mı?" sorusunun cevabı olabilir.
+        // "evet" alone is not a booking request; but it can be the answer to the assistant's "ayırayım mı?" question.
         Assert.True(ModelRouter.Route("evet", ModelTier.Strong).BookingIntent);
         Assert.False(ModelRouter.Route("evet").BookingIntent);
     }

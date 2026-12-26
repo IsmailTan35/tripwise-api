@@ -3,13 +3,13 @@ using TripWise.Domain.Common;
 namespace TripWise.Domain.Identity;
 
 /// <summary>
-/// Yenileme belirteci. Belirtecin kendisi değil özeti saklanır; veritabanı sızsa bile belirteç kullanılamaz.
+/// Refresh token. The token's hash is stored, not the token itself; even if the database leaks the token cannot be used.
 /// </summary>
 public sealed class RefreshToken : Entity
 {
     public required Guid UserId { get; set; }
 
-    /// <summary>Belirtecin SHA-256 özeti (hex).</summary>
+    /// <summary>SHA-256 hash of the token (hex).</summary>
     public required string TokenHash { get; set; }
 
     public required DateTime ExpiresAt { get; set; }
@@ -18,7 +18,7 @@ public sealed class RefreshToken : Entity
 
     public DateTime? RevokedAt { get; set; }
 
-    /// <summary>Döndürme (rotation) sırasında yerine verilen yeni belirtecin kimliği.</summary>
+    /// <summary>Id of the new token issued in its place during rotation.</summary>
     public Guid? ReplacedByTokenId { get; set; }
 
     public string? CreatedByIp { get; set; }

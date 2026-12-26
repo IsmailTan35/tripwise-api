@@ -7,7 +7,7 @@ using TripWise.IntegrationTests.Infrastructure;
 
 namespace TripWise.IntegrationTests.Reservations;
 
-/// <summary>Arka plan işinin çağıracağı servis: süresi dolan rezervasyonları kapatır, koltukları bırakır.</summary>
+/// <summary>The service the background job will call: closes expired reservations and releases the seats.</summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class ReservationExpirationTests(TripWiseApiFactory factory) : BookingTestBase(factory)
 {
@@ -43,7 +43,7 @@ public sealed class ReservationExpirationTests(TripWiseApiFactory factory) : Boo
         });
         Assert.Equal(TripSeatStatus.Held, seats[4].Status);
 
-        // Yapacak iş kalmadı: ikinci çağrı hiçbir şeyi değiştirmez.
+        // No work left to do: the second call changes nothing.
         Assert.Equal(0, await ExpireDueAsync());
     }
 
@@ -57,7 +57,7 @@ public sealed class ReservationExpirationTests(TripWiseApiFactory factory) : Boo
         var stale = await HoldAsync(first.Client, tripId, 10, 11);
         await ExpireHoldAsync(stale);
 
-        // İş çalışmadan önce 10 numarayı başkası, 11 numarayı aynı kullanıcı yeni bir taslakla yeniden tuttu.
+        // Before the job ran, number 10 was held again by someone else and number 11 by the same user with a new draft.
         var takenByOther = await HoldAsync(second.Client, tripId, 10);
         var takenAgainBySameUser = await HoldAsync(first.Client, tripId, 11);
 

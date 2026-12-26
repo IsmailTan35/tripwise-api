@@ -5,11 +5,11 @@ public sealed class SeatLockOptions
     public const string SectionName = "SeatLock";
 
     /// <summary>
-    /// Kilidin ömrü. Kilidi alan süreç çökerse kilit bu süre sonunda kendiliğinden düşer. Kritik bölüm (koltukları
-    /// oku + tek SaveChanges) milisaniyeler sürer; değer bunun çok üstünde, kullanıcının bekleyebileceğinin altındadır.
+    /// Lifetime of the lock. If the process holding the lock crashes, the lock drops by itself after this time. The critical
+    /// section (read the seats + a single SaveChanges) takes milliseconds; the value is well above that and below what a user would wait.
     /// </summary>
     public int TtlSeconds { get; init; } = 15;
 
-    /// <summary>Redis bu sürede yanıt vermezse kilit "ulaşılamıyor" sayılır ve veritabanı korumasıyla devam edilir.</summary>
+    /// <summary>If Redis does not respond within this time, the lock counts as "unavailable" and the flow continues with the database protection.</summary>
     public int CommandTimeoutMilliseconds { get; init; } = 500;
 }

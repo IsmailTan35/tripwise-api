@@ -7,8 +7,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Platform;
 
 /// <summary>
-/// OpenAPI belgesi yanıtların gerçek biçimini söylüyor mu? Arayüz tiplerini bu belgeden üretir; belge "integer"
-/// derken API "Confirmed" dönerse üretilen tipler yanlış olur.
+/// Does the OpenAPI document state the real shape of the responses? The UI generates its types from this document; if the
+/// document says "integer" while the API returns "Confirmed", the generated types are wrong.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class OpenApiContractTests(TripWiseApiFactory factory)
@@ -20,7 +20,7 @@ public sealed class OpenApiContractTests(TripWiseApiFactory factory)
     {
         var schemas = await SchemasAsync();
 
-        // Belgede tanımlı enum şemalarının hiçbiri sayı değildir.
+        // None of the enum schemas defined in the document is a number.
         foreach (var name in new[] { "ReservationStatus", "ReservationSource", "PaymentStatus", "TripStatus", "TripSeatStatus", "TimeWindow", "Gender" })
         {
             var schema = schemas.GetProperty(name);
@@ -36,7 +36,7 @@ public sealed class OpenApiContractTests(TripWiseApiFactory factory)
     [Fact]
     public async Task Documented_enum_form_matches_what_the_api_actually_returns()
     {
-        // Yanıtın biçimi değişmedi: enum adıyla gider (sayı değil) ve bu ad belgede listelenen değerlerden biridir.
+        // The shape of the response did not change: the enum goes out by name (not as a number) and that name is one of the values listed in the document.
         var statuses = (await SchemasAsync()).GetProperty("TripStatus").GetProperty("enum").EnumerateArray().Select(v => v.GetString()).ToList();
 
         var search = await factory.CreateClientAs(Roles.Admin).GetAsync("/api/admin/trips?pageSize=1", Ct);
@@ -58,7 +58,7 @@ public sealed class OpenApiContractTests(TripWiseApiFactory factory)
             Assert.Equal("string", properties.GetProperty("code").GetProperty("type").GetString());
             Assert.Equal("string", properties.GetProperty("traceId").GetProperty("type").GetString());
 
-            // Standart alanlar yerinde duruyor.
+            // The standard fields are still in place.
             Assert.True(properties.TryGetProperty("title", out _));
             Assert.True(properties.TryGetProperty("status", out _));
             Assert.True(properties.TryGetProperty("detail", out _));

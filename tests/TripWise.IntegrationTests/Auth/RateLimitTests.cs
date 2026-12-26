@@ -5,8 +5,8 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Auth;
 
 /// <summary>
-/// Hız sınırı. Ortak düzenekte sınır kapalıdır; bu sınıf aynı konteynerlere bağlanan ikinci bir uygulama örneğini
-/// düşük bir sınırla başlatır (WithWebHostBuilder: ayarları değiştirilmiş kopya).
+/// Rate limit. The limit is off in the shared fixture; this class starts a second application instance connected to the
+/// same containers with a low limit (WithWebHostBuilder: a copy with modified settings).
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class RateLimitTests(TripWiseApiFactory factory)
@@ -38,7 +38,7 @@ public sealed class RateLimitTests(TripWiseApiFactory factory)
         Assert.True(rejected.Headers.RetryAfter?.Delta > TimeSpan.Zero);
         Assert.Equal("rate_limit.exceeded", (await rejected.ReadProblemAsync()).GetProperty("code").GetString());
 
-        // Sınır uç nokta başınadır: giriş hakkı bitse de yenileme ve kayıt kendi haklarını kullanır.
+        // The limit is per endpoint: even when the login quota is used up, refresh and register use their own quotas.
         for (var i = 0; i < PermitLimit; i++)
         {
             Assert.Equal(HttpStatusCode.Unauthorized, (await client.PostRefreshAsync("bilinmeyen-belirtec")).StatusCode);
@@ -48,7 +48,7 @@ public sealed class RateLimitTests(TripWiseApiFactory factory)
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostRefreshAsync("bilinmeyen-belirtec")).StatusCode);
         Assert.Equal(HttpStatusCode.TooManyRequests, (await client.PostRegisterAsync(AuthApi.NewEmail(), AuthApi.NewPassword())).StatusCode);
 
-        // Sınırlanmayan uç noktalar etkilenmez.
+        // Endpoints that are not rate limited are unaffected.
         Assert.Equal(HttpStatusCode.NoContent, (await client.PostLogoutAsync("bilinmeyen-belirtec")).StatusCode);
         Assert.Equal(HttpStatusCode.OK, (await client.GetAsync("/api/stations", Ct)).StatusCode);
     }

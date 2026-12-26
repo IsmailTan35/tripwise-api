@@ -7,14 +7,14 @@ namespace TripWise.Application.Features.Reservations;
 internal static class TrackedEntities
 {
     /// <summary>
-    /// Başarısız bir <c>SaveChanges</c>'ten sonra rezervasyonu, kalemlerini ve koltuklarını izlemeden çıkarır.
-    /// EF, kaydedilemeyen değişiklikleri bellekte tutmaya devam eder; çıkarılmazlarsa aynı <c>DbContext</c> ile
-    /// yapılan bir sonraki <c>SaveChanges</c> onları yeniden göndermeye çalışır.
+    /// After a failed <c>SaveChanges</c>, detaches the reservation, its items and its seats from tracking.
+    /// EF keeps holding the unsaved changes in memory; if they are not detached, the next <c>SaveChanges</c>
+    /// made with the same <c>DbContext</c> tries to send them again.
     /// </summary>
     public static void DetachGraph(this IApplicationDbContext db, Reservation reservation)
     {
-        // ToList: izlemeden çıkarılan kalem, EF tarafından rezervasyonun koleksiyonundan da düşürülür; üzerinde
-        // dolaşılan koleksiyon değişmesin diye kopyası alınır.
+        // ToList: an item detached from tracking is also dropped by EF from the reservation's collection; a copy is
+        // taken so that the collection being iterated does not change.
         foreach (var item in reservation.Items.ToList())
         {
             if (item.TripSeat is { } seat)

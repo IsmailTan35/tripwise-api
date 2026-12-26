@@ -3,18 +3,18 @@ using TripWise.AI.Assistant.Routing;
 namespace TripWise.AI.Assistant;
 
 /// <summary>
-/// "Assistant" yapılandırma bölümü. Ortam değişkeniyle değiştirilebilir (ör. <c>Assistant__Strong__Model=qwen3:8b</c>, <c>Assistant__Strong__Think=false</c>).
-/// Modeller ölçümle seçildi (docs/interview/09-arac-cagiran-asistan.md); ikisi de Ollama'da "tools" yeteneği
-/// taşımalıdır (<c>ollama show &lt;model&gt;</c>), yoksa sunucu araçlı isteği reddeder.
+/// The "Assistant" configuration section. Can be overridden with environment variables (e.g. <c>Assistant__Strong__Model=qwen3:8b</c>, <c>Assistant__Strong__Think=false</c>).
+/// The models were chosen by measurement (docs/interview/09-arac-cagiran-asistan.md); both must have the "tools" capability
+/// in Ollama (<c>ollama show &lt;model&gt;</c>), otherwise the server rejects a request with tools.
 /// </summary>
 public sealed class AssistantOptions
 {
     public const string SectionName = "Assistant";
 
     /// <summary>
-    /// Basit istekler: düşünme adımı kapalı, cevap yaklaşık 2 saniyede gelir. Ölçümde iki katman için de en iyi sonucu
-    /// aynı model verdi; katmanları ayıran, düşünme adımıdır. Tek model yüklü kaldığı için paylaşılan ekran kartında
-    /// iki ayrı modelin belleği (ve model değiştirme gecikmesi) ödenmez.
+    /// Simple requests: thinking step off, the answer arrives in about 2 seconds. In the measurement the same model gave the best
+    /// result for both tiers; what separates the tiers is the thinking step. Since a single model stays loaded, the shared GPU
+    /// does not pay for the memory of two separate models (or the model swap delay).
     /// </summary>
     public TierOptions Fast { get; set; } = new()
     {
@@ -24,9 +24,9 @@ public sealed class AssistantOptions
     };
 
     /// <summary>
-    /// Çok adımlı ve riskli istekler: aynı model, düşünme adımı açık (yüklüyken yaklaşık 3,1 GB). Ölçümde araç
-    /// zincirini (önce sefer, sonra koltuk) ve süzgeçleri yalnızca bu ayar güvenilir biçimde doğru kurdu; bedeli
-    /// 2-3 kat gecikmedir. Düşünme belirteçleri de çıktı sayıldığından sınır daha yüksektir.
+    /// Multi-step and risky requests: same model, thinking step on (about 3.1 GB when loaded). In the measurement only this
+    /// setting reliably built the tool chain (trip first, then seat) and the filters correctly; the price is
+    /// 2-3x latency. Since thinking tokens also count as output, the limit is higher.
     /// </summary>
     public TierOptions Strong { get; set; } = new()
     {
@@ -38,55 +38,55 @@ public sealed class AssistantOptions
     };
 
     /// <summary>
-    /// Modelin istekten sonra ekran kartı belleğinde kalma süresi (Ollama <c>keep_alive</c>). Sunucu ve 12 GB kart
-    /// başka bir projeyle paylaşıldığı için kısa tutulur.
+    /// How long the model stays in GPU memory after a request (Ollama <c>keep_alive</c>). Kept short because the server and
+    /// the 12 GB card are shared with another project.
     /// </summary>
     public string KeepAlive { get; set; } = "2m";
 
     /// <summary>
-    /// Bağlam penceresi (Ollama <c>num_ctx</c>). Ollama'nın varsayılanı sistem istemi + araç şemaları + araç
-    /// sonuçları için küçüktür; taşan kısım sessizce kesilir ve model kuralları "unutur".
+    /// Context window (Ollama <c>num_ctx</c>). Ollama's default is too small for system prompt + tool schemas + tool
+    /// results; the overflow is silently truncated and the model "forgets" the rules.
     /// </summary>
     public int ContextTokens { get; set; } = 8192;
 
     /// <summary>
-    /// Araç döngüsünün üst sınırı: bir kullanıcı mesajı için model en fazla bu kadar tur araç çağırabilir. Sınıra
-    /// gelinince model son bir kez, araçsız çağrılır ve elindekiyle cevap vermek zorunda kalır.
+    /// Upper limit of the tool loop: for one user message the model can call tools for at most this many rounds. When the
+    /// limit is reached the model is called one last time, without tools, and has to answer with what it has.
     /// </summary>
     public int MaxToolIterations { get; set; } = 6;
 
-    /// <summary>Bir kullanıcı mesajında çalıştırılacak toplam araç çağrısı sınırı (tek turda birden çok çağrı olabilir).</summary>
+    /// <summary>Limit on the total tool calls run for one user message (a single round can contain multiple calls).</summary>
     public int MaxToolCalls { get; set; } = 10;
 
-    /// <summary>Modele geri okunan geçmiş: son kaç kullanıcı turu.</summary>
+    /// <summary>History read back to the model: how many of the latest user turns.</summary>
     public int HistoryTurns { get; set; } = 6;
 
-    /// <summary><c>search_policies</c> aracının modele verdiği parça sayısı (bağlamı doldurmamak için aramanın TopK'sinden az).</summary>
+    /// <summary>Number of chunks the <c>search_policies</c> tool gives the model (fewer than the search's TopK so as not to fill the context).</summary>
     public int PolicyPassages { get; set; } = 4;
 
-    /// <summary><c>search_trips</c> aracının modele verdiği en çok sefer sayısı.</summary>
+    /// <summary>Maximum number of trips the <c>search_trips</c> tool gives the model.</summary>
     public int MaxTripsPerSearch { get; set; } = 15;
 
     public TierOptions For(ModelTier tier) => tier == ModelTier.Strong ? Strong : Fast;
 }
 
-/// <summary>Bir model katmanının ayarları.</summary>
+/// <summary>Settings of one model tier.</summary>
 public sealed class TierOptions
 {
     public string Model { get; set; } = string.Empty;
 
     /// <summary>
-    /// Düşünen (reasoning) modellerde düşünme adımı (Ollama <c>think</c>). Model düşünmeyi kapatmayı desteklemiyorsa
-    /// açık olmalıdır: kapalıyken akıl yürütme cevap metnine karışır (ölçüm: mülakat notu).
+    /// The thinking step in reasoning models (Ollama <c>think</c>). If the model does not support turning thinking off
+    /// it must be on: when off, the reasoning leaks into the answer text (measurement: interview note).
     /// </summary>
     public bool Think { get; set; }
 
-    /// <summary>Tek model çağrısında üretilecek en çok belirteç; düşünme açıksa düşünme belirteçleri de buna dahildir.</summary>
+    /// <summary>Maximum tokens generated in a single model call; if thinking is on, thinking tokens are included as well.</summary>
     public int MaxOutputTokens { get; set; } = 700;
 
     /// <summary>
-    /// Yerel modeller ücretsizdir; maliyet, bulut modeline geçilse ne ödeneceğini kıyaslamak için sanal birim
-    /// fiyatla hesaplanır (1000 belirteç başına).
+    /// Local models are free; the cost is computed with a notional unit price (per 1000 tokens) to compare what
+    /// would be paid after a move to a cloud model.
     /// </summary>
     public decimal InputPer1K { get; set; }
 

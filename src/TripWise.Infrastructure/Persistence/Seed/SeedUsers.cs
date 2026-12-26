@@ -1,11 +1,11 @@
 namespace TripWise.Infrastructure.Persistence.Seed;
 
-/// <summary>Geliştirme kullanıcılarının e-postaları. Parolalar <see cref="SeedOptions"/> üzerinden gelir.</summary>
+/// <summary>E-mails of the development users. Passwords come from <see cref="SeedOptions"/>.</summary>
 public static class SeedUsers
 {
     public const string AdminEmail = "admin@tripwise.local";
 
-    /// <summary>Poyraz Turizm'in firma yöneticisi.</summary>
+    /// <summary>The company admin of Poyraz Turizm.</summary>
     public const string CompanyAdminEmail = "poyraz.admin@tripwise.local";
 
     public const string CompanyAdminCompanySlug = "poyraz";

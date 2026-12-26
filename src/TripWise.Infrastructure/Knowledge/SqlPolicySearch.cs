@@ -14,12 +14,12 @@ using TripWise.Infrastructure.Persistence;
 namespace TripWise.Infrastructure.Knowledge;
 
 /// <summary>
-/// Politika araması: soru gömülür, SQL Server'da <c>VECTOR_DISTANCE</c> ile en yakın parçalar bulunur.
+/// Policy search: the question is embedded and the nearest chunks are found in SQL Server with <c>VECTOR_DISTANCE</c>.
 /// </summary>
 /// <remarks>
-/// Arama "tam" (exact) aramadır: sorgu vektörü süzgeçten geçen her parçayla karşılaştırılır. Yaklaşık 60 parçalık
-/// derlemde bu birkaç milisaniyedir ve sonuç kesindir; yaklaşık en yakın komşu indeksi (DiskANN,
-/// <c>VECTOR_SEARCH</c>) ancak yüz binlerce satırda anlam kazanır ve isabetten bir miktar ödün verir.
+/// The search is an exact search: the query vector is compared with every chunk that passes the filter. On a corpus
+/// of about 60 chunks this takes a few milliseconds and the result is exact; an approximate nearest neighbour index
+/// (DiskANN, <c>VECTOR_SEARCH</c>) only makes sense at hundreds of thousands of rows and trades away some recall.
 /// </remarks>
 internal sealed partial class SqlPolicySearch(
     TripWiseDbContext db,
@@ -27,9 +27,9 @@ internal sealed partial class SqlPolicySearch(
     IOptions<KnowledgeOptions> options,
     ILogger<SqlPolicySearch> logger) : IPolicySearch
 {
-    // Firma süzgeci: firma verildiyse o firmanın belgeleri + platform belgeleri (CompanyId boş).
-    // "tripwise" verilirse hiçbir firma slug'ı eşleşmez, yalnızca platform belgeleri kalır.
-    // Tüm değerler parametredir; metin birleştirme yoktur (SQL enjeksiyonu mümkün değil).
+    // Company filter: if a company is given, that company's documents + the platform documents (CompanyId empty).
+    // If "tripwise" is given, no company slug matches and only the platform documents remain.
+    // All values are parameters; there is no string concatenation (SQL injection is not possible).
     private const string SearchSql =
         """
         SELECT TOP (@take)
@@ -78,8 +78,8 @@ internal sealed partial class SqlPolicySearch(
         var embeddingMs = (long)Stopwatch.GetElapsedTime(embedStarted).TotalMilliseconds;
         var searchStarted = Stopwatch.GetTimestamp();
 
-        // Yalnızca vektör aramasında veritabanı tam topK satır döner. Hibritte sözcük puanı bellekte hesaplandığı
-        // için süzgeçten geçen tüm parçalar çekilir (derlem küçük; büyüseydi bu adım tam metin indeksine taşınırdı).
+        // In vector-only search the database returns exactly topK rows. In hybrid mode the lexical score is computed in
+        // memory, so all chunks passing the filter are fetched (the corpus is small; if it grew, this step would move to a full-text index).
         var take = settings.HybridSearch ? int.MaxValue : topK;
 
         var rows = await db.Database
@@ -90,7 +90,7 @@ internal sealed partial class SqlPolicySearch(
                 new SqlParameter("@company", SqlDbType.NVarChar, 100) { Value = (object?)company ?? DBNull.Value })
             .ToListAsync(cancellationToken);
 
-        // Satırlar uzaklığa göre sıralı geldiği için ilk satır en benzer parçadır.
+        // Rows arrive ordered by distance, so the first row is the most similar chunk.
         double? bestSimilarity = rows.Count > 0 ? RetrievalGate.ToSimilarity(rows[0].Distance) : null;
 
         var hits = settings.HybridSearch
@@ -107,12 +107,12 @@ internal sealed partial class SqlPolicySearch(
             searchMs);
     }
 
-    /// <summary>Vektör sıralaması ile BM25 sözcük sıralamasını RRF kullanarak birleştirir.</summary>
+    /// <summary>Combines the vector ranking with the BM25 lexical ranking using RRF.</summary>
     internal static List<PolicyChunkHit> FuseWithLexical(string question, List<ChunkRow> rowsByDistance, KnowledgeOptions settings, int topK)
     {
         var vectorRanking = Enumerable.Range(0, Math.Min(settings.CandidateCount, rowsByDistance.Count)).ToList();
 
-        // Sözcük puanında belge ve bölüm başlığı da sayılır: firma adı çoğu zaman yalnızca başlıkta geçer.
+        // The document and section titles also count towards the lexical score: the company name often appears only in the title.
         var lexicalScores = Bm25Scorer.Score(question, [.. rowsByDistance.Select(row => $"{row.Title} {row.Section} {row.Content}")]);
 
         var lexicalRanking = Enumerable.Range(0, rowsByDistance.Count)
@@ -140,7 +140,7 @@ internal sealed partial class SqlPolicySearch(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Politika araması yapılamadı: gömme modeline ulaşılamadı.")]
     private static partial void LogAiUnavailable(ILogger logger, Exception exception);
 
-    /// <summary>Ham SQL sonucunun satırı; özellik adları sorgudaki sütun adlarıyla eşleşir.</summary>
+    /// <summary>A row of the raw SQL result; property names match the column names in the query.</summary>
     internal sealed record ChunkRow(
         string Content,
         string? Section,

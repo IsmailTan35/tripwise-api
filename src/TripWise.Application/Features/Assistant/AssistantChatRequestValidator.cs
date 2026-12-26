@@ -4,7 +4,7 @@ namespace TripWise.Application.Features.Assistant;
 
 internal sealed class AssistantChatRequestValidator : AbstractValidator<AssistantChatRequest>
 {
-    /// <summary>Uzun metin hem model bağlamını doldurur hem de istem enjeksiyonu için alan açar.</summary>
+    /// <summary>Long text both fills the model context and leaves room for prompt injection.</summary>
     public const int MaxMessageLength = 2000;
 
     public AssistantChatRequestValidator()

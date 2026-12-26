@@ -4,23 +4,23 @@ using Microsoft.Extensions.Logging;
 namespace TripWise.Infrastructure.BackgroundJobs;
 
 /// <summary>
-/// Belirli aralıklarla çalışan arka plan işlerinin ortak tabanı. <see cref="BackgroundService"/>, uygulama açılırken
-/// başlatılıp kapanırken durdurulan uzun ömürlü bir görevdir (Node'da süreç içinde çalışan bir <c>setInterval</c>
-/// döngüsünün, düzgün kapanma desteği olan karşılığı).
+/// Common base for background jobs that run at fixed intervals. <see cref="BackgroundService"/> is a long-lived
+/// task started when the application starts and stopped when it shuts down (the equivalent of an in-process
+/// <c>setInterval</c> loop in Node, with graceful shutdown support).
 /// </summary>
 /// <remarks>
-/// İki kural:
+/// Two rules:
 /// <list type="bullet">
-/// <item><b>Bir turun hatası süreci düşürmez.</b> .NET'te <c>ExecuteAsync</c>'ten çıkan exception varsayılan olarak
-/// TÜM uygulamayı durdurur (<c>BackgroundServiceExceptionBehavior.StopHost</c>). Bu yüzden her tur kendi
-/// try/catch'i içinde çalışır; hata günlüğe yazılır ve bir sonraki turda yeniden denenir.</item>
-/// <item><b>Turlar üst üste binmez.</b> <see cref="PeriodicTimer"/> bir tur bitmeden sonrakini başlatmaz; tur
-/// aralıktan uzun sürerse araya giren tikler birleşir.</item>
+/// <item><b>A failed round does not bring the process down.</b> In .NET an exception escaping <c>ExecuteAsync</c>
+/// stops the WHOLE application by default (<c>BackgroundServiceExceptionBehavior.StopHost</c>). So each round runs
+/// inside its own try/catch; the error is logged and retried on the next round.</item>
+/// <item><b>Rounds do not overlap.</b> <see cref="PeriodicTimer"/> does not start the next round before one finishes;
+/// if a round takes longer than the interval, the ticks that occur in between are coalesced.</item>
 /// </list>
 /// </remarks>
 internal abstract partial class PeriodicBackgroundJob(TimeProvider timeProvider, ILogger logger) : BackgroundService
 {
-    /// <summary>Yapılacak iş birikmişse tek tikte en çok bu kadar tur atılır; sonra bir sonraki tik beklenir.</summary>
+    /// <summary>If work has piled up, at most this many rounds run in a single tick; then the next tick is awaited.</summary>
     private const int MaxRoundsPerTick = 20;
 
     protected abstract string JobName { get; }
@@ -29,7 +29,7 @@ internal abstract partial class PeriodicBackgroundJob(TimeProvider timeProvider,
 
     protected abstract TimeSpan Interval { get; }
 
-    /// <summary>Tek tur. Yapacak iş kalmış olabilirse (ör. tam bir parti işlendiyse) <c>true</c> döner ve hemen yeniden çağrılır.</summary>
+    /// <summary>A single round. Returns <c>true</c> if work may remain (e.g. a full batch was processed) and is then called again immediately.</summary>
     protected abstract Task<bool> RunOnceAsync(CancellationToken cancellationToken);
 
     protected sealed override async Task ExecuteAsync(CancellationToken stoppingToken)
@@ -44,8 +44,8 @@ internal abstract partial class PeriodicBackgroundJob(TimeProvider timeProvider,
 
         try
         {
-            // İlk tur rastgele bir gecikmeyle başlar: aynı anda açılan API kopyalarının turları aynı ana denk
-            // gelmesin (aynı satırlar için boşuna yarışmasınlar).
+            // The first round starts after a random delay so that the rounds of API replicas started at the same time
+            // do not coincide (and do not race pointlessly for the same rows).
             await Task.Delay(Interval * Random.Shared.NextDouble(), timeProvider, stoppingToken);
 
             using var timer = new PeriodicTimer(Interval, timeProvider);
@@ -58,13 +58,13 @@ internal abstract partial class PeriodicBackgroundJob(TimeProvider timeProvider,
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
-            // Uygulama kapanıyor: olağan çıkış.
+            // The application is shutting down: normal exit.
         }
 
         LogStopped(logger, JobName);
     }
 
-    /// <summary>Bir tik: iş bitene (ya da tur sınırına) kadar <see cref="RunOnceAsync"/> çağırır; hatayı yutar ve günlüğe yazar.</summary>
+    /// <summary>One tick: calls <see cref="RunOnceAsync"/> until the work is done (or the round limit is reached); swallows and logs errors.</summary>
     internal async Task RunTickAsync(CancellationToken cancellationToken)
     {
         try
@@ -82,7 +82,7 @@ internal abstract partial class PeriodicBackgroundJob(TimeProvider timeProvider,
         }
         catch (Exception exception)
         {
-            // Veritabanı kısa süre yoksa, SMTP düşmüşse ya da kodda hata varsa: bu tur kaybedilir, süreç yaşar.
+            // If the database is briefly unavailable, SMTP is down or there is a bug in the code: this round is lost, the process lives on.
             LogTickFailed(logger, exception, JobName);
         }
     }

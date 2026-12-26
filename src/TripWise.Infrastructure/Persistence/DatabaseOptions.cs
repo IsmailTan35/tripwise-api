@@ -1,11 +1,11 @@
 namespace TripWise.Infrastructure.Persistence;
 
-/// <summary>"Database" bölümü.</summary>
+/// <summary>The "Database" section.</summary>
 public sealed class DatabaseOptions
 {
     public const string SectionName = "Database";
     public const string ConnectionStringName = "SqlServer";
 
-    /// <summary>Açılışta bekleyen migration'lar uygulansın mı? Yerel geliştirme ve testlerde açık.</summary>
+    /// <summary>Should pending migrations be applied at startup? On in local development and in tests.</summary>
     public bool MigrateOnStartup { get; set; } = true;
 }

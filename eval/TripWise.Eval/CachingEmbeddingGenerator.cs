@@ -4,14 +4,14 @@ using Microsoft.Extensions.AI;
 namespace TripWise.Eval;
 
 /// <summary>
-/// Aynı metni iki kez gömmemek için bellek içi önbellek. Ayar karşılaştırmasında aynı 49 soru her ayar için yeniden
-/// sorulur; soru vektörü değişmediği için Ollama'ya (RagLLM ile ortak sunucu) yalnızca bir kez gidilir.
+/// In-memory cache to avoid embedding the same text twice. In the configuration comparison the same 49 questions are asked
+/// again for every configuration; since the question vector does not change, Ollama (a server shared with RagLLM) is hit only once.
 /// </summary>
 internal sealed class CachingEmbeddingGenerator(
     IEmbeddingGenerator<string, Embedding<float>> inner,
     ConcurrentDictionary<string, Embedding<float>> cache) : DelegatingEmbeddingGenerator<string, Embedding<float>>(inner)
 {
-    /// <summary>Tek metinlik (soru) çağrıların gerçekten modele giden süreleri; gecikme tablosu bunu kullanır.</summary>
+    /// <summary>Durations of the single-text (question) calls that actually reached the model; the latency table uses this.</summary>
     public static ConcurrentBag<long> QuestionEmbeddingMs { get; } = [];
 
     public override async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(

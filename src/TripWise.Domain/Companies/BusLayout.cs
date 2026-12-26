@@ -1,6 +1,6 @@
 namespace TripWise.Domain.Companies;
 
-/// <summary>Koltuk düzeni. 2+1'de her sırada bir tekli koltuk bulunur.</summary>
+/// <summary>Seat layout. In 2+1 every row has one single seat.</summary>
 public enum BusLayout
 {
     TwoPlusOne = 1,

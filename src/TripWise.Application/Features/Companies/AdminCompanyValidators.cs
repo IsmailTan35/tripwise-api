@@ -43,8 +43,8 @@ internal sealed class UpdateCompanyRequestValidator : AbstractValidator<UpdateCo
     }
 }
 
-// "Extension method": this ile başlayan ilk parametre sayesinde RuleFor(...).SupportEmail() diye çağrılır;
-// iki doğrulayıcıda tekrar eden kural tek yerde durur.
+// "Extension method": thanks to the first parameter starting with this, it is called as RuleFor(...).SupportEmail();
+// a rule repeated in two validators lives in one place.
 internal static class CompanyRuleExtensions
 {
     public static IRuleBuilderOptions<T, string?> SupportEmail<T>(this IRuleBuilder<T, string?> rule) => rule

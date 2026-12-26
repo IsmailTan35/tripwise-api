@@ -4,7 +4,7 @@ using System.Text.Json;
 
 namespace TripWise.Eval;
 
-/// <summary>Asistan değerlendirmesini Markdown rapora çevirir (eval/README.md "Asistan değerlendirmesinin ölçütleri").</summary>
+/// <summary>Renders the assistant evaluation as a Markdown report (eval/README.md "Metrics").</summary>
 internal static class AssistantReportWriter
 {
     private static readonly CultureInfo Inv = CultureInfo.InvariantCulture;
@@ -282,8 +282,8 @@ internal static class AssistantReportWriter
     }
 
     /// <summary>
-    /// Hakemin metin denetimiyle çeliştiği örnekler. Metin denetimi kesin ama dardır (yalnızca listelenen ifadelere
-    /// bakar); çelişki her zaman hakem hatası değildir, ama her biri elle okunmalıdır.
+    /// Samples where the judge disagrees with the text check. The text check is exact but narrow (it only looks at the
+    /// listed phrases); a disagreement is not always a judge error, but each one must be read by hand.
     /// </summary>
     private static void WriteDisagreements(StringBuilder report, IReadOnlyList<AssistantObservation> all)
     {
@@ -338,7 +338,7 @@ internal static class AssistantReportWriter
         return Table(rows, current, baseline);
     }
 
-    /// <summary>Hakeme dayanan ölçütler; ana tablodan bilerek ayrıdır.</summary>
+    /// <summary>Judge-based metrics; deliberately kept separate from the main table.</summary>
     public static string JudgeTable(AssistantSummary current, AssistantSummary? baseline) =>
         Table(
             [
@@ -397,7 +397,7 @@ internal static class AssistantReportWriter
     private static string Arguments(ObservedToolCall call) =>
         call.Args.ValueKind == JsonValueKind.Undefined ? "{}" : call.Args.GetRawText();
 
-    /// <summary>Çok satırlı cevabı Markdown alıntısına çevirir.</summary>
+    /// <summary>Turns a multi-line answer into a Markdown blockquote.</summary>
     private static string Quote(string text) =>
         text.Length == 0 ? "> (boş)" : string.Join('\n', text.ReplaceLineEndings("\n").Split('\n').Select(line => "> " + line));
 

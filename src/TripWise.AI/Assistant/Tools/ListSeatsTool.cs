@@ -4,8 +4,8 @@ using TripWise.Application.Features.Trips;
 namespace TripWise.AI.Assistant.Tools;
 
 /// <summary>
-/// <c>list_seats</c>: bir seferin şu an boş koltuklarını listeler (<c>GET /api/trips/{id}/seats</c> ile aynı
-/// servis). Salt okunurdur; koltuk tutmaz.
+/// <c>list_seats</c>: lists the currently free seats of a trip (same service as
+/// <c>GET /api/trips/{id}/seats</c>). Read-only; it does not hold seats.
 /// </summary>
 internal sealed class ListSeatsTool(ITripSeatService seats, AssistantTurn turn) : AssistantTool
 {
@@ -34,14 +34,14 @@ internal sealed class ListSeatsTool(ITripSeatService seats, AssistantTurn turn) 
     {
         var tripIdText = arguments.GetString("trip_id");
 
-        // Küçük modeller uzun kimliği kısaltabilir ya da uydurabilir; Guid değilse serviste hiç aranmaz.
+        // Small models may shorten or make up the long id; if it is not a Guid the service is not queried at all.
         if (!Guid.TryParse(tripIdText, out var tripId))
         {
             return ToolOutput.Error($"trip_id geçerli bir sefer kimliği değil: '{tripIdText}'. Önce search_trips çağır ve sonucundaki trip_id değerini aynen kullan.");
         }
 
-        // Ayırma isteğinde tek sefer yeter. Değerlendirmede model üç seferin de koltuklarını listeledi (yaklaşık 140
-        // koltuk), bağlamı doldurdu ve hiç cevap üretemedi. İstemdeki kural yetmedi; sınır burada, kodda durur.
+        // For a booking request one trip is enough. In the evaluation the model listed the seats of all three trips (about 140
+        // seats), filled the context and produced no answer at all. The rule in the prompt was not enough; the limit lives here, in code.
         if (turn.Routing?.BookingIntent == true && turn.SeatsListedForTrip is { } listed && listed != tripId)
         {
             return ToolOutput.Error(

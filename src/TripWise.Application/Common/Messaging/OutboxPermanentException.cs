@@ -1,8 +1,8 @@
 namespace TripWise.Application.Common.Messaging;
 
 /// <summary>
-/// Mesaj yeniden denense de işlenemez: gövde bozuk, alıcı adresi yok ya da sunucu adresi kalıcı olarak reddetti.
-/// Outbox işi bu hatada beklemeden satırı "kalıcı olarak başarısız" işaretler.
+/// The message cannot be processed even if retried: malformed payload, no recipient address, or the server permanently
+/// rejected the address. On this error the outbox job marks the row "permanently failed" without waiting.
 /// </summary>
 public sealed class OutboxPermanentException : Exception
 {

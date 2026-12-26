@@ -2,7 +2,7 @@ using TripWise.Application.Common.Results;
 
 namespace TripWise.Application.Features.Knowledge;
 
-/// <summary>Politika belgelerini okuyup parçalar, gömer ve veritabanına yazar. İdempotenttir.</summary>
+/// <summary>Reads the policy documents, chunks and embeds them, and writes them to the database. Idempotent.</summary>
 public interface IKnowledgeIngestionService
 {
     Task<Result<IngestionReport>> IngestAsync(CancellationToken cancellationToken);
@@ -10,19 +10,19 @@ public interface IKnowledgeIngestionService
 
 public enum IngestionStatus
 {
-    /// <summary>Belge ilk kez eklendi.</summary>
+    /// <summary>The document was added for the first time.</summary>
     Added = 0,
 
-    /// <summary>İçerik (ya da parçalama ayarı) değişmişti; eski parçalar silinip yenileri yazıldı.</summary>
+    /// <summary>The content (or the chunking setting) had changed; the old chunks were deleted and new ones written.</summary>
     Updated = 1,
 
-    /// <summary>İçerik özeti aynı; hiçbir şey yeniden gömülmedi.</summary>
+    /// <summary>The content hash is the same; nothing was re-embedded.</summary>
     Unchanged = 2,
 
-    /// <summary>Dosya artık klasörde yok; belge ve parçaları silindi.</summary>
+    /// <summary>The file is no longer in the folder; the document and its chunks were deleted.</summary>
     Removed = 3,
 
-    /// <summary>Belge işlenemedi (bozuk ön bilgi, bilinmeyen firma); varsa eski sürümü yerinde bırakıldı.</summary>
+    /// <summary>The document could not be processed (malformed front matter, unknown company); its old version, if any, was left in place.</summary>
     Failed = 4,
 }
 

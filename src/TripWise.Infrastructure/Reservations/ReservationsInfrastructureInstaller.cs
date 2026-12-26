@@ -14,10 +14,10 @@ internal sealed class ReservationsInfrastructureInstaller : IServiceInstaller
     {
         services.AddOptions<SeatLockOptions>().BindConfiguration(SeatLockOptions.SectionName);
 
-        // İade oranları: appsettings.json "Refunds" bölümü (firma slug'ı → basamaklar).
+        // Refund rates: the "Refunds" section of appsettings.json (company slug → tiers).
         services.AddOptions<RefundPolicyOptions>().BindConfiguration(RefundPolicyOptions.SectionName);
 
-        // IConnectionMultiplexer tek örnek olduğu için kilit de tek örnektir.
+        // Because IConnectionMultiplexer is a singleton, the lock is a singleton too.
         services.AddSingleton<ISeatHoldLock, RedisSeatHoldLock>();
         services.TryAddSingleton<IDbErrorInspector, SqlServerErrorInspector>();
     }

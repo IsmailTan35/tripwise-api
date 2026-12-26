@@ -9,7 +9,7 @@ using TripWise.IntegrationTests.Infrastructure;
 
 namespace TripWise.IntegrationTests.Admin;
 
-/// <summary>Firma, otobüs ve güzergâh CRUD'u: doğrulama, benzersizlik, koltuk üretimi, silme kuralları.</summary>
+/// <summary>Company, bus and route CRUD: validation, uniqueness, seat generation, deletion rules.</summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTestBase(factory)
 {
@@ -30,7 +30,7 @@ public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTes
         Assert.EndsWith($"/api/admin/companies/{company.Id}", created.Headers.Location!.ToString(), StringComparison.OrdinalIgnoreCase);
         Assert.True(company.IsActive);
 
-        // Herkese açık listede görünür; pasife alınınca kaybolur.
+        // Visible in the public list; disappears once deactivated.
         Assert.Contains((await PublicCompaniesAsync()).Items, c => c.Slug == "toros");
 
         var updated = await Admin.PutAsJsonAsync($"/api/admin/companies/{company.Id}", new { name = "Toros Turizm", isActive = false, rowVersion = company.RowVersion }, Ct);
@@ -127,7 +127,7 @@ public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTes
         Assert.False(updated.IsActive);
         Assert.Equal(bus.SeatCount, updated.SeatCount);
 
-        // Başka otobüsün plakasına geçilemez.
+        // Cannot switch to another bus's plate number.
         var taken = await PoyrazAdmin.PutAsJsonAsync($"/api/admin/buses/{bus.Id}", new { plateNumber = "34 PYZ 101", model = "M", isActive = true, rowVersion = updated.RowVersion }, Ct);
         Assert.Equal(HttpStatusCode.Conflict, taken.StatusCode);
     }
@@ -162,7 +162,7 @@ public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTes
         Assert.Equal([0, 180, 600], detail.Stops.Select(s => s.MinutesFromStart));
 
         var fetched = await PoyrazAdmin.GetFromJsonAsync<RouteDetailDto>($"/api/admin/routes/{detail.Route.Id}", Json, Ct);
-        // Equivalent alan alan karşılaştırır; record eşitliği byte[] RowVersion alanını başvuruyla karşılaştırırdı.
+        // Equivalent compares field by field; record equality would compare the byte[] RowVersion field by reference.
         Assert.Equivalent(detail.Route, fetched!.Route, strict: true);
         Assert.Equal(detail.Stops, fetched.Stops);
     }
@@ -192,7 +192,7 @@ public sealed class AdminCatalogCrudTests(TripWiseApiFactory factory) : AdminTes
         Assert.Equal(HttpStatusCode.BadRequest, singleStop.StatusCode);
         Assert.True((await singleStop.ReadProblemAsync()).GetProperty("errors").TryGetProperty("stops", out _));
 
-        // Aynı kod başka firmada kullanılabilir.
+        // The same code can be used in another company.
         await CreateRouteAsync(Admin, BozkirId, "ADA-BRS");
     }
 

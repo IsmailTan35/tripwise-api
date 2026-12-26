@@ -7,17 +7,17 @@ using TripWise.Application.Features.Reservations;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Araç çağıran seyahat asistanı: sefer arar, boş koltukları listeler, firma kurallarını kaynak göstererek cevaplar.</summary>
+/// <summary>Tool-calling travel assistant: searches trips, lists free seats, answers company rules with cited sources.</summary>
 [Route("api/assistant")]
 [Tags("Assistant")]
 [Authorize(Policy = Policies.Authenticated)]
 public sealed class AssistantController(IAssistantService assistant, IAssistantDraftService drafts) : ApiControllerBase
 {
     /// <summary>
-    /// Asistana mesaj gönderir. <c>conversationId</c> boşsa yeni konuşma açılır. Yanıt, cevap metninin yanında
-    /// yapılan araç çağrılarını, politika cevaplarında kaynakları ve seçilen model katmanını içerir.
-    /// Asistan en fazla taslak rezervasyon oluşturur (yanıttaki <c>drafts</c> onay kartı); ödeme alamaz ve
-    /// rezervasyonu kesinleştiremez.
+    /// Sends a message to the assistant. If <c>conversationId</c> is empty a new conversation is started. Besides the
+    /// answer text, the response contains the tool calls made, the sources for policy answers and the selected model tier.
+    /// At most, the assistant creates a draft reservation (the <c>drafts</c> confirmation card in the response); it
+    /// cannot take payment or confirm the reservation.
     /// </summary>
     [HttpPost("chat")]
     [ProducesResponseType<AssistantChatResponse>(StatusCodes.Status200OK)]
@@ -28,7 +28,7 @@ public sealed class AssistantController(IAssistantService assistant, IAssistantD
     public async Task<ActionResult<AssistantChatResponse>> Chat(AssistantChatRequest request, CancellationToken cancellationToken) =>
         FromResult(await assistant.ChatAsync(request, cancellationToken));
 
-    /// <summary>Kullanıcının kendi konuşmasını mesajlarıyla getirir; başkasının konuşması 404 döner.</summary>
+    /// <summary>Returns the user's own conversation with its messages; someone else's conversation returns 404.</summary>
     [HttpGet("conversations/{id:guid}")]
     [ProducesResponseType<AssistantConversationDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -36,10 +36,10 @@ public sealed class AssistantController(IAssistantService assistant, IAssistantD
         FromResult(await assistant.GetConversationAsync(id, cancellationToken));
 
     /// <summary>
-    /// Asistanın hazırladığı taslağı onaylar: her koltuk için yolcu bilgisi alınır ve rezervasyon ödeme bekleyen
-    /// duruma geçer. Bu adımı yalnızca kullanıcı atar; asistanın böyle bir aracı yoktur. Ödeme ayrıca
-    /// <c>POST /api/reservations/{id}/payments</c> ile yapılır. Taslak başkasınınsa ya da asistan tarafından
-    /// oluşturulmadıysa 404 döner.
+    /// Confirms the draft prepared by the assistant: passenger details are taken for each seat and the reservation
+    /// moves to the pending-payment state. Only the user takes this step; the assistant has no such tool. Payment is made
+    /// separately with <c>POST /api/reservations/{id}/payments</c>. Returns 404 if the draft belongs to someone else or
+    /// was not created by the assistant.
     /// </summary>
     [HttpPost("drafts/{id:guid}/confirm")]
     [ProducesResponseType<ReservationDto>(StatusCodes.Status200OK)]

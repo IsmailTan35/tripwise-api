@@ -9,9 +9,9 @@ using TripWise.IntegrationTests.Infrastructure;
 namespace TripWise.IntegrationTests.Persistence;
 
 /// <summary>
-/// Aynı SQL Server konteynerinde, henüz var olmayan ayrı bir veritabanına bağlı bağımsız bir servis kabı.
-/// Web uygulaması olmadan yalnızca Application + Infrastructure installer'ları çalışır; saat sahte olduğu için
-/// "ertesi gün yeniden açılma" senaryosu sınanabilir.
+/// An independent service container connected to a separate, not yet existing database in the same SQL Server container.
+/// Only the Application + Infrastructure installers run, without the web application; because the clock is fake,
+/// the "restart the next day" scenario can be tested.
 /// </summary>
 internal sealed class FreshDatabase : IAsyncDisposable
 {
@@ -51,7 +51,7 @@ internal sealed class FreshDatabase : IAsyncDisposable
 
     public AdjustableClock Clock { get; }
 
-    /// <summary>Her çağrı yeni bir kapsam (scope) açar: uygulamanın yeniden başlatılmasına karşılık gelir.</summary>
+    /// <summary>Each call opens a new scope: it corresponds to the application being restarted.</summary>
     public AsyncServiceScope NewScope() => _provider.CreateAsyncScope();
 
     public async ValueTask DisposeAsync()
@@ -63,13 +63,13 @@ internal sealed class FreshDatabase : IAsyncDisposable
         await connection.OpenAsync();
         await using var command = connection.CreateCommand();
 
-        // Ad bu sınıfta üretilen bir GUID'dir; kullanıcı girdisi değildir.
+        // The name is a GUID generated in this class; it is not user input.
         command.CommandText = $"IF DB_ID('{Name}') IS NOT NULL BEGIN ALTER DATABASE [{Name}] SET SINGLE_USER WITH ROLLBACK IMMEDIATE; DROP DATABASE [{Name}]; END";
         await command.ExecuteNonQueryAsync();
     }
 }
 
-/// <summary>Testin ileri alabildiği saat.</summary>
+/// <summary>A clock the test can move forward.</summary>
 internal sealed class AdjustableClock(DateTimeOffset now) : TimeProvider
 {
     private DateTimeOffset _now = now;

@@ -7,7 +7,7 @@ using TripWise.Application.Features.Buses;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Otobüs yönetimi. CompanyAdmin yalnızca kendi firmasının otobüslerini yönetir.</summary>
+/// <summary>Bus management. A CompanyAdmin manages only the buses of their own company.</summary>
 [Route("api/admin/buses")]
 [Tags("Admin: Buses")]
 [Authorize(Policy = Policies.CompanyStaff)]
@@ -26,7 +26,7 @@ public sealed class AdminBusesController(IBusService buses) : ApiControllerBase
     public async Task<ActionResult<BusDto>> GetById(Guid id, CancellationToken cancellationToken) =>
         FromResult(await buses.GetByIdAsync(id, cancellationToken));
 
-    /// <summary>Otobüs ekler; koltuklar düzen ve sıra sayısından üretilir.</summary>
+    /// <summary>Adds a bus; seats are generated from the layout and the row count.</summary>
     [HttpPost]
     [ProducesResponseType<BusDto>(StatusCodes.Status201Created)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
@@ -47,7 +47,7 @@ public sealed class AdminBusesController(IBusService buses) : ApiControllerBase
     public async Task<ActionResult<BusDto>> Update(Guid id, UpdateBusRequest request, CancellationToken cancellationToken) =>
         FromResult(await buses.UpdateAsync(id, request, cancellationToken));
 
-    /// <summary>Seferi olmayan otobüsü siler; seferi varsa 409 (pasife alınmalıdır).</summary>
+    /// <summary>Deletes a bus that has no trips; 409 if it has trips (it must be deactivated instead).</summary>
     [HttpDelete("{id:guid}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status403Forbidden, "application/problem+json")]

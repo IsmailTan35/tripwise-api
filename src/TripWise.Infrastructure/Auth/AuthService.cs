@@ -11,8 +11,8 @@ using TripWise.Infrastructure.Persistence;
 namespace TripWise.Infrastructure.Auth;
 
 /// <summary>
-/// Kayıt, giriş ve oturum yenileme. Parola özetleme, parola kuralları ve hesap kilitleme ASP.NET Core
-/// Identity'nin <see cref="UserManager{TUser}"/> sınıfına bırakılır; bu sınıf akışı ve belirteçleri yönetir.
+/// Registration, login and session refresh. Password hashing, password rules and account lockout are left to
+/// ASP.NET Core Identity's <see cref="UserManager{TUser}"/> class; this class manages the flow and the tokens.
 /// </summary>
 internal sealed partial class AuthService(
     UserManager<ApplicationUser> userManager,
@@ -27,9 +27,9 @@ internal sealed partial class AuthService(
     private const int MaxIpLength = 45;
     private const int MaxUserAgentLength = 500;
 
-    // Bilinmeyen e-postada da bir parola özeti hesaplanır ki yanıt süresi "kullanıcı var" durumuyla aynı olsun;
-    // yoksa saldırgan yalnızca süreye bakarak hangi e-postaların kayıtlı olduğunu çıkarabilir (timing attack).
-    // Lazy: değer ilk kullanımda bir kez hesaplanır ve tüm istekler aynı değeri paylaşır.
+    // A password hash is computed for an unknown e-mail too, so the response time matches the "user exists" case;
+    // otherwise an attacker could infer which e-mails are registered just by looking at the timing (timing attack).
+    // Lazy: the value is computed once on first use and all requests share the same value.
     private static readonly Lazy<string> DummyPasswordHash = new(() =>
         new PasswordHasher<ApplicationUser>().HashPassword(new ApplicationUser(), Guid.NewGuid().ToString("N")));
 
@@ -51,11 +51,11 @@ internal sealed partial class AuthService(
             CreatedAt = UtcNow,
         };
 
-        // Kullanıcı, rol ataması ve ilk yenileme belirteci birlikte yazılır ya da hiçbiri yazılmaz.
-        // "await using": blok bitince transaction kapatılır; Commit çağrılmadıysa geri alınır (rollback).
+        // The user, the role assignment and the first refresh token are written together or not at all.
+        // "await using": the transaction is closed when the block ends; if Commit was not called it is rolled back.
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        // CreateAsync: e-postanın benzersizliğini ve parola kurallarını denetler, parolayı özetleyerek saklar.
+        // CreateAsync: checks e-mail uniqueness and the password rules, and stores the password hashed.
         var created = await userManager.CreateAsync(user, request.Password!);
 
         if (!created.Succeeded)
@@ -63,7 +63,7 @@ internal sealed partial class AuthService(
             return created.ToAppError();
         }
 
-        // Kayıt uç noktası yalnızca yolcu hesabı açar; diğer roller Admin tarafından atanır (/api/admin/users).
+        // The registration endpoint only creates passenger accounts; other roles are assigned by an Admin (/api/admin/users).
         (await userManager.AddToRoleAsync(user, Roles.Passenger)).ThrowIfFailed("yolcu rolü atama");
 
         var response = await StartSessionAsync(user, [Roles.Passenger], client, cancellationToken);
@@ -88,8 +88,9 @@ internal sealed partial class AuthService(
 
         if (user.IsDisabled())
         {
-            // "Hesap devre dışı" bilgisi yalnızca doğru parolayı bilene verilir. Hatalı denemede sayaç artırılmaz:
-            // AccessFailedAsync kilit bitişini birkaç dakika sonrasına çekip süresiz kilidi ezerdi.
+            // The "account disabled" information is only given to someone who knows the correct password. The counter
+            // is not incremented on a failed attempt: AccessFailedAsync would move the lockout end to a few minutes
+            // from now and overwrite the indefinite lock.
             return await userManager.CheckPasswordAsync(user, request.Password!)
                 ? AuthErrors.AccountDisabled
                 : AuthErrors.InvalidCredentials;
@@ -97,17 +98,17 @@ internal sealed partial class AuthService(
 
         if (await userManager.IsLockedOutAsync(user))
         {
-            // Kilit sürerken parola hiç denenmez ve doğru parola da reddedilir; yanıt yanlış parolayla aynıdır.
-            // Ayrı bir "kilitli" hatası dönseydi saldırgan (a) e-postanın kayıtlı olduğunu, (b) kilit sırasında
-            // denediği parolanın doğru olup olmadığını öğrenebilirdi.
+            // While locked out the password is never checked and the correct password is rejected too; the response
+            // is the same as for a wrong password. If a separate "locked" error were returned, an attacker could learn
+            // (a) that the e-mail is registered and (b) whether the password tried during the lockout was correct.
             LogLockedOutAttempt(logger, user.Id);
             return AuthErrors.InvalidCredentials;
         }
 
         if (!await userManager.CheckPasswordAsync(user, request.Password!))
         {
-            // Sayaç bir artar; eşik (Lockout.MaxFailedAccessAttempts) aşılınca Identity hesabı
-            // Lockout.DefaultLockoutTimeSpan kadar kilitler ve sayacı sıfırlar.
+            // The counter goes up by one; once the threshold (Lockout.MaxFailedAccessAttempts) is exceeded, Identity
+            // locks the account for Lockout.DefaultLockoutTimeSpan and resets the counter.
             (await userManager.AccessFailedAsync(user)).ThrowIfFailed("hatalı giriş sayacı");
 
             if (await userManager.IsLockedOutAsync(user))
@@ -144,10 +145,10 @@ internal sealed partial class AuthService(
 
         if (current.RevokedAt is not null)
         {
-            // ReplacedByTokenId doluysa bu belirteç daha önce yenileme için kullanılmış ve yerine yenisi verilmiştir.
-            // Meşru istemci eski belirteci bir daha göndermez; demek ki belirteç iki ayrı elde. Hangisinin saldırgan
-            // olduğu bilinemez, bu yüzden kullanıcının tüm oturumları kapatılır ve yeniden giriş istenir.
-            // (Çıkışla iptal edilen belirteçte ReplacedByTokenId boştur; o yalnızca reddedilir.)
+            // If ReplacedByTokenId is set, this token was already used for a refresh and a new one was issued in its place.
+            // A legitimate client never sends the old token again, so the token is in two different hands. There is no
+            // way to know which one is the attacker, so all of the user's sessions are closed and a new login is required.
+            // (For a token revoked by logout ReplacedByTokenId is empty; that one is simply rejected.)
             if (current.ReplacedByTokenId is not null)
             {
                 await RevokeAllSessionsAsync(current.UserId, now, cancellationToken);
@@ -161,8 +162,8 @@ internal sealed partial class AuthService(
             return AuthErrors.InvalidRefreshToken;
         }
 
-        // Roller ve firma bağı belirteçten değil veritabanından okunur: Admin bir rolü geri aldıysa ya da hesabı
-        // kapattıysa bu en geç bir sonraki yenilemede (erişim belirtecinin ömrü kadar sonra) yürürlüğe girer.
+        // Roles and the company link are read from the database, not from the token: if an Admin revoked a role or
+        // disabled the account, it takes effect at the next refresh at the latest (after one access token lifetime).
         var user = await userManager.FindByIdAsync(current.UserId.ToString());
 
         if (user is null || user.IsDisabled())
@@ -176,8 +177,8 @@ internal sealed partial class AuthService(
 
         await using var transaction = await db.Database.BeginTransactionAsync(cancellationToken);
 
-        // Döndürme (rotation): eski belirteç tek bir UPDATE ile tüketilir. Aynı belirteçle paralel gelen ikinci
-        // istek burada 0 satır günceller; o da yeniden kullanım sayılır.
+        // Rotation: the old token is consumed with a single UPDATE. A second parallel request with the same token
+        // updates 0 rows here; that also counts as reuse.
         if (!await refreshTokens.TryConsumeAsync(current.Id, next.Id, now, cancellationToken))
         {
             await transaction.RollbackAsync(cancellationToken);
@@ -195,8 +196,8 @@ internal sealed partial class AuthService(
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // Belirteç bilinmiyorsa ya da zaten iptal edilmişse de başarı döner: çıkış yinelenebilir (idempotent)
-        // olmalı ve yanıt bir belirtecin geçerli olup olmadığını ele vermemeli.
+        // Success is returned even if the token is unknown or already revoked: logout must be idempotent
+        // and the response must not reveal whether a token is valid.
         await refreshTokens.RevokeAsync(RefreshTokenValue.Hash(request.RefreshToken!), UtcNow, cancellationToken);
         return Result.Success();
     }
@@ -224,8 +225,8 @@ internal sealed partial class AuthService(
         return BuildResponse(user, roles, value);
     }
 
-    // Dönen ikili (tuple): veritabanına yazılacak kayıt (yalnızca özet içerir) ve istemciye verilecek ham değer.
-    // Ham değer hiçbir yere kaydedilmez; bu yanıttan sonra sunucu onu bir daha göremez.
+    // The returned tuple: the record to write to the database (contains only the hash) and the raw value for the client.
+    // The raw value is not stored anywhere; after this response the server never sees it again.
     private (RefreshToken Token, string Value) NewRefreshToken(Guid userId, ClientInfo client, DateTime now)
     {
         var value = RefreshTokenValue.Generate();

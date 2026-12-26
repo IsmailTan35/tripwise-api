@@ -3,9 +3,9 @@ using Microsoft.Extensions.AI;
 namespace TripWise.Tests.Shared;
 
 /// <summary>
-/// Ollama gerektirmeyen sahte sohbet modeli: her çağrıda sıradaki hazır yanıtı döner (araç çağrısı ya da metin) ve
-/// kendisine gönderilen mesajları ve seçenekleri kaydeder. Araç döngüsü böylece CI'da da deterministik sınanır.
-/// Birim ve entegrasyon test projeleri bu dosyayı paylaşır.
+/// A fake chat model that needs no Ollama: on each call it returns the next canned response (tool call or text) and
+/// records the messages and options sent to it. This way the tool loop is tested deterministically in CI as well.
+/// The unit and integration test projects share this file.
 /// </summary>
 internal sealed class ScriptedChatClient : IChatClient
 {
@@ -13,32 +13,32 @@ internal sealed class ScriptedChatClient : IChatClient
     private readonly List<RecordedCall> _calls = [];
     private int _callId;
 
-    /// <summary>Betik bittiğinde her çağrıda dönecek yanıt; null ise betik bitince hata fırlatılır.</summary>
+    /// <summary>The response returned on every call once the script is exhausted; if null, an error is thrown when the script ends.</summary>
     public Func<IReadOnlyList<ChatMessage>, ChatResponse>? Fallback { get; set; }
 
-    /// <summary>Verilirse her çağrı bu hatayı fırlatır (model sunucusu kapalı senaryosu).</summary>
+    /// <summary>If set, every call throws this error (the model-server-down scenario).</summary>
     public Exception? Failure { get; set; }
 
-    /// <summary>Verilirse model, bu görev tamamlanana kadar cevap vermez (eşzamanlı istek senaryosu).</summary>
+    /// <summary>If set, the model does not answer until this task completes (the concurrent-request scenario).</summary>
     public Task? Gate { get; set; }
 
     public IReadOnlyList<RecordedCall> Calls => _calls;
 
-    /// <summary>Model bir araç çağrısı ister.</summary>
+    /// <summary>The model asks for a tool call.</summary>
     public ScriptedChatClient CallsTool(string name, params (string Key, object? Value)[] arguments)
     {
         _script.Enqueue(_ => ToolCall(name, arguments));
         return this;
     }
 
-    /// <summary>Model son cevabını metin olarak verir.</summary>
+    /// <summary>The model gives its final answer as text.</summary>
     public ScriptedChatClient Says(string text)
     {
         _script.Enqueue(_ => Text(text));
         return this;
     }
 
-    /// <summary>Yanıt, o ana kadarki mesajlara bakılarak üretilir (ör. önceki araç sonucundaki kimliği kullanmak için).</summary>
+    /// <summary>The response is produced by looking at the messages so far (e.g. to use the id from the previous tool result).</summary>
     public ScriptedChatClient Then(Func<IReadOnlyList<ChatMessage>, ChatResponse> respond)
     {
         _script.Enqueue(respond);
@@ -91,7 +91,7 @@ internal sealed class ScriptedChatClient : IChatClient
     {
     }
 
-    /// <summary>Bir mesaj listesindeki son araç sonucunun metni (araç modele ne döndü?).</summary>
+    /// <summary>The text of the last tool result in a message list (what did the tool return to the model?).</summary>
     public static string LastToolResult(IReadOnlyList<ChatMessage> messages) =>
         messages.SelectMany(m => m.Contents).OfType<FunctionResultContent>().Last().Result?.ToString() ?? string.Empty;
 
@@ -102,7 +102,7 @@ internal sealed class ScriptedChatClient : IChatClient
     }
 }
 
-/// <param name="Messages">Modele gönderilen mesajlar (sistem istemi seçeneklerdedir).</param>
+/// <param name="Messages">The messages sent to the model (the system prompt is in the options).</param>
 internal sealed record RecordedCall(IReadOnlyList<ChatMessage> Messages, ChatOptions? Options)
 {
     public IReadOnlyList<string> ToolNames => [.. (Options?.Tools ?? []).Select(tool => tool.Name)];

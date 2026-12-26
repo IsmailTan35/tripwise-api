@@ -7,9 +7,9 @@ using TripWise.Domain.Reservations;
 namespace TripWise.AI.Assistant.Tools;
 
 /// <summary>
-/// <c>get_my_reservations</c>: oturum sahibinin son rezervasyonlarını listeler
-/// (<c>GET /api/reservations/mine</c> ile aynı servis). Parametre almaz: "kimin rezervasyonu" sorusunun cevabı
-/// modelden değil oturumdan gelir, bu yüzden model başka birinin kaydını isteyemez.
+/// <c>get_my_reservations</c>: lists the session owner's latest reservations
+/// (same service as <c>GET /api/reservations/mine</c>). Takes no parameters: the answer to "whose reservation"
+/// comes from the session, not from the model, so the model cannot ask for someone else's record.
 /// </summary>
 internal sealed class GetMyReservationsTool(
     IReservationQueryService reservations,
@@ -19,7 +19,7 @@ internal sealed class GetMyReservationsTool(
 {
     public const string ToolName = "get_my_reservations";
 
-    /// <summary>Modele verilen en çok kayıt; bağlamı doldurmamak için son kayıtlarla sınırlıdır.</summary>
+    /// <summary>Maximum records given to the model; limited to the latest records so as not to fill the context.</summary>
     private const int MaxReservations = 10;
 
     public override string Name => ToolName;
@@ -52,7 +52,7 @@ internal sealed class GetMyReservationsTool(
                 ["total_try"] = reservation.TotalAmount,
             };
 
-            // Tutma süresi yalnızca taslak ve ödeme bekleyen kayıtta anlamlıdır.
+            // The hold time is meaningful only for draft and payment-pending records.
             if (reservation is { Status: ReservationStatus.Draft or ReservationStatus.PendingPayment, ExpiresAt: { } expiresAt })
             {
                 item["seats_held_until"] = ReservationToolFormat.Local(expiresAt);

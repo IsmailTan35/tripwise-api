@@ -9,13 +9,13 @@ using static TripWise.IntegrationTests.Trips.CatalogTestSupport;
 namespace TripWise.IntegrationTests.Trips;
 
 /// <summary>
-/// Sorgu kalitesinin kanıtı: arama uç noktası kaç sefer dönerse dönsün aynı sayıda SQL komutu çalıştırır.
-/// N+1 olsaydı (sefer başına koltuk sayısı ya da olanak sorgusu) komut sayısı sayfa boyutuyla birlikte artardı.
+/// Proof of query quality: the search endpoint runs the same number of SQL commands no matter how many trips it returns.
+/// With N+1 (a seat-count or amenity query per trip) the command count would grow with the page size.
 /// </summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class TripSearchQueryCountTests : IDisposable
 {
-    /// <summary>Toplam sayı + sayfa + koltuk sayıları + olanaklar.</summary>
+    /// <summary>Total count + page + seat counts + amenities.</summary>
     private const int SearchCommandCount = 4;
 
     private readonly SqlCommandCounter _counter = new();
@@ -24,9 +24,9 @@ public sealed class TripSearchQueryCountTests : IDisposable
 
     public TripSearchQueryCountTests(TripWiseApiFactory factory)
     {
-        // Aynı uygulama, aynı veritabanı; tek fark DbContext'e sayaç interceptor'ının eklenmesi.
-        // ConfigureDbContext (EF Core 9+), AddDbContext ile verilmiş ayarların üzerine ek ayar yazar;
-        // böylece PersistenceInstaller'a dokunmadan testte interceptor takılabilir.
+        // Same application, same database; the only difference is the counter interceptor added to the DbContext.
+        // ConfigureDbContext (EF Core 9+) writes extra settings on top of those given with AddDbContext;
+        // so the interceptor can be plugged in from the test without touching PersistenceInstaller.
         _factory = factory.WithWebHostBuilder(builder => builder.ConfigureTestServices(services =>
             services.ConfigureDbContext<TripWiseDbContext>(options => options.AddInterceptors(_counter))));
         _client = _factory.CreateClient();
@@ -44,7 +44,7 @@ public sealed class TripSearchQueryCountTests : IDisposable
     public async Task Search_executes_a_fixed_number_of_sql_commands()
     {
         var url = SearchUrl("İzmir", "Ankara", Tomorrow);
-        await _client.SearchAsync(url); // ısınma: ilk istekte model derlenir, sayıma karışmasın
+        await _client.SearchAsync(url); // warm-up: the model is compiled on the first request; keep it out of the count
 
         using (_counter.Record())
         {
@@ -57,7 +57,7 @@ public sealed class TripSearchQueryCountTests : IDisposable
         Assert.Equal(SearchCommandCount, commands.Count);
         Assert.All(commands, sql => Assert.StartsWith("SELECT", sql.TrimStart(), StringComparison.OrdinalIgnoreCase));
 
-        // Komutların ne olduğu da sabit: sayı, sayfa (OFFSET/FETCH), koltuk sayıları (GROUP BY), olanaklar.
+        // What the commands are is fixed too: count, page (OFFSET/FETCH), seat counts (GROUP BY), amenities.
         Assert.Contains("COUNT(*)", commands[0], StringComparison.Ordinal);
         Assert.Contains("OFFSET", commands[1], StringComparison.Ordinal);
         Assert.Contains("FETCH NEXT", commands[1], StringComparison.Ordinal);
@@ -98,7 +98,7 @@ public sealed class TripSearchQueryCountTests : IDisposable
             await _client.SearchAsync(url);
         }
 
-        // İzdüşüm kanıtı: arama, kullanmadığı sütunları (CreatedAt, HeldByUserId, RowVersion) hiç çekmez.
+        // Proof of projection: the search never fetches the columns it does not use (CreatedAt, HeldByUserId, RowVersion).
         Assert.All(_counter.Commands, sql =>
         {
             Assert.DoesNotContain("[CreatedAt]", sql, StringComparison.Ordinal);
@@ -144,7 +144,7 @@ public sealed class TripSearchQueryCountTests : IDisposable
             (await _client.GetAsync($"/api/trips/{trip.Id}", Ct)).EnsureSuccessStatusCode();
         }
 
-        // Sefer satırı + koltuk sayıları + olanaklar + duraklar.
+        // Trip row + seat counts + amenities + stops.
         Assert.Equal(4, _counter.Commands.Count);
 
         using (_counter.Record())
@@ -152,7 +152,7 @@ public sealed class TripSearchQueryCountTests : IDisposable
             (await _client.GetAsync($"/api/trips/{trip.Id}/seats", Ct)).EnsureSuccessStatusCode();
         }
 
-        // 48 koltuk tek sorguda (TripSeats ⨝ Seats); koltuk başına sorgu yok.
+        // 48 seats in a single query (TripSeats ⨝ Seats); no query per seat.
         Assert.Single(_counter.Commands);
     }
 }

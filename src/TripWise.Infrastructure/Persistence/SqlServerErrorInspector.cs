@@ -3,10 +3,10 @@ using TripWise.Application.Common.Persistence;
 
 namespace TripWise.Infrastructure.Persistence;
 
-/// <summary>SQL Server hata numaralarını okur. EF hatayı <c>DbUpdateException</c> içine sarar; asıl hata iç istisnadır.</summary>
+/// <summary>Reads SQL Server error numbers. EF wraps the error in a <c>DbUpdateException</c>; the actual error is the inner exception.</summary>
 internal sealed class SqlServerErrorInspector : IDbErrorInspector
 {
-    // 2601: benzersiz indekse yinelenen satır. 2627: UNIQUE/PRIMARY KEY kısıtı ihlali.
+    // 2601: duplicate row in a unique index. 2627: UNIQUE/PRIMARY KEY constraint violation.
     private const int DuplicateKeyInUniqueIndex = 2601;
     private const int UniqueConstraintViolation = 2627;
     private const int DeadlockVictim = 1205;

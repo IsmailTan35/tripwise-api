@@ -3,7 +3,7 @@ using TripWise.Application.Common.Paging;
 
 namespace TripWise.Application.Features.Stations;
 
-// Sayfalama kuralları taban sınıftan gelir; burada yalnızca bu sorguya özgü kurallar eklenir.
+// The paging rules come from the base class; only the rules specific to this query are added here.
 internal sealed class StationListQueryValidator : PageRequestValidator<StationListQuery>
 {
     public const int MaxTextLength = 100;

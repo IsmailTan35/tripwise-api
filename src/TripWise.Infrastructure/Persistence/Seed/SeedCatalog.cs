@@ -3,9 +3,9 @@ using TripWise.Domain.Companies;
 namespace TripWise.Infrastructure.Persistence.Seed;
 
 /// <summary>
-/// Örnek evrenin sabit tanımları: firmalar, duraklar, otobüsler, güzergâhlar ve günlük sefer tarifesi.
-/// Politika belgeleri (docs/policies) ve değerlendirme seti (eval) aynı firma ve şehirleri kullanır;
-/// buradaki adları değiştirmek onları da etkiler.
+/// Fixed definitions of the sample universe: companies, stations, buses, routes and the daily trip timetable.
+/// The policy documents (docs/policies) and the evaluation set (eval) use the same companies and cities;
+/// changing the names here affects them too.
 /// </summary>
 internal static class SeedCatalog
 {
@@ -26,7 +26,7 @@ internal static class SeedCatalog
         new("bozkir", "Bozkır Ekspres", "destek@bozkirekspres.example", "0850 000 03 03"),
     ];
 
-    /// <summary>Her şehrin ilk durağı ana otogardır; güzergâhlar onu kullanır.</summary>
+    /// <summary>Each city's first station is its main bus terminal; routes use that one.</summary>
     public static readonly StationSeed[] Stations =
     [
         new("IST", "İstanbul", "Esenler Otogarı"),
@@ -42,19 +42,19 @@ internal static class SeedCatalog
 
     public static readonly BusSeed[] Buses =
     [
-        // Poyraz: tamamı 2+1 (36 koltuk), üst segment.
+        // Poyraz: all 2+1 (36 seats), premium segment.
         new("poyraz", "34 PYZ 101", "Mercedes-Benz Travego", BusLayout.TwoPlusOne, 12, ["wifi", "usb", "socket", "screen", "snack", "wide-seat"]),
         new("poyraz", "34 PYZ 102", "Mercedes-Benz Travego", BusLayout.TwoPlusOne, 12, ["wifi", "usb", "socket", "screen", "snack", "wide-seat"]),
         new("poyraz", "34 PYZ 103", "MAN Lion's Coach", BusLayout.TwoPlusOne, 12, ["wifi", "usb", "screen", "snack", "wide-seat"]),
         new("poyraz", "34 PYZ 104", "MAN Lion's Coach", BusLayout.TwoPlusOne, 12, ["wifi", "usb", "screen", "snack", "wide-seat"]),
 
-        // Ege Yıldızı: karışık filo.
+        // Ege Yıldızı: mixed fleet.
         new("ege-yildizi", "35 EGE 201", "Temsa Safir", BusLayout.TwoPlusTwo, 11, ["wifi", "usb", "snack"]),
         new("ege-yildizi", "35 EGE 202", "Neoplan Tourliner", BusLayout.TwoPlusOne, 12, ["wifi", "usb", "socket", "screen", "snack", "wide-seat"]),
         new("ege-yildizi", "35 EGE 203", "Temsa Safir", BusLayout.TwoPlusTwo, 11, ["wifi", "usb", "snack"]),
         new("ege-yildizi", "35 EGE 204", "Temsa Safir", BusLayout.TwoPlusTwo, 11, ["wifi", "usb", "snack"]),
 
-        // Bozkır: tamamı 2+2 (48 koltuk), ekonomik.
+        // Bozkır: all 2+2 (48 seats), economy.
         new("bozkir", "42 BZK 301", "Otokar Kent", BusLayout.TwoPlusTwo, 12, ["usb", "snack"]),
         new("bozkir", "42 BZK 302", "Otokar Kent", BusLayout.TwoPlusTwo, 12, ["usb", "snack"]),
         new("bozkir", "42 BZK 303", "Temsa Maraton", BusLayout.TwoPlusTwo, 12, ["wifi", "usb", "snack"]),
@@ -62,8 +62,8 @@ internal static class SeedCatalog
     ];
 
     /// <summary>
-    /// Güzergâhlar tek yönlü tanımlanır; ters yön kendiliğinden üretilir (IZM-ANK → ANK-IZM).
-    /// Duraklar: (durak kodu, kalkıştan itibaren dakika).
+    /// Routes are defined one-way; the reverse direction is generated automatically (IZM-ANK → ANK-IZM).
+    /// Stops: (station code, minutes from departure).
     /// </summary>
     public static readonly RouteSeed[] Routes =
     [
@@ -82,9 +82,9 @@ internal static class SeedCatalog
     ];
 
     /// <summary>
-    /// Her gün tekrarlanan tarife: (firma, güzergâh kodu, Türkiye saatiyle kalkış, plaka, taban fiyat, tekli koltuk farkı).
-    /// İzmir→Ankara hattında her akşam 500 TL altında bir Bozkır seferi vardır (asistanın örnek sorusu için):
-    /// taban 420 TL, en yüksek çarpanla bile 500 TL'yi geçmez.
+    /// Timetable repeated every day: (company, route code, departure in Turkey time, plate, base price, single-seat surcharge).
+    /// On the İzmir→Ankara line there is a Bozkır trip under 500 TL every evening (for the assistant's sample question):
+    /// base 420 TL, which does not exceed 500 TL even with the highest multiplier.
     /// </summary>
     public static readonly ScheduleSeed[] Schedule =
     [
@@ -122,7 +122,7 @@ internal static class SeedCatalog
         new("bozkir", "IST-ANK", new TimeOnly(15, 0), "42 BZK 304", 460, 0),
     ];
 
-    /// <summary>Fiyat çarpanının üst sınırı: hafta sonu yoğunluğu (%8) ve günlük oynama (%5).</summary>
+    /// <summary>Upper limit of the price multiplier: weekend demand (8%) and daily variation (5%).</summary>
     public const decimal MaxPriceMultiplier = 1.08m * 1.05m;
 }
 
@@ -136,7 +136,7 @@ internal sealed record RouteSeed(string CompanySlug, int DistanceKm, (string Sta
 {
     public string Code => $"{Stops[0].StationCode}-{Stops[^1].StationCode}";
 
-    /// <summary>Aynı güzergâhın ters yönü: duraklar ters sırada, dakikalar toplam süreden çıkarılarak.</summary>
+    /// <summary>The reverse direction of the same route: stops in reverse order, minutes subtracted from the total duration.</summary>
     public RouteSeed Reverse()
     {
         var total = Stops[^1].Minutes;

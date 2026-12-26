@@ -1,6 +1,6 @@
 namespace TripWise.Application.Common.Security;
 
-/// <summary>JWT içindeki talep (claim) adları. Belirteci üreten ve okuyan taraf aynı sabitleri kullanır.</summary>
+/// <summary>Claim names inside the JWT. The side that issues the token and the side that reads it use the same constants.</summary>
 public static class TripWiseClaimTypes
 {
     public const string UserId = "sub";

@@ -5,8 +5,8 @@
 namespace TripWise.Infrastructure.Persistence.Migrations
 {
     /// <summary>
-    /// Yönetim ekranından güncellenen dört tabloya (Companies, Buses, Routes, Trips) <c>rowversion</c> sütunu ekler.
-    /// Yalnızca sütun ekler; ham SQL nesneleri (view, procedure) ve indeksler ayrı migration'lardadır.
+    /// Adds a <c>rowversion</c> column to the four tables updated from the admin screens (Companies, Buses, Routes, Trips).
+    /// Adds columns only; the raw SQL objects (view, procedure) and the indexes live in separate migrations.
     /// </summary>
     public partial class AddCatalogRowVersions : Migration
     {

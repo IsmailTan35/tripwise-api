@@ -3,16 +3,16 @@ namespace TripWise.Infrastructure.Outbox;
 internal static class OutboxBackoff
 {
     /// <summary>
-    /// Üstel bekleme (exponential backoff): <paramref name="attempt"/>. başarısız denemeden sonra
-    /// <c>taban × 2^(deneme-1)</c> kadar beklenir, üst sınırı aşmaz. Varsayılanlarla: 10 sn, 20 sn, 40 sn, 80 sn,
-    /// 160 sn, 320 sn, 640 sn. Sabit aralıkla denemek, düşmüş bir sunucuyu ayağa kalkarken yeniden boğar; aralığı
-    /// büyütmek ona nefes aldırır ve kısa kesintiler yine de hızlı atlatılır.
+    /// Exponential backoff: after failed attempt number <paramref name="attempt"/> the wait is
+    /// <c>base × 2^(attempt-1)</c>, never above the upper limit. With the defaults: 10 s, 20 s, 40 s, 80 s,
+    /// 160 s, 320 s, 640 s. Retrying at a fixed interval chokes a downed server again as it comes back up; growing
+    /// the interval gives it room to breathe, and short outages are still overcome quickly.
     /// </summary>
     public static TimeSpan DelayAfter(int attempt, TimeSpan baseDelay, TimeSpan maxDelay)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(attempt, 1);
 
-        // Üs sınırlanır: 2^60 ile çarpmak TimeSpan'ı taşırır.
+        // The exponent is capped: multiplying by 2^60 overflows TimeSpan.
         var factor = Math.Pow(2, Math.Min(attempt - 1, 30));
         var delay = baseDelay.TotalMilliseconds * factor;
 

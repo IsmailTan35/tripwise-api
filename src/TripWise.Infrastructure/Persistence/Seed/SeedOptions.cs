@@ -1,8 +1,8 @@
 namespace TripWise.Infrastructure.Persistence.Seed;
 
 /// <summary>
-/// "Seed" bölümü. Parolalar koda gömülmez: ortam değişkenlerinden (Seed__AdminPassword vb.) gelir,
-/// geliştirme değerleri <c>.env.example</c> içindedir. Parolası verilmeyen kullanıcı oluşturulmaz.
+/// The "Seed" section. Passwords are not hard-coded: they come from environment variables (Seed__AdminPassword etc.),
+/// and the development values are in <c>.env.example</c>. A user whose password is not provided is not created.
 /// </summary>
 public sealed class SeedOptions
 {
@@ -10,7 +10,7 @@ public sealed class SeedOptions
 
     public bool Enabled { get; set; }
 
-    /// <summary>Bugünden itibaren kaç günlük sefer üretilecek.</summary>
+    /// <summary>How many days of trips to generate, starting from today.</summary>
     public int Days { get; set; } = 30;
 
     public string? AdminPassword { get; set; }

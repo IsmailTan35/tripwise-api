@@ -10,7 +10,7 @@
     <PackageReference Include="Microsoft.Extensions.Configuration.Abstractions" />
   </ItemGroup>
   <ItemGroup>
-    <!-- internal sınıflar (servisler, doğrulayıcılar) birim testlerinden görülebilsin. -->
+    <!-- Make internal classes (services, validators) visible to the unit tests. -->
     <InternalsVisibleTo Include="TripWise.UnitTests" />
     <InternalsVisibleTo Include="TripWise.IntegrationTests" />
   </ItemGroup>

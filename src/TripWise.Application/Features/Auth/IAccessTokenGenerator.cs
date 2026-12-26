@@ -1,9 +1,9 @@
 namespace TripWise.Application.Features.Auth;
 
-/// <summary>İmzalı erişim belirteci (JWT) ve bitiş zamanı.</summary>
+/// <summary>The signed access token (JWT) and its expiry time.</summary>
 public sealed record AccessToken(string Value, DateTime ExpiresAt);
 
-/// <summary>Kullanıcı için erişim belirteci üretir. Uygulaması Infrastructure'dadır (JWT kütüphanesi orada).</summary>
+/// <summary>Issues an access token for the user. Its implementation is in Infrastructure (the JWT library lives there).</summary>
 public interface IAccessTokenGenerator
 {
     AccessToken Create(UserDto user);

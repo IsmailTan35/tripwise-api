@@ -1,14 +1,14 @@
 namespace TripWise.Application.Features.Reports;
 
-/// <summary><c>GET /api/reports/route-occupancy</c> sorgu parametreleri.</summary>
+/// <summary>Query parameters of <c>GET /api/reports/route-occupancy</c>.</summary>
 public sealed class RouteOccupancyQuery
 {
-    /// <summary>İlk gün (dahil), Türkiye saatiyle <c>yyyy-MM-dd</c>. Seferler kalkış gününe göre sayılır.</summary>
+    /// <summary>First day (inclusive), <c>yyyy-MM-dd</c> in Turkey time. Trips are counted by their departure day.</summary>
     public DateOnly? From { get; set; }
 
-    /// <summary>Son gün (dahil).</summary>
+    /// <summary>Last day (inclusive).</summary>
     public DateOnly? To { get; set; }
 
-    /// <summary>Admin için isteğe bağlı süzgeç. CompanyAdmin her zaman kendi firmasını görür.</summary>
+    /// <summary>Optional filter for an Admin. A CompanyAdmin always sees their own company.</summary>
     public Guid? CompanyId { get; set; }
 }

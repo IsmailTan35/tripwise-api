@@ -5,9 +5,9 @@ using TripWise.Infrastructure.Persistence;
 namespace TripWise.Infrastructure.Trips;
 
 /// <summary>
-/// <c>sp_getapplock</c> ile uygulama kilidi: SQL Server'ın kilit yöneticisinde bir satır yerine bir ad kilitlenir.
-/// <c>@LockOwner = 'Transaction'</c> olduğu için kilit, transaction commit ya da rollback olunca kendiliğinden
-/// bırakılır; unutulan kilit kalmaz.
+/// Application lock with <c>sp_getapplock</c>: a name is locked in SQL Server's lock manager instead of a row.
+/// Because <c>@LockOwner = 'Transaction'</c>, the lock is released automatically when the transaction commits
+/// or rolls back; no forgotten lock is left behind.
 /// </summary>
 internal sealed class SqlServerBusScheduleLock(TripWiseDbContext db) : IBusScheduleLock
 {
@@ -17,8 +17,8 @@ internal sealed class SqlServerBusScheduleLock(TripWiseDbContext db) : IBusSched
     {
         var resource = $"tripwise:bus-schedule:{busId:N}";
 
-        // sp_getapplock başarısızlığı exception ile değil dönüş koduyla bildirir (negatif = kilit alınamadı);
-        // bu yüzden kod denetlenip THROW ile hataya çevrilir. Değerler ({resource}) parametre olarak gider.
+        // sp_getapplock reports failure by return code, not by exception (negative = lock not acquired);
+        // so the code is checked and turned into an error with THROW. Values ({resource}) are sent as parameters.
         await db.Database.ExecuteSqlAsync(
             $"""
             DECLARE @result int;

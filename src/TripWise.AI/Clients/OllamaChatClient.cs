@@ -3,8 +3,8 @@ using Microsoft.Extensions.AI;
 namespace TripWise.AI.Clients;
 
 /// <summary>
-/// Ollama sohbet istemcisinin önündeki ince katman: altyapı hatalarını <c>AiUnavailableException</c>'a çevirir ve
-/// yapılandırılmışsa <c>keep_alive</c> ekler. Akışlı (streaming) çağrılar olduğu gibi iletilir.
+/// Thin layer in front of the Ollama chat client: converts infrastructure errors to <c>AiUnavailableException</c> and
+/// adds <c>keep_alive</c> if configured. Streaming calls are passed through as is.
 /// </summary>
 internal sealed class OllamaChatClient(IChatClient inner, Uri endpoint, string defaultModel, string? keepAlive) : DelegatingChatClient(inner)
 {

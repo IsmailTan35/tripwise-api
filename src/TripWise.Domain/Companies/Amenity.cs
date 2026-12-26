@@ -2,7 +2,7 @@ using TripWise.Domain.Common;
 
 namespace TripWise.Domain.Companies;
 
-/// <summary>Otobüs olanağı (Wi-Fi, USB, ikram...). Otobüslerle çoka-çok ilişkilidir.</summary>
+/// <summary>Bus amenity (Wi-Fi, USB, snacks...). Has a many-to-many relationship with buses.</summary>
 public sealed class Amenity : Entity
 {
     private Amenity()

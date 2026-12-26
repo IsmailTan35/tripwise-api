@@ -11,7 +11,7 @@ internal sealed class RouteOccupancyQueryValidator : AbstractValidator<RouteOccu
         RuleFor(x => x.From).NotNull().WithMessage("Başlangıç tarihi zorunludur (yyyy-MM-dd).");
         RuleFor(x => x.To).NotNull().WithMessage("Bitiş tarihi zorunludur (yyyy-MM-dd).");
 
-        // When: kural yalnızca iki tarih de verilmişse çalışır (eksik tarih yukarıdaki kurallarda yakalanır).
+        // When: the rule runs only if both dates are given (a missing date is caught by the rules above).
         When(x => x.From is not null && x.To is not null, () =>
         {
             RuleFor(x => x.To)

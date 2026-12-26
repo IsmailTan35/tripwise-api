@@ -2,18 +2,18 @@ namespace TripWise.Application.Features.Reservations;
 
 public enum SeatLockStatus
 {
-    /// <summary>Kilit alındı; kiralama (lease) bırakılana ya da süresi dolana kadar bu koltuklar bizde.</summary>
+    /// <summary>The lock was acquired; these seats are ours until the lease is released or expires.</summary>
     Acquired,
 
-    /// <summary>Koltuklardan en az biri şu anda başka bir isteğin elinde.</summary>
+    /// <summary>At least one of the seats is currently held by another request.</summary>
     Busy,
 
-    /// <summary>Kilit servisine (Redis) ulaşılamadı. Çağıran, veritabanı korumasına güvenerek devam eder.</summary>
+    /// <summary>The lock service (Redis) could not be reached. The caller carries on, relying on the database protection.</summary>
     Unavailable,
 }
 
 /// <summary>
-/// Alınmış (ya da alınamamış) kilit. <c>await using</c> ile kullanılır: blok bitince kilit bırakılır.
+/// A lock that was acquired (or could not be). Used with <c>await using</c>: the lock is released when the block ends.
 /// </summary>
 public interface ISeatLockLease : IAsyncDisposable
 {
@@ -21,13 +21,13 @@ public interface ISeatLockLease : IAsyncDisposable
 }
 
 /// <summary>
-/// Koltuk tutmanın ilk katmanı: aynı koltuklara aynı anda gelen isteklerden yalnızca birini veritabanına bırakan
-/// kısa ömürlü kilit. Doğruluğu bu kilit <b>sağlamaz</b> (süresi dolabilir, Redis çökebilir); son söz
-/// <c>TripSeat.RowVersion</c> denetimindedir. Kilidin işi, kaybedeceği belli istekleri veritabanına hiç
-/// uğratmadan hızlıca reddetmektir. Uygulaması Infrastructure'dadır (Redis <c>SET NX PX</c>).
+/// The first layer of seat holding: a short-lived lock that lets only one of the requests arriving for the same seats at
+/// the same time through to the database. This lock does <b>not</b> provide correctness (it can expire, Redis can crash);
+/// the final say belongs to the <c>TripSeat.RowVersion</c> check. The lock's job is to quickly reject requests that are
+/// bound to lose without them ever reaching the database. Its implementation is in Infrastructure (Redis <c>SET NX PX</c>).
 /// </summary>
 public interface ISeatHoldLock
 {
-    /// <summary>Verilen koltukların tümünü kilitler ya da hiçbirini (kısmi kilit kalmaz).</summary>
+    /// <summary>Locks all of the given seats or none of them (no partial lock is left behind).</summary>
     Task<ISeatLockLease> TryAcquireAsync(Guid tripId, IReadOnlyCollection<int> seatNumbers, CancellationToken cancellationToken);
 }

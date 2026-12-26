@@ -15,9 +15,9 @@ using TripWise.Infrastructure.Persistence;
 namespace TripWise.Eval;
 
 /// <summary>
-/// Değerlendirmenin çalıştığı ortam: Testcontainers ile başlatılan geçici bir SQL Server 2025 (compose yığınındaki
-/// veritabanına dokunulmaz) ve uygulamanın gerçek servisleri. Her ayar denemesi için aynı veritabanına bağlı yeni
-/// bir servis kabı kurulur; böylece ayarlar uygulamadaki gibi yapılandırmadan okunur, kod içinde özel yol açılmaz.
+/// The environment the evaluation runs in: a temporary SQL Server 2025 started with Testcontainers (the database in the
+/// compose stack is not touched) and the application's real services. For each configuration trial a new service container
+/// bound to the same database is built; this way settings are read from configuration as in the application, with no special path in code.
 /// </summary>
 internal sealed class EvalEnvironment : IAsyncDisposable
 {
@@ -35,7 +35,7 @@ internal sealed class EvalEnvironment : IAsyncDisposable
 
     public string SqlServerVersion { get; private set; } = "?";
 
-    /// <summary>İmajda tam metin araması (CONTAINSTABLE/FREETEXTTABLE) kurulu mu.</summary>
+    /// <summary>Whether full-text search (CONTAINSTABLE/FREETEXTTABLE) is installed in the image.</summary>
     public bool FullTextInstalled { get; private set; }
 
     private string ConnectionString =>
@@ -46,7 +46,7 @@ internal sealed class EvalEnvironment : IAsyncDisposable
         var environment = new EvalEnvironment(policiesPath);
         await environment._sqlServer.StartAsync(cancellationToken);
 
-        // Migration'lar ve firmalar (belgelerin firma yabancı anahtarı için) uygulamanın kendi başlatıcısıyla gelir.
+        // Migrations and companies (for the documents' company foreign key) come from the application's own initializer.
         await using (var provider = environment.BuildServices(new Dictionary<string, string?>()))
         {
             await provider.InitializeDatabaseAsync(cancellationToken);
@@ -65,8 +65,8 @@ internal sealed class EvalEnvironment : IAsyncDisposable
     }
 
     /// <summary>
-    /// Asistan değerlendirmesi için servis kabı: uygulamanın varsayılan RAG ve asistan ayarları (ölçülen, gerçekte
-    /// çalışan yapılandırmadır), HTTP yerine sabit bir oturum sahibi ve Redis kilidi yerine boş bir kilit.
+    /// Service container for the assistant evaluation: the application's default RAG and assistant settings (what is measured
+    /// is the configuration that actually runs), a fixed session owner instead of HTTP and a no-op lock instead of the Redis lock.
     /// </summary>
     public ServiceProvider BuildAssistantServices(int seedDays) =>
         BuildServices(
@@ -74,8 +74,8 @@ internal sealed class EvalEnvironment : IAsyncDisposable
             {
                 ["Seed:Days"] = seedDays.ToString(System.Globalization.CultureInfo.InvariantCulture),
 
-                // Tohumlayıcı parolasız kullanıcı oluşturmaz. Kimse bu kullanıcıyla giriş yapmayacağı için parola
-                // koşuya özel ve rastgeledir; veritabanı da koşu bitince silinir.
+                // The seeder does not create users without a password. Since nobody will sign in as this user, the password
+                // is random and specific to the run; the database is also deleted when the run ends.
                 ["Seed:PassengerPassword"] = $"Eval-{Guid.NewGuid():N}-Aa1!",
             },
             services =>
@@ -91,19 +91,19 @@ internal sealed class EvalEnvironment : IAsyncDisposable
 
                 services.AddSingleton<ISeatHoldLock, NoSeatHoldLock>();
 
-                // Asistanın uyarıları (ör. çıktı denetiminin engellediği cevap) konsola düşer: rapordaki "neden
-                // değiştirildi" sorusu ancak modelin asıl cevabı görülerek yanıtlanır.
+                // The assistant's warnings (e.g. an answer blocked by the output check) go to the console: the "why was it
+                // changed" question in the report can only be answered by seeing the model's original answer.
                 services.AddSingleton<Microsoft.Extensions.Logging.ILoggerProvider, AssistantWarningLogger>();
             });
 
-    /// <summary>Verilen "Knowledge:*" ayarlarıyla, aynı veritabanına bağlı bir servis kabı kurar.</summary>
+    /// <summary>Builds a service container bound to the same database with the given "Knowledge:*" settings.</summary>
     public ServiceProvider BuildServices(IReadOnlyDictionary<string, string?> knowledgeSettings, Action<IServiceCollection>? configure = null)
     {
         var values = new Dictionary<string, string?>
         {
             ["ConnectionStrings:SqlServer"] = ConnectionString,
 
-            // Redis değerlendirmede kullanılmaz; bağlantı ancak servis çözülürse kurulur.
+            // Redis is not used in the evaluation; the connection is only established if the service is resolved.
             ["ConnectionStrings:Redis"] = "localhost:1,abortConnect=false",
             ["Database:MigrateOnStartup"] = "true",
             ["Seed:Enabled"] = "true",
@@ -116,8 +116,8 @@ internal sealed class EvalEnvironment : IAsyncDisposable
             values[key] = value;
         }
 
-        // Ortam değişkenleri önce, bellek içi değerler sonra eklenir (sonra eklenen kazanır): OLLAMA_BASE_URL ve
-        // Ai__ChatModel dışarıdan verilebilir, ama denenen Knowledge ayarları her zaman buradaki değerlerdir.
+        // Environment variables are added first, in-memory values after (the later one wins): OLLAMA_BASE_URL and
+        // Ai__ChatModel can be supplied from outside, but the Knowledge settings under test are always the values here.
         var configuration = new ConfigurationBuilder().AddEnvironmentVariables().AddInMemoryCollection(values).Build();
 
         var services = new ServiceCollection();
@@ -125,7 +125,7 @@ internal sealed class EvalEnvironment : IAsyncDisposable
         services.AddLogging();
         services.AddInstallersFromAssemblies(configuration, ApplicationAssembly.Instance, InfrastructureAssembly.Instance, AiAssembly.Instance);
 
-        // Gerçek gömme istemcisinin önüne önbellek konur (dekoratör): kayıt çıkarılır, sarmalanmış hâli eklenir.
+        // A cache is placed in front of the real embedding client (decorator): the registration is removed and its wrapped version is added.
         var registration = services.Last(descriptor => descriptor.ServiceType == typeof(IEmbeddingGenerator<string, Embedding<float>>));
         services.Remove(registration);
         services.AddSingleton<IEmbeddingGenerator<string, Embedding<float>>>(provider => new CachingEmbeddingGenerator(

@@ -3,8 +3,8 @@ using TripWise.Application.Common.Time;
 namespace TripWise.Application.Features.Trips;
 
 /// <summary>
-/// Kalkış saatine göre zaman dilimi (Europe/Istanbul). Asistanın <c>search_trips</c> aracındaki
-/// <c>time_window</c> ile aynı dört değer; sorgu dizgesinden büyük/küçük harf duyarsız bağlanır (<c>evening</c>).
+/// Time window by departure time (Europe/Istanbul). The same four values as <c>time_window</c> in the assistant's
+/// <c>search_trips</c> tool; bound case-insensitively from the query string (<c>evening</c>).
 /// </summary>
 public enum TimeWindow
 {
@@ -23,7 +23,7 @@ public enum TimeWindow
 
 public static class TimeWindowExtensions
 {
-    /// <summary>Dilimin Türkiye saatiyle başlangıç saati; her dilim 6 saattir.</summary>
+    /// <summary>The window's start hour in Turkey time; each window is 6 hours.</summary>
     public static int StartHour(this TimeWindow window) => window switch
     {
         TimeWindow.Night => 0,
@@ -34,8 +34,8 @@ public static class TimeWindowExtensions
     };
 
     /// <summary>
-    /// Verilen günde (Türkiye saati) dilimin UTC karşılığı: [Start, End). Süzgeç "saat" üzerinde bir fonksiyon
-    /// (DATEPART) olarak değil, kalkış sütununda bir aralık olarak yazılır; böylece indeks kullanılabilir (sargable).
+    /// The UTC equivalent of the window on the given day (Turkey time): [Start, End). The filter is written not as a function
+    /// on the "hour" (DATEPART) but as a range on the departure column; that way the index can be used (sargable).
     /// </summary>
     public static (DateTime Start, DateTime End) RangeUtc(this TimeWindow window, DateOnly date)
     {

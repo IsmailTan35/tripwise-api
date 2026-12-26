@@ -1,9 +1,9 @@
 namespace TripWise.IntegrationTests.Infrastructure;
 
 /// <summary>
-/// Tüm entegrasyon test sınıfları bu koleksiyondadır: konteynerler ve uygulama bir kez başlar, sınıflar sırayla
-/// çalışır (aynı veritabanını paylaştıkları için paralel değil). Yeni test sınıfına
-/// <c>[Collection(IntegrationTestGroup.Name)]</c> ekleyin ve kurucudan <see cref="TripWiseApiFactory"/> alın.
+/// All integration test classes are in this collection: the containers and the application start once, the classes run
+/// sequentially (not in parallel, because they share the same database). On a new test class, add
+/// <c>[Collection(IntegrationTestGroup.Name)]</c> and take <see cref="TripWiseApiFactory"/> from the constructor.
 /// </summary>
 [CollectionDefinition(Name)]
 public sealed class IntegrationTestGroup : ICollectionFixture<TripWiseApiFactory>

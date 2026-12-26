@@ -5,8 +5,8 @@
 namespace TripWise.Infrastructure.Persistence.Migrations
 {
     /// <summary>
-    /// Bir rezervasyonun aynı anda en çok bir bekleyen (Pending) ödemesi olabilsin diye filtreli benzersiz indeks
-    /// ekler. Farklı Idempotency-Key ile gelen eşzamanlı iki ödeme isteğinden yalnızca biri tahsilata gidebilir.
+    /// Adds a filtered unique index so that a reservation can have at most one pending payment at a time.
+    /// Of two concurrent payment requests with different Idempotency-Key values, only one can reach the charge.
     /// </summary>
     public partial class AddPendingPaymentGuard : Migration
     {

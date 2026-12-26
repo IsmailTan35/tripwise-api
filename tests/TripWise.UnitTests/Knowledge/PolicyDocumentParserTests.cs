@@ -55,7 +55,7 @@ public sealed class PolicyDocumentParserTests
     [Fact]
     public void Windows_line_endings_and_bom_give_the_same_result()
     {
-        // Kaynak dosya Windows'ta CRLF ile çıkabilir (core.autocrlf); önce LF'e indir ki sınama dosyanın satır sonundan bağımsız olsun.
+        // The source file may be checked out with CRLF on Windows (core.autocrlf); normalize to LF first so the test does not depend on the file's line endings.
         var lf = Sample.Replace("\r\n", "\n", StringComparison.Ordinal);
         var windows = "\uFEFF" + lf.Replace("\n", "\r\n", StringComparison.Ordinal);
 
@@ -134,8 +134,8 @@ public sealed class PolicyDocumentParserTests
     }
 
     /// <summary>
-    /// Değerlendirme setlerindeki her beklenen kaynak (dosya + bölüm) derlemde gerçekten var mı? Bir belge başlığı
-    /// değişirse isabet ölçümü sessizce düşmek yerine bu test kırılır.
+    /// Does every expected source (file + section) in the evaluation sets really exist in the corpus? If a document heading
+    /// changes, this test breaks instead of the hit measurement silently dropping.
     /// </summary>
     [Theory]
     [InlineData("assistant_eval.jsonl")]

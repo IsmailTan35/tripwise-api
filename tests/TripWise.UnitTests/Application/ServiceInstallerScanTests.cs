@@ -16,7 +16,7 @@ public sealed class ServiceInstallerScanTests
 
         services.AddInstallersFromAssemblies(new ConfigurationBuilder().Build(), ApplicationAssembly.Instance);
 
-        // StationsInstaller'ı hiçbir yerde adıyla çağırmadık; tarama buldu.
+        // We never called StationsInstaller by name anywhere; the scan found it.
         Assert.Contains(services, d => d.ServiceType == typeof(IStationService) && d.Lifetime == ServiceLifetime.Scoped);
         Assert.Contains(services, d => d.ServiceType == typeof(IValidator<StationListQuery>));
         Assert.Contains(services, d => d.ServiceType == typeof(TimeProvider));

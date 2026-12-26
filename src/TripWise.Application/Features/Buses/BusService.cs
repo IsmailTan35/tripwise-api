@@ -11,8 +11,8 @@ namespace TripWise.Application.Features.Buses;
 
 internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentUser) : IBusService
 {
-    // Bus'ta Company gezinmesi (navigation) yoktur; firma adı aynı SQL ifadesi içinde alt sorguyla okunur
-    // (ayrı bir komut değildir).
+    // Bus has no Company navigation; the company name is read with a subquery inside the same SQL statement
+    // (it is not a separate command).
     private Expression<Func<Bus, BusRow>> RowProjection => b => new BusRow(
         b.Id,
         b.CompanyId,
@@ -113,8 +113,8 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
             return BusErrors.InvalidLayout();
         }
 
-        // Alan kuralı: Bus.Create koltukları düzenine göre üretir (2+1 → sıra başına 3, 2+2 → 4).
-        // Otobüs ve koltukları tek SaveChanges'te, tek transaction'da yazılır.
+        // Domain rule: Bus.Create generates the seats according to the layout (2+1 → 3 per row, 2+2 → 4).
+        // The bus and its seats are written in one SaveChanges, in one transaction.
         var bus = Bus.Create(request.CompanyId, plate, request.Model!, layout, request.Rows);
 
         foreach (var amenity in amenities.Value)
@@ -132,8 +132,8 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        // Include burada yerindedir: olanak listesini DEĞİŞTİRECEĞİZ, bu yüzden EF'in izlediği gerçek
-        // koleksiyona ihtiyaç var. (Okuma sorgularında Include yerine izdüşüm kullanılır.)
+        // Include is appropriate here: we are going to CHANGE the amenity list, so the real collection tracked
+        // by EF is needed. (Read queries use a projection instead of Include.)
         var bus = await db.Buses.Include(b => b.Amenities).FirstOrDefaultAsync(b => b.Id == id, cancellationToken);
 
         if (bus is null)
@@ -188,8 +188,8 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
             bus.Deactivate();
         }
 
-        // Yalnızca olanaklar değiştiyse Buses satırı değişmez ve sürüm artmazdı (olanaklar ara tablodadır).
-        // Bir sütunu "değişti" diye işaretlemek UPDATE'i zorlar: her başarılı güncelleme yeni bir sürüm üretir.
+        // If only the amenities changed, the Buses row would not change and the version would not advance (amenities
+        // are in a join table). Marking a column as "modified" forces the UPDATE: every successful update yields a new version.
         db.Entry(bus).Property(b => b.Model).IsModified = true;
 
         await db.SaveChangesAsync(cancellationToken);
@@ -210,8 +210,8 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
             return forbidden.Error;
         }
 
-        // Koşullu tek DELETE: seferi olan otobüs silinmez. Koltuklar (Seats) ve olanak bağları veritabanındaki
-        // ON DELETE CASCADE ile birlikte gider; belleğe yüklenmezler.
+        // A single conditional DELETE: a bus that has trips is not deleted. The seats (Seats) and amenity links go
+        // with it through ON DELETE CASCADE in the database; they are not loaded into memory.
         var deleted = await db.Buses
             .Where(b => b.Id == id && !db.Trips.Any(t => t.BusId == id))
             .ExecuteDeleteAsync(cancellationToken);
@@ -221,7 +221,7 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
 
     private static string NormalizePlate(string plate) => plate.Trim().ToUpperInvariant();
 
-    /// <summary>Kodları Amenity varlıklarına çevirir (izlenen nesneler; ilişki satırı eklemek için gerekir).</summary>
+    /// <summary>Converts the codes to Amenity entities (tracked objects; needed to add the relationship rows).</summary>
     private async Task<Result<List<Amenity>>> ResolveAmenitiesAsync(IReadOnlyList<string>? codes, CancellationToken cancellationToken)
     {
         var wanted = (codes ?? []).Select(code => code.Trim().ToLowerInvariant()).Distinct().ToList();
@@ -237,7 +237,7 @@ internal sealed class BusService(IApplicationDbContext db, ICurrentUser currentU
         return unknown.Count > 0 ? BusErrors.UnknownAmenities(unknown) : found;
     }
 
-    /// <summary>Sayfadaki tüm otobüslerin olanaklarını tek sorguda ekler (otobüs başına sorgu yok).</summary>
+    /// <summary>Attaches the amenities of all buses on the page in a single query (no query per bus).</summary>
     private async Task<List<BusDto>> WithAmenitiesAsync(List<BusRow> rows, CancellationToken cancellationToken)
     {
         var ids = rows.Select(r => r.Id).ToList();

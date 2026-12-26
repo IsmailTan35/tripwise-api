@@ -3,13 +3,13 @@ using System.Text;
 namespace TripWise.Application.Features.Knowledge;
 
 /// <summary>
-/// Bir bölümün metnini en fazla <c>chunkSize</c> karakterlik, örtüşen parçalara böler. Bölme önceliği:
-/// paragraf, satır, cümle, kelime. Bölüm sınırını aşmamak çağıranın işidir: her <c>##</c> bölümü için ayrı çağrılır.
+/// Splits a section's text into overlapping chunks of at most <c>chunkSize</c> characters. Split priority:
+/// paragraph, line, sentence, word. Not crossing the section boundary is the caller's job: it is called separately for each <c>##</c> section.
 /// </summary>
 /// <remarks>
-/// Neden karakter, belirteç (token) değil: bge-m3 8192 belirteç alır, 1200 karakter bunun çok altındadır; karakter
-/// saymak modelden bağımsızdır ve testi kolaydır. C# <c>string</c> UTF-16'dır; Türkçe harflerin hepsi tek
-/// <c>char</c> olduğu için bir harf ortadan bölünmez.
+/// Why characters and not tokens: bge-m3 accepts 8192 tokens and 1200 characters is far below that; counting
+/// characters is model-independent and easy to test. A C# <c>string</c> is UTF-16; since every Turkish letter is a single
+/// <c>char</c>, a letter is never split in the middle.
 /// </remarks>
 public static class MarkdownChunker
 {
@@ -21,7 +21,7 @@ public static class MarkdownChunker
         Paragraph = 3,
     }
 
-    /// <summary>Metnin bölünemeyen en küçük birimi ve ardından gelen sınırın türü.</summary>
+    /// <summary>The smallest indivisible unit of the text and the kind of boundary that follows it.</summary>
     private readonly record struct Unit(string Text, Boundary After);
 
     public static IReadOnlyList<string> Split(string text, int chunkSize, int overlap)
@@ -52,8 +52,8 @@ public static class MarkdownChunker
         {
             var end = Fill(units, start, chunkSize);
 
-            // Örtüşmeyle başlayan parçaya yeni hiçbir birim sığmadıysa örtüşmeden vazgeçilir;
-            // yoksa aynı metni tekrarlayan, ilerlemeyen bir parça üretilirdi.
+            // If no new unit fits into a chunk that starts with the overlap, the overlap is dropped;
+            // otherwise a chunk that repeats the same text and makes no progress would be produced.
             if (overlapUnits > 0 && end <= start + overlapUnits)
             {
                 start += overlapUnits;
@@ -73,7 +73,7 @@ public static class MarkdownChunker
                 break;
             }
 
-            // Sonraki parça, bu parçanın sonundaki birimlerden "overlap" karaktere sığanlarla başlar.
+            // The next chunk starts with those units at the end of this chunk that fit into "overlap" characters.
             var next = end;
             var carried = 0;
 
@@ -90,7 +90,7 @@ public static class MarkdownChunker
         return chunks;
     }
 
-    /// <summary>start'tan başlayarak chunkSize'a sığan son birimin bir sonrasını döner (en az bir birim alınır).</summary>
+    /// <summary>Starting from start, returns the index just past the last unit that fits into chunkSize (at least one unit is taken).</summary>
     private static int Fill(List<Unit> units, int start, int chunkSize)
     {
         var length = 0;
@@ -98,7 +98,7 @@ public static class MarkdownChunker
 
         while (end < units.Count)
         {
-            // Parçanın sonundaki boşluk kırpılacağı için son birimin kırpılmış uzunluğu sayılır.
+            // Because the whitespace at the end of the chunk will be trimmed, the trimmed length of the last unit is counted.
             var candidate = length + units[end].Text.TrimEnd().Length;
 
             if (candidate > chunkSize && end > start)
@@ -114,8 +114,8 @@ public static class MarkdownChunker
     }
 
     /// <summary>
-    /// Parça doluysa kesim yeri olarak, parçanın ikinci yarısındaki en güçlü sınır (paragraf > satır > cümle) seçilir;
-    /// böylece bir madde listesi ya da paragraf mümkün olduğunca bütün kalır.
+    /// If the chunk is full, the strongest boundary (paragraph > line > sentence) in the second half of the chunk is chosen
+    /// as the cut point; this keeps a bullet list or a paragraph whole as far as possible.
     /// </summary>
     private static int PreferStrongBoundary(List<Unit> units, int firstNew, int end, int chunkSize)
     {
@@ -153,7 +153,7 @@ public static class MarkdownChunker
         return builder.ToString().Trim();
     }
 
-    /// <summary>Metni cümle/satır birimlerine ayırır; her birim, ardındaki boşluğu da taşır (birleştirince metin aynen çıkar).</summary>
+    /// <summary>Splits the text into sentence/line units; each unit also carries the whitespace after it (joining them reproduces the text exactly).</summary>
     private static List<Unit> ToUnits(string text)
     {
         var units = new List<Unit>();
@@ -171,7 +171,7 @@ public static class MarkdownChunker
                 continue;
             }
 
-            // Sınır bulundu: noktalama (varsa) ve ardından gelen tüm boşluklar bu birime eklenir.
+            // Boundary found: the punctuation (if any) and all the whitespace after it are added to this unit.
             var j = c == '\n' ? i : i + 1;
             var newLines = 0;
 
@@ -199,7 +199,7 @@ public static class MarkdownChunker
         return units;
     }
 
-    /// <summary>chunkSize'dan uzun tek bir cümle kelime sınırından, tek bir kelime bile sığmıyorsa karakterden bölünür.</summary>
+    /// <summary>A single sentence longer than chunkSize is split at word boundaries, or by character if not even a single word fits.</summary>
     private static List<Unit> BreakLongUnits(List<Unit> units, int chunkSize)
     {
         if (units.TrueForAll(unit => unit.Text.Length <= chunkSize))

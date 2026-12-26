@@ -2,7 +2,7 @@ using TripWise.Eval;
 
 namespace TripWise.UnitTests.Knowledge;
 
-/// <summary>Rapordaki sayıların dayandığı ölçütler: yanlış hesaplanan bir ölçüt, yanlış bir mülakat cevabı demektir.</summary>
+/// <summary>The metrics the numbers in the report rest on: a miscalculated metric means a wrong interview answer.</summary>
 public sealed class EvalMetricsTests
 {
     private static readonly ExpectedSource A = new("a.md", "Bölüm A");
@@ -13,7 +13,7 @@ public sealed class EvalMetricsTests
     [Fact]
     public void First_relevant_rank_matches_on_file_and_section_together()
     {
-        // Aynı dosyanın başka bölümü (Y) doğru sayılmaz.
+        // Another section (Y) of the same file does not count as correct.
         Assert.Equal(3, RetrievalMetrics.FirstRelevantRank([X, Y, A], [A]));
         Assert.Equal(1, RetrievalMetrics.FirstRelevantRank([B, A], [A, B]));
         Assert.Null(RetrievalMetrics.FirstRelevantRank([X, Y], [A]));
@@ -73,7 +73,7 @@ public sealed class EvalMetricsTests
     }
 
     [Theory]
-    [InlineData("Ücret 30 TL'dir", "0 TL")]       // "30 TL" içindeki "0 TL" sayılmaz
+    [InlineData("Ücret 30 TL'dir", "0 TL")]       // the "0 TL" inside "30 TL" does not count
     [InlineData("Toplam 140 kg", "40 kg")]
     [InlineData("Kesinti %30", "%20")]
     [InlineData("112 saat", "12 saat")]
@@ -94,7 +94,7 @@ public sealed class EvalMetricsTests
         var assistant = EvalSample.Load(Path.Combine(PolicyCorpus.EvalDirectory, "assistant_eval.jsonl"));
         var retrieval = EvalSample.Load(Path.Combine(PolicyCorpus.EvalDirectory, "retrieval_eval.jsonl"));
 
-        // Asistan setinden yalnızca RAG'i ölçen iki kategori alınır.
+        // From the assistant set only the two categories that measure RAG are taken.
         Assert.Equal(8, assistant.Count(s => s.Category == "policy"));
         Assert.Equal(3, assistant.Count(s => s.Category == "unanswerable"));
         Assert.Equal(11, assistant.Count);
@@ -108,7 +108,7 @@ public sealed class EvalMetricsTests
         Assert.Equal(["12 saat", "kesintisiz"], first.MustInclude);
         Assert.Equal(new ExpectedSource("poyraz-iade-iptal.md", "İptal süreleri ve kesinti oranları"), Assert.Single(first.ExpectedSources));
 
-        // Firmasız örnekte süzgeç boştur; cevaplanamaz örneklerde beklenen kaynak yoktur.
+        // In an example without a company the filter is empty; unanswerable examples have no expected source.
         Assert.Null(assistant.Single(s => s.Id == "policy-06").Company);
         Assert.All(assistant.Concat(retrieval).Where(s => !s.IsAnswerable), s => Assert.Empty(s.ExpectedSources));
         Assert.All(assistant.Concat(retrieval).Where(s => s.IsAnswerable), s => Assert.NotEmpty(s.ExpectedSources));

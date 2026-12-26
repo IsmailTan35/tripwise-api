@@ -6,16 +6,16 @@ using TripWise.Application.Common.DependencyInjection;
 
 namespace TripWise.Application;
 
-/// <summary>Application katmanının özelliklerden bağımsız ortak kayıtları.</summary>
+/// <summary>Shared, feature-independent registrations of the Application layer.</summary>
 internal sealed class ApplicationInstaller : IServiceInstaller
 {
     public void Install(IServiceCollection services, IConfiguration configuration)
     {
-        // Bu derlemedeki tüm FluentValidation doğrulayıcıları (AbstractValidator<T>) kendiliğinden kaydolur;
-        // yeni doğrulayıcı yazınca ayrıca kayıt gerekmez.
+        // All FluentValidation validators (AbstractValidator<T>) in this assembly are registered automatically;
+        // a new validator needs no separate registration.
         services.AddValidatorsFromAssembly(ApplicationAssembly.Instance, includeInternalTypes: true);
 
-        // Saat, doğrudan DateTime.UtcNow yerine TimeProvider üzerinden okunur; testte sahte saat verilebilir.
+        // The clock is read through TimeProvider instead of DateTime.UtcNow directly; tests can supply a fake clock.
         services.TryAddSingleton(TimeProvider.System);
     }
 }

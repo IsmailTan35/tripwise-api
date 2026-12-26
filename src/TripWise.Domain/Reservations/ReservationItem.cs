@@ -3,7 +3,7 @@ using TripWise.Domain.Trips;
 
 namespace TripWise.Domain.Reservations;
 
-/// <summary>Rezervasyondaki tek bilet: bir sefer koltuğu ve o koltukta oturacak yolcu.</summary>
+/// <summary>A single ticket in the reservation: a trip seat and the passenger who will sit in it.</summary>
 public sealed class ReservationItem : Entity
 {
     private ReservationItem()
@@ -25,7 +25,7 @@ public sealed class ReservationItem : Entity
     public TripSeat? TripSeat { get; private set; }
 
     /// <summary>
-    /// Taslakta boş olabilir (asistan koltuğu yolcu bilgisi olmadan ayırır); ödemeye gönderilmeden önce dolmalıdır.
+    /// May be empty in a draft (the assistant reserves the seat without passenger details); must be set before submitting for payment.
     /// </summary>
     public Guid? PassengerId { get; private set; }
 
@@ -33,7 +33,7 @@ public sealed class ReservationItem : Entity
 
     public decimal Price { get; private set; }
 
-    /// <summary>Rezervasyon onaylanınca atanır; o zamana kadar boştur.</summary>
+    /// <summary>Assigned when the reservation is confirmed; empty until then.</summary>
     public string? TicketNumber { get; private set; }
 
     internal void AssignPassenger(Guid passengerId) => PassengerId = Guard.NotEmpty(passengerId, nameof(passengerId));

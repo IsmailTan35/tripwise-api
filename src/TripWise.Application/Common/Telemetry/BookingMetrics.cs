@@ -3,12 +3,12 @@ using System.Diagnostics.Metrics;
 namespace TripWise.Application.Common.Telemetry;
 
 /// <summary>
-/// Rezervasyon ve ödeme akışının iş metrikleri. Hepsi <see cref="TripWiseTelemetry.Meter"/> üzerindedir ve OTLP ile
-/// dışa aktarılır. Sayaçlar (counter) yalnızca artar; panoda <c>rate(...)</c> ile "saniyede kaç" olarak okunur.
+/// Business metrics of the reservation and payment flow. All are on <see cref="TripWiseTelemetry.Meter"/> and are
+/// exported over OTLP. Counters only increase; on the dashboard they are read as "per second" with <c>rate(...)</c>.
 /// </summary>
 /// <remarks>
-/// Etiket (tag) değerleri küçük ve sabit bir kümeden gelir. Kullanıcı ya da rezervasyon kimliği gibi sınırsız
-/// değerler etiket yapılmaz: her farklı değer ayrı bir zaman serisi açar (kardinalite patlaması).
+/// Tag values come from a small, fixed set. Unbounded values such as a user or reservation id are never used
+/// as tags: each distinct value opens a separate time series (cardinality explosion).
 /// </remarks>
 public static class BookingMetrics
 {
@@ -60,19 +60,19 @@ public static class BookingMetrics
     public static void GatewayCall(TimeSpan duration, string outcome) =>
         GatewayDurationHistogram.Record(duration.TotalSeconds, new KeyValuePair<string, object?>("outcome", outcome));
 
-    /// <summary>Etiket değerleri; panodaki sorgular ve testler aynı sabitleri kullanır.</summary>
+    /// <summary>Tag values; the dashboard queries and the tests use the same constants.</summary>
     public static class Reasons
     {
         public const string Expired = "expired";
         public const string Cancelled = "cancelled";
 
-        /// <summary>Redis kilidi başka bir istekteydi; veritabanına hiç gidilmedi.</summary>
+        /// <summary>The Redis lock was held by another request; the database was never reached.</summary>
         public const string LockBusy = "lock_busy";
 
-        /// <summary>Koltuk okunduğunda zaten tutulmuş ya da satılmıştı.</summary>
+        /// <summary>The seat was already held or sold when it was read.</summary>
         public const string SeatUnavailable = "seat_unavailable";
 
-        /// <summary>Koltuk okunduktan sonra değişti: <c>RowVersion</c> uyuşmadı (iyimser eşzamanlılık devrede).</summary>
+        /// <summary>The seat changed after it was read: <c>RowVersion</c> did not match (optimistic concurrency at work).</summary>
         public const string RowVersion = "row_version";
     }
 
@@ -82,10 +82,10 @@ public static class BookingMetrics
         public const string Declined = "declined";
         public const string Timeout = "timeout";
 
-        /// <summary>Tahsilat yapıldı ama satış yazılamadı; tahsilat iade edildi (telafi).</summary>
+        /// <summary>The charge succeeded but the sale could not be written; the charge was refunded (compensation).</summary>
         public const string Compensated = "compensated";
 
-        /// <summary>Tahsilata gidilmeden reddedildi (süre dolmuş, işlem sürüyor, anahtar yeniden kullanılmış...).</summary>
+        /// <summary>Rejected before charging (expired, operation in progress, key reused...).</summary>
         public const string Rejected = "rejected";
 
         public const string Error = "error";

@@ -3,9 +3,9 @@ using System.Diagnostics.CodeAnalysis;
 namespace TripWise.Application.Common.Results;
 
 /// <summary>
-/// Bir işlemin sonucu: ya başarı ya da <see cref="AppError"/>. Beklenen başarısızlıklar (kayıt yok,
-/// koltuk dolu...) exception ile değil bu tiple döner; exception yalnızca gerçekten beklenmeyen durumlar içindir.
-/// TypeScript'teki <c>{ ok: true, value } | { ok: false, error }</c> birleşim tipinin karşılığıdır.
+/// The outcome of an operation: either success or an <see cref="AppError"/>. Expected failures (record not found,
+/// seat taken...) are returned with this type, not as exceptions; exceptions are only for truly unexpected situations.
+/// It is the counterpart of TypeScript's <c>{ ok: true, value } | { ok: false, error }</c> union type.
 /// </summary>
 public class Result
 {
@@ -38,11 +38,11 @@ public class Result
         return new Result<T>(error);
     }
 
-    // Örtük dönüşüm: Result dönen bir metotta doğrudan "return AppError.NotFound(...);" yazılabilir.
+    // Implicit conversion: a method returning Result can write "return AppError.NotFound(...);" directly.
     public static implicit operator Result(AppError error) => Failure(error);
 }
 
-/// <summary>Başarı durumunda <typeparamref name="T"/> türünde değer taşıyan sonuç.</summary>
+/// <summary>A result that carries a value of type <typeparamref name="T"/> on success.</summary>
 public sealed class Result<T> : Result
 {
     private readonly T? _value;
@@ -58,7 +58,7 @@ public sealed class Result<T> : Result
     {
     }
 
-    /// <summary>Başarılı sonucun değeri. Başarısız sonuçta okunursa hata fırlatır.</summary>
+    /// <summary>The value of a successful result. Throws if read on a failed result.</summary>
     public T Value => IsSuccess
         ? _value!
         : throw new InvalidOperationException($"Başarısız sonucun değeri okunamaz: {Error.Code}");
@@ -70,7 +70,7 @@ public sealed class Result<T> : Result
         return IsSuccess ? onSuccess(_value!) : onFailure(Error);
     }
 
-    // Örtük dönüşümler: "return dto;" ve "return AppError.NotFound(...);" ikisi de Result<T> üretir.
+    // Implicit conversions: "return dto;" and "return AppError.NotFound(...);" both produce a Result<T>.
     public static implicit operator Result<T>(T value) => new(value);
 
     public static implicit operator Result<T>(AppError error) => Failure<T>(error);

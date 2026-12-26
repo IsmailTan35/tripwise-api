@@ -5,12 +5,12 @@ using TripWise.Application.Features.Companies;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Firmalar (herkese açık).</summary>
+/// <summary>Companies (public).</summary>
 [Route("api/companies")]
 [Tags("Companies")]
 public sealed class CompaniesController(ICompanyService companies) : ApiControllerBase
 {
-    /// <summary>Etkin firmaları listeler. <c>slug</c> alanı sefer aramadaki <c>company</c> süzgecinde kullanılır.</summary>
+    /// <summary>Lists active companies. The <c>slug</c> field is used in the <c>company</c> filter of trip search.</summary>
     [HttpGet]
     [ProducesResponseType<PagedResult<CompanyDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]

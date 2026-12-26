@@ -7,10 +7,10 @@ using TripWise.Infrastructure.Outbox;
 namespace TripWise.Infrastructure.BackgroundJobs;
 
 /// <summary>
-/// Outbox kuyruğunu düzenli aralıklarla boşaltır ve kuyruğun durumunu metrik olarak bildirir. Birden çok API kopyası
-/// bu işi aynı anda çalıştırabilir: satır sahiplenme tek SQL komutuyla yapıldığı için bir mesajı tek kopya alır
-/// (bkz. <see cref="OutboxStore"/>). Burada, süre dolumu işinin aksine, "iki kez yapılması zararsız" denemez:
-/// iki kez gönderilen e-posta kullanıcının gördüğü bir hatadır; bu yüzden iş sahipliği satır düzeyinde kurulur.
+/// Drains the outbox queue at regular intervals and reports the queue's state as metrics. Several API replicas
+/// can run this job at the same time: rows are claimed with a single SQL command, so only one replica gets a message
+/// (see <see cref="OutboxStore"/>). Unlike the expiration job, "doing it twice is harmless" does not hold here:
+/// an e-mail sent twice is a bug the user sees; that is why work ownership is established at row level.
 /// </summary>
 internal sealed class OutboxProcessorJob(
     OutboxProcessor processor,

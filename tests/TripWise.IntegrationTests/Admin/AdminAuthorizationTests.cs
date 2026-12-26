@@ -10,7 +10,7 @@ using TripWise.IntegrationTests.Infrastructure;
 
 namespace TripWise.IntegrationTests.Admin;
 
-/// <summary>Rol kapısı ve firma kapsamı: Admin her şeyi, CompanyAdmin yalnızca kendi firmasını görür ve yönetir.</summary>
+/// <summary>Role gate and company scope: Admin sees and manages everything, CompanyAdmin only its own company.</summary>
 [Collection(IntegrationTestGroup.Name)]
 public sealed class AdminAuthorizationTests(TripWiseApiFactory factory) : AdminTestBase(factory)
 {
@@ -102,13 +102,13 @@ public sealed class AdminAuthorizationTests(TripWiseApiFactory factory) : AdminT
 
         Assert.All(responses, response => Assert.Equal(HttpStatusCode.Forbidden, response.StatusCode));
 
-        // Hiçbiri veriyi değiştirmedi.
+        // None of them changed the data.
         var busAfter = await Admin.GetFromJsonAsync<BusDto>($"/api/admin/buses/{bozkirBus.Id}", Json, Ct);
         var tripAfter = await Admin.GetFromJsonAsync<AdminTripDto>($"/api/admin/trips/{bozkirTrip.Id}", Json, Ct);
         Assert.Equal(bozkirBus.PlateNumber, busAfter!.PlateNumber);
         Assert.True(busAfter.IsActive);
-        // Equivalent: alan alan karşılaştırır (record eşitliği byte[] alanını başvuruyla karşılaştırırdı).
-        // RowVersion da aynı: satıra hiç yazılmadı.
+        // Equivalent: compares field by field (record equality would compare the byte[] field by reference).
+        // RowVersion is the same too: the row was never written.
         Assert.Equivalent(bozkirTrip, tripAfter, strict: true);
     }
 

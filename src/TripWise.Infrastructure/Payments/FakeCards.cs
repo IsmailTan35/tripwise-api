@@ -1,30 +1,30 @@
 namespace TripWise.Infrastructure.Payments;
 
 /// <summary>
-/// Sahte ödeme servisinin tanıdığı kart numaraları (Stripe'ın test kartları düzeninde). Hepsi Luhn sağlamasından
-/// geçer. Listede olmayan geçerli her numara başarılı sayılır.
+/// Card numbers the fake payment service recognises (in the style of Stripe's test cards). All of them pass the
+/// Luhn check. Any valid number not in the list counts as successful.
 /// </summary>
 public static class FakeCards
 {
-    /// <summary>Başarılı.</summary>
+    /// <summary>Succeeds.</summary>
     public const string Success = "4242424242424242";
 
-    /// <summary>Reddedilir: <c>card_declined</c>.</summary>
+    /// <summary>Declined: <c>card_declined</c>.</summary>
     public const string Declined = "4000000000000002";
 
-    /// <summary>Reddedilir: <c>insufficient_funds</c>.</summary>
+    /// <summary>Declined: <c>insufficient_funds</c>.</summary>
     public const string InsufficientFunds = "4000000000009995";
 
-    /// <summary>Hiç yanıt vermez; tahsilat yapılmaz. Çağıranın zaman aşımı devreye girer.</summary>
+    /// <summary>Never responds; no charge is made. The caller's timeout kicks in.</summary>
     public const string Timeout = "4000000000000044";
 
     /// <summary>
-    /// Tahsilat yapılır ama yanıt "kaybolur" (ilk çağrı zaman aşımına uğrar). Aynı idempotency anahtarıyla
-    /// yapılan sonraki çağrı, yapılmış tahsilatı döner. "Sonuç bilinmiyor" durumunu taklit eder.
+    /// The charge is made but the response "gets lost" (the first call times out). The next call with the same
+    /// idempotency key returns the completed charge. Simulates the "outcome unknown" case.
     /// </summary>
     public const string LostResponse = "4000000000000051";
 
-    /// <summary>Başarılı ama yavaş (<see cref="FakePaymentOptions.SlowCardDelayMilliseconds"/>); yarış testleri için.</summary>
+    /// <summary>Succeeds but slowly (<see cref="FakePaymentOptions.SlowCardDelayMilliseconds"/>); for race tests.</summary>
     public const string Slow = "4000000000000069";
 }
 

@@ -5,7 +5,7 @@ namespace TripWise.Application.Features.Reservations;
 
 public sealed record ReservationPassengerDto(string FirstName, string LastName, Gender Gender);
 
-/// <summary>Rezervasyondaki tek koltuk. Yolcu taslakta, bilet numarası ödeme tamamlanana kadar boştur.</summary>
+/// <summary>A single seat in a reservation. The passenger is empty on a draft, the ticket number until payment completes.</summary>
 public sealed record ReservationItemDto(
     Guid Id,
     Guid TripSeatId,
@@ -16,7 +16,7 @@ public sealed record ReservationItemDto(
     ReservationPassengerDto? Passenger,
     string? TicketNumber);
 
-/// <summary>Rezervasyonun ait olduğu seferin özeti.</summary>
+/// <summary>Summary of the trip the reservation belongs to.</summary>
 public sealed record ReservationTripDto(
     Guid Id,
     TripCompanyDto Company,
@@ -25,7 +25,7 @@ public sealed record ReservationTripDto(
     DateTime DepartureAt,
     DateTime ArrivalAt);
 
-/// <summary>Rezervasyon. Zamanlar UTC'dir.</summary>
+/// <summary>A reservation. Times are in UTC.</summary>
 public sealed record ReservationDto
 {
     public required Guid Id { get; init; }
@@ -35,7 +35,7 @@ public sealed record ReservationDto
     public required Guid UserId { get; init; }
 
     /// <summary>
-    /// Etkin durum: süresi geçmiş ama henüz temizlenmemiş taslak ya da ödeme bekleyen rezervasyon <c>Expired</c> döner.
+    /// Effective status: an expired but not yet cleaned-up draft or awaiting-payment reservation returns <c>Expired</c>.
     /// </summary>
     public required ReservationStatus Status { get; init; }
 
@@ -49,7 +49,7 @@ public sealed record ReservationDto
 
     public required string Currency { get; init; }
 
-    /// <summary>Koltukların tutulduğu son an; kesinleşmiş ya da kapanmış rezervasyonda boştur.</summary>
+    /// <summary>The last instant the seats are held; empty for a confirmed or closed reservation.</summary>
     public required DateTime? ExpiresAt { get; init; }
 
     public required DateTime CreatedAt { get; init; }
@@ -58,7 +58,7 @@ public sealed record ReservationDto
 
     public required DateTime? CancelledAt { get; init; }
 
-    /// <summary>İptalde karta iade edilen tutar (iade yoksa 0).</summary>
+    /// <summary>Amount refunded to the card on cancellation (0 if there is no refund).</summary>
     public required decimal RefundedAmount { get; init; }
 
     public required string? ContactEmail { get; init; }
@@ -66,9 +66,9 @@ public sealed record ReservationDto
     public required string? ContactPhone { get; init; }
 }
 
-/// <summary>İptalde uygulanacak (ya da uygulanmış) kesinti ve iade.</summary>
-/// <param name="HoursBeforeDeparture">Kalkışa kalan süre (saat, aşağı yuvarlanmış).</param>
-/// <param name="DeductionPercent">Kesinti oranı; 100 ise iade yapılmaz.</param>
+/// <summary>The deduction and refund that will be (or were) applied on cancellation.</summary>
+/// <param name="HoursBeforeDeparture">Time left to departure (hours, rounded down).</param>
+/// <param name="DeductionPercent">Deduction rate; if 100, no refund is made.</param>
 public sealed record RefundQuoteDto(
     decimal PaidAmount,
     decimal DeductionPercent,

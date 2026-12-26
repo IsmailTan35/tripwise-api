@@ -4,11 +4,11 @@ using TripWise.Application.Features.Trips;
 namespace TripWise.Api.Common.Binding;
 
 /// <summary>
-/// Sorgu dizesindeki ve yoldaki <see cref="DateOnly"/> değerlerini yalnızca <c>yyyy-MM-dd</c> biçiminde kabul eder.
-/// ASP.NET Core'un varsayılan bağlayıcısı <c>01.01.2027</c> ya da <c>1/2/2027</c> gibi biçimleri de ayrıştırır;
-/// hangi sayının gün olduğu belirsiz olduğu için bunlar burada 400 ile reddedilir.
+/// Accepts <see cref="DateOnly"/> values in the query string and the route only in <c>yyyy-MM-dd</c> format.
+/// ASP.NET Core's default binder also parses formats such as <c>01.01.2027</c> or <c>1/2/2027</c>;
+/// because it is ambiguous which number is the day, those are rejected here with 400.
 /// </summary>
-/// <remarks>"Model binder": istekteki metni action parametresinin tipine çeviren bileşen.</remarks>
+/// <remarks>"Model binder": the component that converts request text into the type of the action parameter.</remarks>
 internal sealed class IsoDateOnlyModelBinder : IModelBinder
 {
     public Task BindModelAsync(ModelBindingContext bindingContext)
@@ -17,8 +17,8 @@ internal sealed class IsoDateOnlyModelBinder : IModelBinder
 
         var value = bindingContext.ValueProvider.GetValue(bindingContext.ModelName);
 
-        // Parametre hiç gönderilmediyse ya da boşsa değer atanmaz: DateOnly? null kalır ve "zorunlu" kuralını
-        // FluentValidation doğrulayıcısı uygular.
+        // If the parameter was not sent at all or is empty, no value is assigned: DateOnly? stays null and the
+        // "required" rule is enforced by the FluentValidation validator.
         if (value == ValueProviderResult.None || string.IsNullOrEmpty(value.FirstValue))
         {
             return Task.CompletedTask;
@@ -32,7 +32,7 @@ internal sealed class IsoDateOnlyModelBinder : IModelBinder
         }
         else
         {
-            // ModelState hatası [ApiController] sayesinde action çalışmadan 400 validation.failed olarak döner.
+            // Thanks to [ApiController], the ModelState error is returned as 400 validation.failed before the action runs.
             bindingContext.ModelState.TryAddModelError(bindingContext.ModelName, IsoDate.ErrorMessage);
             bindingContext.Result = ModelBindingResult.Failed();
         }
@@ -41,7 +41,7 @@ internal sealed class IsoDateOnlyModelBinder : IModelBinder
     }
 }
 
-/// <summary>MVC'ye "DateOnly ve DateOnly? için bu bağlayıcıyı kullan" der.</summary>
+/// <summary>Tells MVC "use this binder for DateOnly and DateOnly?".</summary>
 internal sealed class IsoDateOnlyModelBinderProvider : IModelBinderProvider
 {
     private static readonly IsoDateOnlyModelBinder Binder = new();
@@ -50,7 +50,7 @@ internal sealed class IsoDateOnlyModelBinderProvider : IModelBinderProvider
     {
         ArgumentNullException.ThrowIfNull(context);
 
-        // UnderlyingOrModelType: DateOnly? için DateOnly döner.
+        // UnderlyingOrModelType: returns DateOnly for DateOnly?.
         return context.Metadata.UnderlyingOrModelType == typeof(DateOnly) && !context.Metadata.IsComplexType
             ? Binder
             : null;

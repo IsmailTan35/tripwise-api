@@ -6,10 +6,10 @@ using Microsoft.Extensions.Options;
 namespace TripWise.Api.Common.Validation;
 
 /// <summary>
-/// Her action çalışmadan önce parametrelerini doğrular: parametrenin türü için kayıtlı bir
-/// <c>IValidator&lt;T&gt;</c> varsa çalıştırılır; hata varsa action hiç çağrılmaz ve 400
-/// (ValidationProblemDetails) döner. Böylece controller ve servislerde "validator.Validate" çağrısı yazılmaz;
-/// bir istek sınıfına doğrulayıcı yazmak yeterlidir.
+/// Validates each action's parameters before it runs: if an <c>IValidator&lt;T&gt;</c> is registered for the
+/// parameter's type it is executed; if there are errors the action is never called and 400
+/// (ValidationProblemDetails) is returned. This way no "validator.Validate" call is written in controllers or
+/// services; writing a validator for a request class is enough.
 /// </summary>
 internal sealed class FluentValidationFilter(IOptions<ApiBehaviorOptions> apiBehavior) : IAsyncActionFilter
 {
@@ -22,7 +22,7 @@ internal sealed class FluentValidationFilter(IOptions<ApiBehaviorOptions> apiBeh
                 continue;
             }
 
-            // Çalışma zamanında IValidator<ArgümanTürü> kapalı tipini kurup DI kabından ister; kayıtlı değilse null gelir.
+            // Builds the closed type IValidator<ArgumentType> at runtime and requests it from the DI container; null if not registered.
             var validatorType = typeof(IValidator<>).MakeGenericType(argument.GetType());
 
             if (context.HttpContext.RequestServices.GetService(validatorType) is not IValidator validator)
@@ -40,7 +40,7 @@ internal sealed class FluentValidationFilter(IOptions<ApiBehaviorOptions> apiBeh
 
         if (!context.ModelState.IsValid)
         {
-            // Model bağlama hatalarıyla aynı yanıt biçimi kullanılır (bkz. ValidationProblemResponse).
+            // The same response format as for model binding errors is used (see ValidationProblemResponse).
             context.Result = apiBehavior.Value.InvalidModelStateResponseFactory(context);
             return;
         }

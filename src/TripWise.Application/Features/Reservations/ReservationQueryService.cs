@@ -24,8 +24,8 @@ internal sealed class ReservationQueryService(
     {
         var dto = await reader.FindAsync(reservationId, cancellationToken);
 
-        // Sahibi değilse: yalnızca o seferin firmasını yönetebilen (CompanyAdmin kendi firması, Admin hepsi) görür.
-        // Yetkisiz kullanıcıya 403 değil 404 döner; böylece başkasının rezervasyon kimliğinin geçerli olduğu öğrenilemez.
+        // If not the owner: only someone who can manage that trip's company (a CompanyAdmin their own, an Admin all) sees it.
+        // An unauthorized user gets 404, not 403; that way nobody can learn that someone else's reservation id is valid.
         if (dto is null || (dto.UserId != currentUser.UserId && !currentUser.CanManageCompany(dto.Trip.Company.Id)))
         {
             return ReservationErrors.NotFound(reservationId);
@@ -38,7 +38,7 @@ internal sealed class ReservationQueryService(
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        // Admin: istediği firma ya da hepsi. CompanyAdmin: her zaman kendi firması; başkasını isterse 403.
+        // Admin: any company they ask for, or all. CompanyAdmin: always their own company; 403 if they ask for another.
         var filter = currentUser.ResolveCompanyFilter(query.CompanyId);
 
         if (filter.IsFailure)

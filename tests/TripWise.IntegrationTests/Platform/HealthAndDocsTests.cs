@@ -45,7 +45,7 @@ public sealed class HealthAndDocsTests(TripWiseApiFactory factory)
         Assert.Equal("http", bearer.GetProperty("type").GetString());
         Assert.Equal("bearer", bearer.GetProperty("scheme").GetString());
 
-        // Herkese açık uç nokta güvenlik gereksinimi taşımaz; [Authorize] olan taşır.
+        // A public endpoint carries no security requirement; one with [Authorize] does.
         Assert.False(stations.GetProperty("get").TryGetProperty("security", out _));
         var secured = document.GetProperty("paths").GetProperty("/_probe/whoami").GetProperty("get").GetProperty("security");
         Assert.True(secured[0].TryGetProperty("Bearer", out _));

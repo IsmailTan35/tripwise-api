@@ -3,8 +3,8 @@ using TripWise.Domain.Trips;
 
 namespace TripWise.Application.Features.Trips;
 
-/// <summary>Yönetim ekranındaki sefer: güzergâh, otobüs, zamanlar, fiyat ve koltuk durumu sayıları.</summary>
-/// <param name="RowVersion">Eşzamanlılık damgası (JSON'da base64); güncellemede aynen geri gönderilir.</param>
+/// <summary>A trip on the admin screen: route, bus, times, price and seat-status counts.</summary>
+/// <param name="RowVersion">Concurrency stamp (base64 in JSON); sent back unchanged on update.</param>
 public sealed record AdminTripDto(
     Guid Id,
     Guid CompanyId,
@@ -23,44 +23,44 @@ public sealed record AdminTripDto(
     int HeldSeats,
     byte[] RowVersion);
 
-/// <summary><c>GET /api/admin/trips</c> sorgu parametreleri.</summary>
+/// <summary>Query parameters of <c>GET /api/admin/trips</c>.</summary>
 public sealed class AdminTripListQuery : PageRequest
 {
-    /// <summary>Admin için isteğe bağlı; CompanyAdmin her zaman kendi firmasını görür.</summary>
+    /// <summary>Optional for an Admin; a CompanyAdmin always sees their own company.</summary>
     public Guid? CompanyId { get; set; }
 
     public Guid? RouteId { get; set; }
 
     public Guid? BusId { get; set; }
 
-    /// <summary>Kalkış günü alt sınırı (dahil), Türkiye saatiyle.</summary>
+    /// <summary>Lower bound of the departure day (inclusive), in Turkey time.</summary>
     public DateOnly? From { get; set; }
 
-    /// <summary>Kalkış günü üst sınırı (dahil).</summary>
+    /// <summary>Upper bound of the departure day (inclusive).</summary>
     public DateOnly? To { get; set; }
 
     public TripStatus? Status { get; set; }
 }
 
-/// <summary><c>POST /api/admin/trips</c> gövdesi. Varış, güzergâhın süresinden hesaplanır.</summary>
+/// <summary>Body of <c>POST /api/admin/trips</c>. The arrival is computed from the route's duration.</summary>
 public sealed class CreateTripRequest
 {
     public Guid RouteId { get; set; }
 
     public Guid BusId { get; set; }
 
-    /// <summary>Kalkış anı; saat dilimi belirtilmelidir (<c>2026-12-27T17:30:00Z</c> ya da <c>...T20:30:00+03:00</c>).</summary>
+    /// <summary>Departure instant; the time zone must be specified (<c>2026-12-27T17:30:00Z</c> or <c>...T20:30:00+03:00</c>).</summary>
     public DateTime DepartureAt { get; set; }
 
     public decimal BasePrice { get; set; }
 
-    /// <summary>Tekli koltukların (2+1) taban fiyata eklenen farkı.</summary>
+    /// <summary>The surcharge added to the base price for single seats (2+1).</summary>
     public decimal SingleSeatSurcharge { get; set; }
 }
 
 /// <summary>
-/// <c>PUT /api/admin/trips/{id}</c> gövdesi. Güzergâh ve otobüs değiştirilemez (koltuklar otobüse bağlıdır); yalnızca
-/// planlı (Scheduled) sefer güncellenir. Fiyat farkı satılmamış koltuklara yansır.
+/// Body of <c>PUT /api/admin/trips/{id}</c>. The route and the bus cannot be changed (the seats are tied to the bus); only
+/// a planned (Scheduled) trip is updated. The price difference is applied to unsold seats.
 /// </summary>
 public sealed class UpdateTripRequest
 {
@@ -69,7 +69,7 @@ public sealed class UpdateTripRequest
     public decimal BasePrice { get; set; }
 
     /// <summary>
-    /// Kaydı okurken gelen <c>rowVersion</c> (base64). Zorunludur; kayıt o okumadan sonra değiştiyse 409 döner.
+    /// The <c>rowVersion</c> (base64) received when the record was read. Required; returns 409 if the record changed after that read.
     /// </summary>
     public byte[]? RowVersion { get; set; }
 }

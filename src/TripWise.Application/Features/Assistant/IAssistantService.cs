@@ -6,40 +6,40 @@ using TripWise.Application.Features.Reservations;
 namespace TripWise.Application.Features.Assistant;
 
 /// <summary>
-/// Araç çağıran seyahat asistanı. Uygulaması TripWise.AI'dadır (Microsoft Agent Framework); Api katmanı yalnızca
-/// bu arayüzü görür. Asistan kullanıcının kimliğiyle çalışır: konuşmalar ve araçlar <c>ICurrentUser</c> ile sınırlıdır.
+/// The tool-calling travel assistant. Its implementation is in TripWise.AI (Microsoft Agent Framework); the Api layer sees
+/// only this interface. The assistant runs with the user's identity: conversations and tools are scoped by <c>ICurrentUser</c>.
 /// </summary>
 public interface IAssistantService
 {
     /// <summary>
-    /// Kullanıcının mesajını işler: modeli seçer, araç döngüsünü çalıştırır, konuşmayı ve model çağrılarını kaydeder.
-    /// Başarısızlıklar: konuşma yok ya da başkasına ait (404), model sunucusu kapalı (503), aynı konuşmaya eşzamanlı
-    /// ikinci mesaj (409).
+    /// Processes the user's message: picks the model, runs the tool loop, records the conversation and the model calls.
+    /// Failures: conversation missing or someone else's (404), model server down (503), a concurrent second message
+    /// to the same conversation (409).
     /// </summary>
     Task<Result<AssistantChatResponse>> ChatAsync(AssistantChatRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Kullanıcının kendi konuşması; başkasının konuşması "yok" gibi görünür (404).</summary>
+    /// <summary>The user's own conversation; someone else's conversation looks as if it does not exist (404).</summary>
     Task<Result<AssistantConversationDto>> GetConversationAsync(Guid conversationId, CancellationToken cancellationToken);
 }
 
-/// <summary><c>POST /api/assistant/chat</c> gövdesi.</summary>
+/// <summary>Body of <c>POST /api/assistant/chat</c>.</summary>
 public sealed class AssistantChatRequest
 {
-    /// <summary>Süren konuşmanın kimliği; boşsa yeni konuşma açılır ve kimliği yanıtta döner.</summary>
+    /// <summary>Id of the ongoing conversation; if empty a new conversation is opened and its id is returned in the response.</summary>
     public Guid? ConversationId { get; set; }
 
     public string Message { get; set; } = string.Empty;
 }
 
-/// <param name="ConversationId">Sonraki mesajda geri gönderilecek konuşma kimliği.</param>
-/// <param name="MessageId">Asistan cevabının kimliği.</param>
-/// <param name="Answer">Kullanıcıya gösterilecek cevap metni.</param>
-/// <param name="ToolCalls">Bu cevabı üretirken yapılan araç çağrıları, sırasıyla.</param>
-/// <param name="Sources">Politika cevaplarında dayanılan belge bölümleri; politika aranmadıysa boş.</param>
-/// <param name="Routing">Hangi model katmanının neden seçildiği.</param>
-/// <param name="Usage">Bu mesaj için yapılan model çağrılarının toplamı.</param>
-/// <param name="Guardrails">Devreye giren korumalar (ör. <c>card_data_redacted</c>); hiçbiri girmediyse boş.</param>
-/// <param name="Drafts">Bu mesajda oluşturulan taslak rezervasyonların onay kartları; taslak yoksa boş.</param>
+/// <param name="ConversationId">Conversation id to send back with the next message.</param>
+/// <param name="MessageId">Id of the assistant's answer.</param>
+/// <param name="Answer">Answer text to show to the user.</param>
+/// <param name="ToolCalls">Tool calls made while producing this answer, in order.</param>
+/// <param name="Sources">Document sections that policy answers are based on; empty if no policy search was made.</param>
+/// <param name="Routing">Which model tier was chosen and why.</param>
+/// <param name="Usage">Total of the model calls made for this message.</param>
+/// <param name="Guardrails">Guardrails that were triggered (e.g. <c>card_data_redacted</c>); empty if none.</param>
+/// <param name="Drafts">Confirmation cards of the draft reservations created in this message; empty if there is no draft.</param>
 public sealed record AssistantChatResponse(
     Guid ConversationId,
     Guid MessageId,
@@ -52,15 +52,15 @@ public sealed record AssistantChatResponse(
     IReadOnlyList<AssistantDraftCardDto> Drafts);
 
 /// <summary>
-/// Onay kartı: asistanın oluşturduğu taslak rezervasyonun yapılandırılmış hâli. Arayüz kartı bu alanlardan çizer,
-/// cevap metnini ayrıştırmaz. Taslak bilet değildir: kullanıcı <see cref="ConfirmPath"/> adresine yolcu bilgileriyle
-/// istek atıp onaylar, sonra <see cref="PaymentPath"/> adresinden öder.
+/// Confirmation card: the structured form of the draft reservation created by the assistant. The UI draws the card from
+/// these fields and does not parse the answer text. A draft is not a ticket: the user confirms it by sending a request with
+/// the passenger details to <see cref="ConfirmPath"/>, then pays at <see cref="PaymentPath"/>.
 /// </summary>
-/// <param name="DraftId">Taslak rezervasyonun kimliği.</param>
-/// <param name="Trip">Sefer özeti; zamanlar UTC'dir.</param>
-/// <param name="ExpiresAt">Koltukların tutulduğu son an (UTC). Geçince taslak düşer ve koltuklar serbest kalır.</param>
-/// <param name="ConfirmPath">Onay isteğinin gönderileceği yol (<c>POST</c>, gövde: yolcular).</param>
-/// <param name="PaymentPath">Onaydan sonra ödemenin yapılacağı yol (<c>POST</c>, <c>Idempotency-Key</c> başlığıyla).</param>
+/// <param name="DraftId">Id of the draft reservation.</param>
+/// <param name="Trip">Trip summary; times are in UTC.</param>
+/// <param name="ExpiresAt">The last instant the seats are held (UTC). After it the draft lapses and the seats are released.</param>
+/// <param name="ConfirmPath">Path to send the confirmation request to (<c>POST</c>, body: passengers).</param>
+/// <param name="PaymentPath">Path to pay at after confirmation (<c>POST</c>, with the <c>Idempotency-Key</c> header).</param>
 public sealed record AssistantDraftCardDto(
     Guid DraftId,
     string Pnr,
@@ -74,20 +74,20 @@ public sealed record AssistantDraftCardDto(
 
 public sealed record AssistantDraftSeatDto(int SeatNumber, bool IsWindow, bool IsSingle, decimal Price);
 
-/// <param name="Name">Araç adı (ör. <c>search_trips</c>).</param>
-/// <param name="Arguments">Modelin gönderdiği parametreler, olduğu gibi.</param>
-/// <param name="Succeeded">Araç sonuç döndürdü mü; parametre hatasında ya da bilinmeyen araçta false.</param>
-/// <param name="Summary">Sonucun tek satırlık özeti (ör. "3 sefer bulundu").</param>
-// JsonElement: çözümlenmiş ama tipe bağlanmamış JSON değeri (TypeScript'teki "unknown" JSON gibi).
+/// <param name="Name">Tool name (e.g. <c>search_trips</c>).</param>
+/// <param name="Arguments">The parameters sent by the model, as is.</param>
+/// <param name="Succeeded">Whether the tool returned a result; false on a parameter error or an unknown tool.</param>
+/// <param name="Summary">One-line summary of the result (e.g. "3 sefer bulundu").</param>
+// JsonElement: a parsed but untyped JSON value (like "unknown" JSON in TypeScript).
 public sealed record AssistantToolCallDto(string Name, JsonElement Arguments, bool Succeeded, string Summary);
 
-/// <param name="Tier"><c>fast</c> ya da <c>strong</c>.</param>
-/// <param name="Model">Kullanılan modelin adı.</param>
-/// <param name="Reason">Yönlendirme gerekçesi (kural adı ve kısa açıklama).</param>
+/// <param name="Tier"><c>fast</c> or <c>strong</c>.</param>
+/// <param name="Model">Name of the model used.</param>
+/// <param name="Reason">Routing reason (rule name and a short explanation).</param>
 public sealed record AssistantRoutingDto(string Tier, string Model, string Reason);
 
-/// <param name="ModelCalls">Modele yapılan çağrı sayısı (araç döngüsünün her turu bir çağrıdır).</param>
-/// <param name="EstimatedCost">Yapılandırılmış sanal birim fiyatla hesaplanan tahmini maliyet.</param>
+/// <param name="ModelCalls">Number of calls made to the model (each round of the tool loop is one call).</param>
+/// <param name="EstimatedCost">Estimated cost computed with the configured virtual unit price.</param>
 public sealed record AssistantUsageDto(int ModelCalls, int PromptTokens, int CompletionTokens, long LatencyMs, decimal EstimatedCost);
 
 public sealed record AssistantConversationDto(
@@ -97,8 +97,8 @@ public sealed record AssistantConversationDto(
     DateTime LastMessageAt,
     IReadOnlyList<AssistantMessageDto> Messages);
 
-/// <summary>Konuşmadaki bir kullanıcı ya da asistan mesajı. Araç çağrıları ayrı mesaj değil, asistan mesajının parçasıdır.</summary>
-/// <param name="Role"><c>user</c> ya da <c>assistant</c>.</param>
+/// <summary>A user or assistant message in the conversation. Tool calls are not separate messages but part of the assistant message.</summary>
+/// <param name="Role"><c>user</c> or <c>assistant</c>.</param>
 public sealed record AssistantMessageDto(
     Guid Id,
     int Sequence,

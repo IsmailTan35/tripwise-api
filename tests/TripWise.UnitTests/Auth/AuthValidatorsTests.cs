@@ -51,7 +51,7 @@ public sealed class AuthValidatorsTests
     {
         var result = _register.Validate(new RegisterRequest("Ayşe Yılmaz", "ayse@example.com", password));
 
-        // Cascade(Stop): alan başına tek hata döner.
+        // Cascade(Stop): a single error is returned per field.
         Assert.Equal(nameof(RegisterRequest.Password), Assert.Single(result.Errors).PropertyName);
     }
 
@@ -70,7 +70,7 @@ public sealed class AuthValidatorsTests
     {
         Assert.Equal(2, _login.Validate(new LoginRequest(null, null)).Errors.Count);
 
-        // Kural sonradan sıkılaşsa bile eski, zayıf parolayla giriş denenebilmeli.
+        // Even if the rule is tightened later, login must still be attemptable with an old, weak password.
         Assert.True(_login.Validate(new LoginRequest("ayse@example.com", "zayif")).IsValid);
     }
 

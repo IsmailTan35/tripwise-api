@@ -12,7 +12,7 @@ internal sealed class KnowledgeChunkConfiguration : IEntityTypeConfiguration<Kno
         builder.Property(c => c.Section).HasMaxLength(300);
         builder.Property(c => c.EmbeddingModel).HasMaxLength(100);
 
-        // SQL Server 2025'in yerel vektör türü. Boyut sütun türünün parçasıdır: farklı boyutta vektör yazılamaz.
+        // SQL Server 2025's native vector type. The dimension is part of the column type: a vector of a different dimension cannot be written.
         builder.Property(c => c.Embedding)
             .HasConversion<EmbeddingVectorConverter>()
             .HasColumnType($"vector({KnowledgeChunk.EmbeddingDimensions})");

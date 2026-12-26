@@ -5,7 +5,7 @@ using TripWise.Domain.Messaging;
 
 namespace TripWise.Application.Common.Messaging;
 
-/// <summary>Outbox satırı üretir ve gövdesini okur; yazan ve okuyan taraf aynı JSON ayarlarını kullanır.</summary>
+/// <summary>Creates outbox rows and reads their payload; the writing and reading sides use the same JSON settings.</summary>
 public static class OutboxMessages
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
@@ -14,8 +14,8 @@ public static class OutboxMessages
     };
 
     /// <summary>
-    /// Yeni outbox satırı. Çağıran bunu iş verisiyle AYNI <c>SaveChanges</c> içinde kaydeder. O anki izin bağlamı
-    /// (<c>Activity.Current</c>) satıra yazılır; işleyici kendi izini ona bağlar.
+    /// A new outbox row. The caller saves it in the SAME <c>SaveChanges</c> as the business data. The current trace
+    /// context (<c>Activity.Current</c>) is written to the row; the handler links its own trace to it.
     /// </summary>
     public static OutboxMessage Create<TPayload>(string type, TPayload payload, DateTime occurredAt) => new()
     {
@@ -25,7 +25,7 @@ public static class OutboxMessages
         TraceParent = Activity.Current?.Id,
     };
 
-    /// <summary>Gövdeyi okur; bozuksa <see cref="OutboxPermanentException"/> fırlatır (yeniden denemek düzeltmez).</summary>
+    /// <summary>Reads the payload; throws <see cref="OutboxPermanentException"/> if it is malformed (retrying will not fix it).</summary>
     public static TPayload ReadPayload<TPayload>(OutboxEnvelope message)
         where TPayload : class
     {

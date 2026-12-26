@@ -3,7 +3,7 @@ using TripWise.Application.Common.Results;
 
 namespace TripWise.Application.Features.Routes;
 
-/// <summary>Güzergâh yönetimi. Admin tüm firmaların, CompanyAdmin yalnızca kendi firmasının güzergâhlarını yönetir.</summary>
+/// <summary>Route management. An Admin manages the routes of all companies, a CompanyAdmin only those of their own company.</summary>
 public interface IRouteService
 {
     Task<Result<PagedResult<RouteDto>>> ListAsync(RouteListQuery query, CancellationToken cancellationToken);
@@ -14,6 +14,6 @@ public interface IRouteService
 
     Task<Result<RouteDetailDto>> UpdateAsync(Guid id, UpdateRouteRequest request, CancellationToken cancellationToken);
 
-    /// <summary>Seferi olmayan güzergâhı duraklarıyla siler; seferi varsa 409.</summary>
+    /// <summary>Deletes a route that has no trips together with its stops; 409 if it has trips.</summary>
     Task<Result> DeleteAsync(Guid id, CancellationToken cancellationToken);
 }

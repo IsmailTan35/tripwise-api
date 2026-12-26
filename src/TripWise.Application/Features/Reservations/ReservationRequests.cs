@@ -3,12 +3,12 @@ using TripWise.Domain.Reservations;
 
 namespace TripWise.Application.Features.Reservations;
 
-/// <summary><c>POST /api/reservations</c> gövdesi.</summary>
+/// <summary>Body of <c>POST /api/reservations</c>.</summary>
 public sealed record CreateReservationRequest(Guid TripId, IReadOnlyList<int>? SeatNumbers);
 
 /// <summary>
-/// Taslak rezervasyon komutu. HTTP'den bağımsızdır: kullanıcı kimliği ve kaynak açıkça verilir; hem
-/// <c>ReservationsController</c> hem de asistanın <c>create_reservation_draft</c> aracı bunu kullanır.
+/// The draft reservation command. Independent of HTTP: the user id and the source are given explicitly; both
+/// <c>ReservationsController</c> and the assistant's <c>create_reservation_draft</c> tool use it.
 /// </summary>
 public sealed record CreateReservationDraftCommand(
     Guid UserId,
@@ -16,7 +16,7 @@ public sealed record CreateReservationDraftCommand(
     IReadOnlyList<int> SeatNumbers,
     ReservationSource Source);
 
-/// <summary>Bir koltukta oturacak yolcu.</summary>
+/// <summary>The passenger who will sit in a seat.</summary>
 public sealed record PassengerInput(
     int SeatNumber,
     string? FirstName,
@@ -25,7 +25,7 @@ public sealed record PassengerInput(
     string? IdentityNumber = null,
     DateOnly? BirthDate = null);
 
-/// <summary><c>POST /api/reservations/{id}/confirm</c> gövdesi: her koltuk için bir yolcu.</summary>
+/// <summary>Body of <c>POST /api/reservations/{id}/confirm</c>: one passenger for each seat.</summary>
 public sealed record ConfirmReservationRequest(
     IReadOnlyList<PassengerInput>? Passengers,
     string? ContactEmail = null,
@@ -33,14 +33,14 @@ public sealed record ConfirmReservationRequest(
 
 public sealed record CancelReservationRequest(string? Reason = null);
 
-/// <summary>Kullanıcının kendi rezervasyonları.</summary>
+/// <summary>The user's own reservations.</summary>
 public class ReservationListQuery : PageRequest
 {
-    /// <summary>Etkin duruma göre süzgeç (süresi geçmiş taslak <c>Expired</c> sayılır).</summary>
+    /// <summary>Filter by effective status (an expired draft counts as <c>Expired</c>).</summary>
     public ReservationStatus? Status { get; set; }
 }
 
-/// <summary>Yönetim listesi: firma kapsamı <c>CompanyScope</c> ile uygulanır.</summary>
+/// <summary>Admin list: the company scope is enforced with <c>CompanyScope</c>.</summary>
 public sealed class AdminReservationListQuery : ReservationListQuery
 {
     public Guid? CompanyId { get; set; }

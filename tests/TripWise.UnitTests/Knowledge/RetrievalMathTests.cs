@@ -21,7 +21,7 @@ public sealed class RetrievalMathTests
     [Fact]
     public void Rrf_ranks_items_found_by_both_rankings_above_items_found_by_one()
     {
-        // "x" vektörde 1., sözcükte yok; "y" ikisinde de 2. → iki listede geçen öne geçer.
+        // "x" is 1st in vector, absent in lexical; "y" is 2nd in both → the one appearing in both lists comes first.
         var fused = ReciprocalRankFusion.Fuse<string>([["x", "y", "z"], ["w", "y"]], k: 60);
 
         Assert.Equal("y", fused[0].Item);
@@ -48,14 +48,14 @@ public sealed class RetrievalMathTests
     [Fact]
     public void Smaller_k_gives_more_weight_to_top_ranks()
     {
-        // "a" bir listede 1.; "b" iki listede de 3. Büyük k sıraları düzleştirir (iki oy kazanır), küçük k zirveyi ödüllendirir.
+        // "a" is 1st in one list; "b" is 3rd in both lists. A large k flattens the ranks (two votes win), a small k rewards the top.
         IReadOnlyList<IReadOnlyList<string>> rankings = [["a", "p", "b"], ["q", "r", "b"]];
 
         Assert.Equal("b", ReciprocalRankFusion.Fuse(rankings, k: 60)[0].Item);
         Assert.Equal("a", ReciprocalRankFusion.Fuse(rankings, k: 0)[0].Item);
     }
 
-    // ---- Eşik ----
+    // ---- Threshold ----
 
     [Theory]
     [InlineData(0.0, 1.0)]
@@ -68,10 +68,10 @@ public sealed class RetrievalMathTests
 
     [Theory]
     [InlineData(0.61, 0.60, true)]
-    [InlineData(0.60, 0.60, true)]   // sınır değeri geçer
+    [InlineData(0.60, 0.60, true)]   // the boundary value passes
     [InlineData(0.5999, 0.60, false)]
     [InlineData(-0.2, 0.60, false)]
-    [InlineData(0.1, 0.0, true)]     // eşik 0: kapı kapalı
+    [InlineData(0.1, 0.0, true)]     // threshold 0: the gate is off
     public void Gate_passes_only_at_or_above_the_threshold(double similarity, double threshold, bool expected)
     {
         Assert.Equal(expected, RetrievalGate.IsAnswerable(similarity, threshold));
@@ -84,20 +84,20 @@ public sealed class RetrievalMathTests
         Assert.False(RetrievalGate.IsAnswerable(double.NaN, 0.0));
     }
 
-    // ---- Türkçe terimler ----
+    // ---- Turkish terms ----
 
     [Fact]
     public void Tokenizer_folds_case_accents_suffixes_and_drops_stop_words()
     {
         var tokens = TurkishTextTokenizer.Tokenize("Poyraz'da BAGAJIM için kaç kg'a kadar ücretsiz?");
 
-        // "için", "kaç", "kadar" durak kelime; "'da" ve "'a" ekleri atılır; kökler 4 harfe indirilir.
+        // "için", "kaç", "kadar" are stop words; the "'da" and "'a" suffixes are dropped; stems are reduced to 4 letters.
         Assert.Equal(["poyr", "baga", "kg", "ucre"], tokens);
     }
 
     [Theory]
-    [InlineData("açığa", "acig")]       // doğru yazım
-    [InlineData("açıga", "acig")]       // değerlendirme setindeki yazım hatası
+    [InlineData("açığa", "acig")]       // correct spelling
+    [InlineData("açıga", "acig")]       // the typo in the evaluation set
     [InlineData("ISPARTA", "ispa")]     // tr-TR: I → ı → i
     [InlineData("İPTAL", "ipta")]
     [InlineData("köpeği", "kope")]
@@ -122,7 +122,7 @@ public sealed class RetrievalMathTests
 
         var scores = Bm25Scorer.Score("kedimi yanımda götürebilir miyim, bagaj sayılır mı", documents);
 
-        // "kedi" tek belgede geçer (ayırt edici), "bagaj" iki belgede: kedi belgesi en yüksek puanı alır.
+        // "kedi" appears in a single document (distinctive), "bagaj" in two: the kedi document gets the highest score.
         Assert.True(scores[0] > scores[1]);
         Assert.True(scores[1] > 0);
         Assert.True(scores[2] > 0);

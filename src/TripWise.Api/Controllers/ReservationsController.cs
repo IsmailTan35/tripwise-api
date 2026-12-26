@@ -9,7 +9,7 @@ using TripWise.Domain.Reservations;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Koltuk tutma, rezervasyon, ödeme ve iptal. Tüm uç noktalar oturum sahibinin kendi rezervasyonlarıyla çalışır.</summary>
+/// <summary>Seat holding, reservation, payment and cancellation. All endpoints operate on the signed-in user's own reservations.</summary>
 [Route("api/reservations")]
 [Tags("Reservations")]
 [Authorize(Policy = Policies.Authenticated)]
@@ -20,12 +20,12 @@ public sealed class ReservationsController(
     IPaymentService payments,
     ICurrentUser currentUser) : ApiControllerBase
 {
-    /// <summary>Yanıt, daha önce saklanan yanıtın yeniden oynatılmasıysa <c>true</c> değeriyle eklenen başlık.</summary>
+    /// <summary>Header added with the value <c>true</c> when the response is a replay of a previously stored response.</summary>
     public const string ReplayedHeader = "Idempotent-Replayed";
 
     /// <summary>
-    /// Taslak rezervasyon oluşturur ve seçilen koltukları 10 dakika tutar. En fazla 5 koltuk; yolcu bilgisi bu adımda
-    /// alınmaz. Koltuklardan biri alınmışsa hiçbiri tutulmaz ve 409 döner.
+    /// Creates a draft reservation and holds the selected seats for 10 minutes. At most 5 seats; passenger details are
+    /// not taken at this step. If any of the seats is taken, none is held and 409 is returned.
     /// </summary>
     [HttpPost]
     [ProducesResponseType<ReservationDto>(StatusCodes.Status201Created)]
@@ -48,14 +48,14 @@ public sealed class ReservationsController(
             : ToProblem(result.Error);
     }
 
-    /// <summary>Oturum sahibinin rezervasyonları, yeniden eskiye.</summary>
+    /// <summary>The signed-in user's reservations, newest first.</summary>
     [HttpGet]
     [ProducesResponseType<PagedResult<ReservationDto>>(StatusCodes.Status200OK)]
     [ProducesResponseType<ValidationProblemDetails>(StatusCodes.Status400BadRequest, "application/problem+json")]
     public async Task<ActionResult<PagedResult<ReservationDto>>> List([FromQuery] ReservationListQuery query, CancellationToken cancellationToken) =>
         Ok(await queries.ListMineAsync(query, cancellationToken));
 
-    /// <summary>Tek rezervasyon. Sahibi, seferin firmasının yöneticisi ya da Admin görebilir; diğerleri 404 alır.</summary>
+    /// <summary>A single reservation. Its owner, the admin of the trip's company or Admin can see it; others get 404.</summary>
     [HttpGet("{id:guid}")]
     [ProducesResponseType<ReservationDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -63,8 +63,8 @@ public sealed class ReservationsController(
         FromResult(await queries.GetByIdAsync(id, cancellationToken));
 
     /// <summary>
-    /// Taslağı onaylar: her koltuk için yolcu bilgisi alınır ve rezervasyon ödeme bekleyen duruma geçer.
-    /// Koltuk tutma süresi uzamaz.
+    /// Confirms the draft: passenger details are taken for each seat and the reservation moves to the pending-payment state.
+    /// The seat hold duration is not extended.
     /// </summary>
     [HttpPost("{id:guid}/confirm")]
     [ProducesResponseType<ReservationDto>(StatusCodes.Status200OK)]
@@ -76,9 +76,9 @@ public sealed class ReservationsController(
         FromResult(await reservations.ConfirmAsync(id, request, cancellationToken));
 
     /// <summary>
-    /// Rezervasyonu öder ve kesinleştirir. <c>Idempotency-Key</c> başlığı zorunludur: aynı anahtar ve aynı gövdeyle
-    /// yinelenen istek ikinci tahsilat yapmaz, ilk yanıtı döner (<c>Idempotent-Replayed: true</c>). Aynı anahtar
-    /// farklı gövdeyle gelirse 422; ilk istek hâlâ işleniyorsa 409 döner.
+    /// Pays for and confirms the reservation. The <c>Idempotency-Key</c> header is required: a request repeated with the
+    /// same key and the same body does not charge a second time, it returns the first response (<c>Idempotent-Replayed: true</c>).
+    /// If the same key arrives with a different body, 422; if the first request is still being processed, 409.
     /// </summary>
     [HttpPost("{id:guid}/payments")]
     [ProducesResponseType<PaymentDto>(StatusCodes.Status200OK)]
@@ -104,7 +104,7 @@ public sealed class ReservationsController(
         return FromResult(outcome.Result);
     }
 
-    /// <summary>Kesinleşmiş rezervasyon şimdi iptal edilirse uygulanacak kesinti ve iade tutarı (hiçbir şeyi değiştirmez).</summary>
+    /// <summary>The deduction and refund amount that would apply if the confirmed reservation were cancelled now (changes nothing).</summary>
     [HttpGet("{id:guid}/cancellation-quote")]
     [ProducesResponseType<RefundQuoteDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]
@@ -113,10 +113,10 @@ public sealed class ReservationsController(
         FromResult(await reservations.GetCancellationQuoteAsync(id, cancellationToken));
 
     /// <summary>
-    /// Rezervasyonu iptal eder ve koltukları serbest bırakır. Kesinleşmiş rezervasyonda iade, biletin ait olduğu
-    /// firmanın kuralına ve kalkışa kalan süreye göre hesaplanır.
+    /// Cancels the reservation and releases the seats. For a confirmed reservation the refund is calculated from the
+    /// rule of the company the ticket belongs to and the time remaining until departure.
     /// </summary>
-    // Gövde isteğe bağlıdır (yalnızca iptal nedeni); EmptyBodyBehavior.Allow gövdesiz POST'u kabul eder.
+    // The body is optional (only the cancellation reason); EmptyBodyBehavior.Allow accepts a bodyless POST.
     [HttpPost("{id:guid}/cancel")]
     [ProducesResponseType<ReservationCancellationDto>(StatusCodes.Status200OK)]
     [ProducesResponseType<ProblemDetails>(StatusCodes.Status404NotFound, "application/problem+json")]

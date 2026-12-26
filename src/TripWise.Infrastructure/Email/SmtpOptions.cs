@@ -6,13 +6,13 @@ public sealed class SmtpOptions
 
     public string Host { get; init; } = "localhost";
 
-    /// <summary>Yerelde Mailpit: compose içinden 1025, host'tan 1026.</summary>
+    /// <summary>Mailpit locally: 1025 from inside compose, 1026 from the host.</summary>
     public int Port { get; init; } = 1025;
 
-    /// <summary><c>None</c> (yerel Mailpit), <c>StartTls</c> ya da <c>SslOnConnect</c>.</summary>
+    /// <summary><c>None</c> (local Mailpit), <c>StartTls</c> or <c>SslOnConnect</c>.</summary>
     public SmtpSecurity Security { get; init; } = SmtpSecurity.None;
 
-    /// <summary>Boşsa kimlik doğrulama yapılmaz. Parola yalnızca ortam değişkeninden gelir (<c>Smtp__Password</c>).</summary>
+    /// <summary>If empty, no authentication is performed. The password comes only from an environment variable (<c>Smtp__Password</c>).</summary>
     public string? Username { get; init; }
 
     public string? Password { get; init; }
@@ -22,8 +22,8 @@ public sealed class SmtpOptions
     public string FromName { get; init; } = "TripWise";
 
     /// <summary>
-    /// Bağlantı ve her SMTP komutu için zaman aşımı. Outbox kirasından (<c>Jobs:Outbox:Lease</c>) belirgin biçimde
-    /// kısa olmalıdır; yoksa yavaş bir sunucu yüzünden kira dolar ve aynı mesajı ikinci bir işleyici de alır.
+    /// Timeout for the connection and for each SMTP command. Must be clearly shorter than the outbox lease
+    /// (<c>Jobs:Outbox:Lease</c>); otherwise a slow server lets the lease expire and a second processor picks up the same message.
     /// </summary>
     public int TimeoutMilliseconds { get; init; } = 10_000;
 }

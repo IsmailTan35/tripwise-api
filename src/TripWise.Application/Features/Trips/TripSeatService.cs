@@ -29,7 +29,7 @@ internal sealed class TripSeatService(IApplicationDbContext db, TimeProvider tim
             seats = seats.Where(TripSeatAvailability.IsAvailableAt(now));
         }
 
-        // Tek sorgu: TripSeats ⨝ Seats, yalnızca gereken sütunlar.
+        // A single query: TripSeats ⨝ Seats, only the needed columns.
         var rows = await seats
             .OrderBy(s => s.Seat!.Number)
             .Select(s => new
@@ -47,13 +47,13 @@ internal sealed class TripSeatService(IApplicationDbContext db, TimeProvider tim
             })
             .ToListAsync(cancellationToken);
 
-        // Süzgeç her koltuğu elemiş olabilir; "sefer yok" ile "uygun koltuk yok" ayrımı için ikinci küçük sorgu.
+        // The filter may have eliminated every seat; a second small query to tell "no such trip" from "no suitable seat".
         if (rows.Count == 0 && !await db.Trips.AnyAsync(t => t.Id == tripId, cancellationToken))
         {
             return TripErrors.NotFound(tripId);
         }
 
-        // Tutma süresi dolmuş koltuk hâlâ "Held" yazılıdır (temizleyen iş sonra çalışır); dışarıya boş gösterilir.
+        // A seat whose hold has expired is still written as "Held" (the cleanup job runs later); it is shown as free to the outside.
         return rows
             .Select(s => new TripSeatDto(
                 s.Id,

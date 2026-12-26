@@ -4,12 +4,12 @@ using TripWise.Application.Common.DependencyInjection;
 
 namespace TripWise.Application.Features.Stations;
 
-// Özelliğin servis kayıtları. Bu sınıf açılışta kendiliğinden bulunur; Program.cs'e satır eklenmez.
+// The feature's service registrations. This class is discovered automatically at startup; no line is added to Program.cs.
 internal sealed class StationsInstaller : IServiceInstaller
 {
     public void Install(IServiceCollection services, IConfiguration configuration)
     {
-        // Scoped: her HTTP isteği için bir örnek (DbContext ile aynı ömür).
+        // Scoped: one instance per HTTP request (the same lifetime as the DbContext).
         services.AddScoped<IStationService, StationService>();
     }
 }

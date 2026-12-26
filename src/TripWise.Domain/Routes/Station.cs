@@ -2,7 +2,7 @@ using TripWise.Domain.Common;
 
 namespace TripWise.Domain.Routes;
 
-/// <summary>Durak / otogar. Bir şehirde birden çok durak olabilir.</summary>
+/// <summary>Station / bus terminal. A city can have more than one station.</summary>
 public sealed class Station : Entity
 {
     private Station()

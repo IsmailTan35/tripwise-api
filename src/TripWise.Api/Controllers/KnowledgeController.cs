@@ -6,7 +6,7 @@ using TripWise.Application.Features.Knowledge;
 
 namespace TripWise.Api.Controllers;
 
-/// <summary>Politika belgeleri üzerinde RAG: içe aktarma, arama ve kaynak gösteren cevap.</summary>
+/// <summary>RAG over the policy documents: ingestion, search and answers with cited sources.</summary>
 [Route("api/knowledge")]
 [Tags("Knowledge")]
 public sealed class KnowledgeController(
@@ -15,8 +15,8 @@ public sealed class KnowledgeController(
     IKnowledgeAnswerService answers) : ApiControllerBase
 {
     /// <summary>
-    /// Politika belgelerini (docs/policies) yeniden içe aktarır. İdempotenttir: içeriği değişmeyen belge yeniden
-    /// gömülmez. Yanıt, belge başına ne yapıldığını gösterir.
+    /// Re-ingests the policy documents (docs/policies). Idempotent: a document whose content has not changed is not
+    /// re-embedded. The response shows what was done per document.
     /// </summary>
     [HttpPost("ingest")]
     [Authorize(Policy = Policies.AdminOnly)]
@@ -26,7 +26,7 @@ public sealed class KnowledgeController(
     public async Task<ActionResult<IngestionReport>> Ingest(CancellationToken cancellationToken) =>
         FromResult(await ingestion.IngestAsync(cancellationToken));
 
-    /// <summary>Soruya en yakın politika parçalarını döner (cevap üretmez). Hata ayıklama ve ölçüm içindir.</summary>
+    /// <summary>Returns the policy chunks closest to the question (does not generate an answer). For debugging and measurement.</summary>
     [HttpPost("search")]
     [Authorize(Policy = Policies.Authenticated)]
     [ProducesResponseType<PolicySearchResult>(StatusCodes.Status200OK)]
@@ -39,8 +39,8 @@ public sealed class KnowledgeController(
     }
 
     /// <summary>
-    /// Politika sorusunu belgelere dayanarak cevaplar ve kullanılan kaynakları döner. Belgelerde cevap yoksa
-    /// <c>answered=false</c> ve boş kaynak listesi döner; cevap uydurulmaz.
+    /// Answers the policy question based on the documents and returns the sources used. If the documents hold no answer,
+    /// it returns <c>answered=false</c> and an empty source list; no answer is made up.
     /// </summary>
     [HttpPost("ask")]
     [Authorize(Policy = Policies.Authenticated)]
