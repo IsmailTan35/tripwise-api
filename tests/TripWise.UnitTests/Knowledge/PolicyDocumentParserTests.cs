@@ -55,9 +55,11 @@ public sealed class PolicyDocumentParserTests
     [Fact]
     public void Windows_line_endings_and_bom_give_the_same_result()
     {
-        var windows = "\uFEFF" + Sample.Replace("\n", "\r\n", StringComparison.Ordinal);
+        // Kaynak dosya Windows'ta CRLF ile çıkabilir (core.autocrlf); önce LF'e indir ki sınama dosyanın satır sonundan bağımsız olsun.
+        var lf = Sample.Replace("\r\n", "\n", StringComparison.Ordinal);
+        var windows = "\uFEFF" + lf.Replace("\n", "\r\n", StringComparison.Ordinal);
 
-        var unix = PolicyDocumentParser.Parse("x.md", Sample).Value;
+        var unix = PolicyDocumentParser.Parse("x.md", lf).Value;
         var crlf = PolicyDocumentParser.Parse("x.md", windows).Value;
 
         Assert.Equal(unix.Title, crlf.Title);

@@ -26,4 +26,7 @@ public enum ErrorType
 
     /// <summary>Bağımlı bir servis (ör. model sunucusu) şu an yanıt vermiyor → 503.</summary>
     Unavailable = 7,
+
+    /// <summary>Ödeme alınamadı (kart reddedildi) → 402.</summary>
+    PaymentRequired = 8,
 }

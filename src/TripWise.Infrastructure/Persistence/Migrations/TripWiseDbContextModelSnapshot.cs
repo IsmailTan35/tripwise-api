@@ -715,6 +715,10 @@ namespace TripWise.Infrastructure.Persistence.Migrations
                         .IsUnique()
                         .HasFilter("[ProviderReference] IS NOT NULL");
 
+                    b.HasIndex(new[] { "ReservationId" }, "IX_Payments_ReservationId_Pending")
+                        .IsUnique()
+                        .HasFilter("[Status] = N'Pending'");
+
                     b.ToTable("Payments");
                 });
 
