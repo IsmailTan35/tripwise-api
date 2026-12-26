@@ -10,6 +10,9 @@
     <Project Path="tests/TripWise.UnitTests/TripWise.UnitTests.csproj" />
     <Project Path="tests/TripWise.IntegrationTests/TripWise.IntegrationTests.csproj" />
   </Folder>
+  <Folder Name="/eval/">
+    <Project Path="eval/TripWise.Eval/TripWise.Eval.csproj" />
+  </Folder>
   <Folder Name="/Solution Items/">
     <File Path=".editorconfig" />
     <File Path="Directory.Build.props" />
