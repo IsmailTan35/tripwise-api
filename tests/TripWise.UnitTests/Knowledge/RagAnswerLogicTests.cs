@@ -77,11 +77,24 @@ public sealed class RagAnswerLogicTests
     [Theory]
     [InlineData("Öğrenci indirimi var mı?", RefusalMessages.Turkish)]
     [InlineData("bagaj hakkim ne kadar", RefusalMessages.Turkish)]
+    [InlineData("poyrazda bisikleti otobuse verebiliyomuyuz ucreti nekadar", RefusalMessages.Turkish)]
+    [InlineData("kedimi goturcem kac para", RefusalMessages.Turkish)]
     [InlineData("Is there a student discount?", RefusalMessages.English)]
     [InlineData("How much luggage can I bring", RefusalMessages.English)]
     public void Refusal_is_written_in_the_language_of_the_question(string question, string expected)
     {
         Assert.Equal(expected, RefusalMessages.For(question));
+    }
+
+    [Theory]
+    [InlineData("Bagaj hakkı 30 kg'dır. [1]", "Bagaj hakkı 30 kg'dır.")]
+    [InlineData("Hayır [2], kabul edilmez.", "Hayır, kabul edilmez.")]
+    [InlineData("Kesinti %20'dir. sources: [1]", "Kesinti %20'dir.")]
+    [InlineData("İade 5 iş günü [1, 3] içinde yapılır.", "İade 5 iş günü içinde yapılır.")]
+    [InlineData("Kesinti %20'dir.", "Kesinti %20'dir.")]
+    public void Citation_markers_are_removed_from_the_answer_text(string answer, string expected)
+    {
+        Assert.Equal(expected, KnowledgeAnswerService.StripCitationMarkers(answer));
     }
 
     [Fact]

@@ -88,7 +88,7 @@ public sealed class KnowledgeSearchAndAskTests(TripWiseApiFactory factory) : IAs
     [Fact]
     public async Task Without_a_company_every_company_can_be_returned()
     {
-        var result = await SearchAsync("ücretsiz bagaj hakkı toplam kg en fazla parça", company: null, topK: 20);
+        var result = await SearchAsync("ücretsiz bagaj hakkı kaç kg, iptal kesinti oranı, rezervasyon ödeme süresi asistan", company: null, topK: 20);
 
         Assert.Equal(["bozkir", "ege-yildizi", "poyraz", "tripwise"], result.Hits.Select(h => h.Company).Distinct().Order());
     }
@@ -202,7 +202,8 @@ public sealed class KnowledgeSearchAndAskTests(TripWiseApiFactory factory) : IAs
 
         Assert.False(answer.Answered);
         Assert.Empty(answer.Sources);
-        Assert.Equal("Belgelerde öğrenci indirimiyle ilgili bilgi yok.", answer.Answer);
+        // Modelin kendi cümlesi değil, sabit reddetme metni döner.
+        Assert.StartsWith("Bu konuda elimdeki belgelerde bilgi yok", answer.Answer, StringComparison.Ordinal);
         Assert.Equal("model", answer.Diagnostics.RefusedBy);
         Assert.Single(_host.Chat.Calls);
     }

@@ -12,6 +12,9 @@ internal sealed record RagModelReply(
     [property: JsonPropertyName("answer")] string? Answer,
     [property: JsonPropertyName("sources")] IReadOnlyList<int>? Sources)
 {
+    // Alan sırası ölçülerek seçildi: Ollama şemayı sırayla doldurtur. "answerable" önce gelince model kararı cevabı
+    // yazmadan verir. Sıra ters çevrildiğinde (önce "answer") model önce bir cevap uydurup sonra onu onayladı;
+    // cevaplanamaz sorularda doğru reddetme 11/11'den 5/11'e düştü (eval/reports/rag-eval-20261226-1427.md).
     public static readonly JsonElement Schema = JsonDocument.Parse(
         """
         {

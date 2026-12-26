@@ -270,7 +270,7 @@ internal static class ReportWriter
     private static void WriteLatency(StringBuilder report, RetrievalRun shipped, AnswerRun answers)
     {
         // Soru gömmeleri ilk ayar denemesinde önbelleğe alınır; ölçüm için 0'dan büyük (gerçekten modele giden) çağrılar alınır.
-        var embedding = shipped.Observations.Select(o => o.EmbeddingMs).Where(ms => ms > 0).ToList();
+        var embedding = CachingEmbeddingGenerator.QuestionEmbeddingMs.Order().ToList();
         var search = shipped.Observations.Select(o => o.SearchMs).ToList();
         var generated = answers.Observations.Where(o => o.Answer.Diagnostics.GenerationMs > 0).ToList();
 

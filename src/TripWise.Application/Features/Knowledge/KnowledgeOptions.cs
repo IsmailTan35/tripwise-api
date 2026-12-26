@@ -44,8 +44,11 @@ public sealed class KnowledgeOptions
     /// <summary>
     /// "Bilmiyorum" eşiği: en iyi parçanın kosinüs benzerliği bunun altındaysa derlemde cevap yok sayılır,
     /// model hiç çağrılmaz.
+    /// 0,40 ölçümle seçildi: cevaplanabilir 38 soruda en düşük benzerlik 0,458, yani bu değer hiçbir gerçek soruyu
+    /// reddetmiyor; alan dışı soruları (0,34) model çağrılmadan kesiyor. Yakın ıskalar (0,54-0,63) eşikle ayrılamaz,
+    /// onları modelin <c>answerable</c> kararı yakalar. Gömme modeli değişirse yeniden ölçülmelidir.
     /// </summary>
-    public double MinSimilarity { get; set; } = 0.5;
+    public double MinSimilarity { get; set; } = 0.40;
 
     /// <summary>Cevap üretirken modele verilen parça sayısı (en fazla <see cref="TopK"/>).</summary>
     public int AnswerContextChunks { get; set; } = 6;

@@ -172,7 +172,7 @@ public sealed class KnowledgeIngestionTests(TripWiseApiFactory factory) : IAsync
         var report = await IngestAsync();
 
         Assert.Equal(2, report.Failed);
-        Assert.Equal(9, report.Unchanged);
+        Assert.Equal(10, report.Unchanged);
         Assert.Equal(0, report.Removed);
         Assert.Contains("kapatılmamış", report.Documents.Single(d => d.FileName == "poyraz-sss.md").Error, StringComparison.Ordinal);
         Assert.Contains("Bilinmeyen firma: metro", report.Documents.Single(d => d.FileName == "metro-sss.md").Error, StringComparison.Ordinal);

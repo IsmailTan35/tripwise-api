@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.AI;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
@@ -84,11 +85,13 @@ internal sealed partial class KnowledgeAnswerService(
         // 2. kapı: model, parçalarda cevap bulamadığını söyledi.
         if (!reply.Answerable)
         {
-            return Refusal(reply.Answer!.Trim(), retrieval, response.ModelId, generationMs, refusedBy: "model");
+            // Modelin kendi reddetme cümlesi kullanılmaz: ölçümde "answerable" gibi anlamsız metinler ve kaynaktan
+            // alıntı içeren yarım cevaplar görüldü. Sabit metin, reddedilen cevabın hiçbir olgu taşımamasını sağlar.
+            return Refusal(RefusalMessages.For(question), retrieval, response.ModelId, generationMs, refusedBy: "model");
         }
 
         return new KnowledgeAnswer(
-            reply.Answer!.Trim(),
+            StripCitationMarkers(reply.Answer!),
             Answered: true,
             SelectSources(reply.Sources, retrieval.Hits),
             new KnowledgeAnswerDiagnostics(
@@ -123,6 +126,31 @@ internal sealed partial class KnowledgeAnswerService(
             .Select(hit => new KnowledgeSource(hit.FileName, hit.DocumentTitle, hit.Section, hit.Company))
             .Distinct()];
     }
+
+    /// <summary>
+    /// Küçük model, istenmese de cevap metnine "[1]" ya da "sources: [1]" yazabiliyor. Kaynaklar yapısal alanda
+    /// döndüğü için bu işaretler metinden ayıklanır.
+    /// </summary>
+    internal static string StripCitationMarkers(string answer)
+    {
+        var cleaned = SourcesSuffix().Replace(answer, string.Empty);
+        cleaned = CitationMarker().Replace(cleaned, string.Empty);
+        cleaned = SpaceBeforePunctuation().Replace(cleaned, "$1");
+
+        return MultipleSpaces().Replace(cleaned, " ").Trim();
+    }
+
+    [GeneratedRegex(@"\s*\(?\b(sources|kaynaklar|kaynak)\s*:\s*\[[\d,\s]*\]\)?\s*\.?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex SourcesSuffix();
+
+    [GeneratedRegex(@"\s*\[\d+(\s*,\s*\d+)*\]")]
+    private static partial Regex CitationMarker();
+
+    [GeneratedRegex(@"\s+([.,;:!?])")]
+    private static partial Regex SpaceBeforePunctuation();
+
+    [GeneratedRegex(@" {2,}")]
+    private static partial Regex MultipleSpaces();
 
     private static KnowledgeAnswer Refusal(string message, PolicySearchResult retrieval, string? model, long generationMs, string refusedBy) =>
         new(

@@ -11,6 +11,9 @@ internal sealed class CachingEmbeddingGenerator(
     IEmbeddingGenerator<string, Embedding<float>> inner,
     ConcurrentDictionary<string, Embedding<float>> cache) : DelegatingEmbeddingGenerator<string, Embedding<float>>(inner)
 {
+    /// <summary>Tek metinlik (soru) çağrıların gerçekten modele giden süreleri; gecikme tablosu bunu kullanır.</summary>
+    public static ConcurrentBag<long> QuestionEmbeddingMs { get; } = [];
+
     public override async Task<GeneratedEmbeddings<Embedding<float>>> GenerateAsync(
         IEnumerable<string> values,
         EmbeddingGenerationOptions? options = null,
@@ -21,7 +24,13 @@ internal sealed class CachingEmbeddingGenerator(
 
         if (missing.Count > 0)
         {
+            var started = System.Diagnostics.Stopwatch.GetTimestamp();
             var generated = await base.GenerateAsync(missing, options, cancellationToken);
+
+            if (texts.Count == 1)
+            {
+                QuestionEmbeddingMs.Add((long)System.Diagnostics.Stopwatch.GetElapsedTime(started).TotalMilliseconds);
+            }
 
             for (var i = 0; i < missing.Count; i++)
             {

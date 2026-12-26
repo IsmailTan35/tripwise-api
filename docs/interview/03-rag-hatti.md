@@ -84,16 +84,17 @@ dahil).
 İmajda tam metin araması olup olmadığı çalıştırıcıda `FULLTEXTSERVICEPROPERTY('IsFullTextInstalled')` ile denetlenir.
 Buna bağlı kalmamak için sözcüksel taraf bellekte BM25 olarak yazıldı (Türkçe için küçük harfe çevirme, kesme
 işaretinden sonraki eki atma, aksan katlama, 4 karakterlik kök yaklaşımı) ve vektör sıralamasıyla RRF (k = 60) ile
-birleştirildi. `Knowledge:HybridSearch` ile açılır; varsayılan kapalıdır ve ölçüm fark göstermezse kapalı kalır.
+birleştirildi. Kullanılan imajda tam metin bileşeni kurulu değil (ölçüldü). Sonuç: hibrit, İsabet@1'i %89,5'ten
+%81,6'ya düşürdü; `Knowledge:HybridSearch` varsayılan olarak kapalı (ayrıntı "Ölçüm" bölümünde).
 
 ## "Bilmiyorum" nasıl sağlanıyor
 
-1. **Benzerlik eşiği** (`Knowledge:MinSimilarity`): en iyi parçanın kosinüs benzerliği eşiğin altındaysa model hiç
+1. **Benzerlik eşiği** (`Knowledge:MinSimilarity`, ölçümle 0,40): en iyi parçanın kosinüs benzerliği eşiğin altındaysa model hiç
    çağrılmaz. Ucuz ve belirleyicidir; alan dışı soruları ("İstanbul'da hava nasıl") keser.
 2. **Model kapısı**: çıktı JSON şemasına bağlıdır ve `answerable` alanı zorunludur. Sistem istemi "cevap kaynaklarda
    yoksa `answerable=false`" der. Eşiğin kesemediği yakın ıskaları ("Poyraz'da öğrenci indirimi": indirim bölümü var
    ama öğrenci yok) bu kapı yakalar.
-3. Reddetme metni sabittir (sorunun diline göre Türkçe/İngilizce), kaynak listesi boş döner; model reddederken
+3. Reddetme metni iki kapıda da sabittir (sorunun diline göre Türkçe/İngilizce; modelin kendi reddetme cümlesi kullanılmaz), kaynak listesi boş döner; model reddederken
    kaynak uyduramaz.
 
 Dil ve sayı kuralları istemin hem başında hem kullanıcı mesajının sonunda yinelenir (küçük modeller uzun bağlamda
@@ -103,18 +104,90 @@ Sıcaklık 0.
 ## Ölçüm
 
 Çalıştırma ve ölçüt tanımları: [`eval/README-rag.md`](../../eval/README-rag.md). Setler: ortak asistan setinin
-`policy` (8) ve `unanswerable` (3) örnekleri + arama için yazılan `eval/retrieval_eval.jsonl` (30 + 8).
-Karşılaştırılan ayarlar: başlık öneki açık/kapalı, parça 1200/200 ve 300/60, hibrit açık/kapalı, firma süzgeci
-açık/kapalı; ayrıca eşik taraması ve cevaplarda olgu aktarma oranı.
+`policy` (8) ve `unanswerable` (3) örnekleri + arama için yazılan `eval/retrieval_eval.jsonl` (30 + 8); toplam 38
+cevaplanabilir, 11 cevaplanamaz soru. Modeller `bge-m3` ve `gemma3:4b`, SQL Server 2025 (Testcontainers). Ham
+raporlar: [`eval/reports/`](../../eval/reports/) (26 Aralık 2026).
 
-> **Durum:** Bu not yazılırken ölçüm çalıştırılamadı (geliştirme makinesinde Docker motoru ve Ollama yanıt
-> vermiyordu). Aşağıdaki tablo `dotnet run --project eval/TripWise.Eval` çıktısından doldurulacak; eşik, hibrit ve
-> başlık öneki varsayılanları o zamana kadar ölçülmemiş başlangıç değerleridir (`MinSimilarity = 0.5`,
-> hibrit kapalı, başlık öneki açık).
+### Arama (n = 38)
 
-| Ayar | İsabet@1 | İsabet@3 | MRR | Doğru reddetme | Olgu aktarma |
-|---|---|---|---|---|---|
-| _ölçülmedi_ | | | | | |
+| Ayar | İsabet@1 | İsabet@3 | MRR | Kapsama@6 |
+|---|---|---|---|---|
+| Başlıksız gömme, 1200/200, vektör | %84,2 | %92,1 | 0,873 | %90,8 |
+| **Başlıklı gömme, 1200/200, vektör (varsayılan)** | **%89,5** | **%100** | **0,943** | **%99,3** |
+| Başlıklı gömme, 300/60, vektör | %89,5 | %100 | 0,943 | %99,3 |
+| Başlıksız gömme, 300/60, vektör | %81,6 | %92,1 | 0,855 | %89,5 |
+| Başlıklı gömme, 1200/200, hibrit (BM25 + RRF) | %81,6 | %97,4 | 0,890 | %96,1 |
+| Başlıklı gömme, vektör, firma süzgeci kapalı | %89,5 | %100 | 0,943 | %99,3 |
+
+Okuması:
+
+- **Başlık öneki en büyük kazanç:** İsabet@1 +5,3 puan, İsabet@3 %92 → %100. Tutuldu.
+- **Parça boyutu fark etmiyor:** bölümler kısa olduğu için 300/60 yalnızca 6 parça fazla üretiyor (57 → 63) ve
+  sonuç aynı. Daha az parça ve bölüm = parça sadeliği için 1200/200 kaldı.
+- **Hibrit kötüleştirdi:** İsabet@1 %89,5 → %81,6. Kısa, günlük dille yazılmış sorularda BM25 yanlış bölümü öne
+  çekiyor ve eşit ağırlıklı RRF vektörün doğru birincisini yerinden ediyor. Varsayılan yalnızca vektör; kod ayar
+  arkasında duruyor. (RagLLM aynı sorunu ağırlıklı RRF ile çözmüştü; burada 57 parçada buna gerek görülmedi.)
+- **Firma süzgeci sıralamayı değiştirmedi** (başlık öneki firma adını zaten taşıyor); süzgeç yine de açık, çünkü
+  yanlış firmanın parçasının modele hiç gitmemesi doğruluk güvencesi.
+- İlk sırada bulunamayan 4 sorunun hepsi ilk 3'te; biri yazım hatalı ve Türkçe karaktersiz
+  ("poyraz la kedimi goturcem kac para").
+
+### Benzerlik eşiği
+
+| | n | En düşük | Ortanca | En yüksek |
+|---|---|---|---|---|
+| Cevaplanabilir | 38 | 0,458 | 0,686 | 0,777 |
+| Cevaplanamaz | 11 | 0,342 | 0,582 | 0,634 |
+
+| Eşik | Doğru reddetme (n = 11) | Yanlış reddetme (n = 38) |
+|---|---|---|
+| **0,40 (seçilen)** | 1 | 0 |
+| 0,50 (ilk değer) | 3 | 2 |
+| 0,60 | 9 | 4 |
+| 0,64 | 11 | 9 |
+
+İki dağılım iç içe: yakın ıskalar ("Poyraz'da öğrenci indirimi", 0,58) birçok gerçek sorudan daha yüksek benzerlik
+alıyor. Eşik tek başına ayırıcı değil; yanlış reddetme üretmeyen en yüksek değer olan **0,40** seçildi. Görevi alan
+dışı soruları model çağırmadan kesmek (hava durumu: 0,34); yakın ıskalar modelin `answerable` kararına kalıyor.
+
+### Cevap üretme (`gemma3:4b`, sıcaklık 0)
+
+| Koşu | Olgu aktarma | Tüm olguları geçen örnek | Yanlış reddetme (n = 38) | Doğru reddetme (n = 11) |
+|---|---|---|---|---|
+| 1. İlk istem, eşik 0,50 | 35/43 (%81,4) | 24/32 | 6 (2 eşik, 4 model) | 11/11 (3 eşik, 8 model) |
+| **2. Eşik 0,40 + istem düzeltmeleri (seçilen)** | **38/43 (%88,4)** | **27/32** | **4 (hepsi model)** | **11/11 (1 eşik, 10 model)** |
+| 3. Şemada önce `answer`, sonra `answerable` | 35/43 (%81,4) | 24/32 | 1 | 5/11 |
+
+- Koşu 2'deki istem düzeltmeleri: "kaynak bir şeyin yapılamadığını yazıyorsa bu da cevaptır", "aralıklı kuralda
+  önce değerin hangi aralığa düştüğünü belirle", "cevap metnine kaynak numarası yazma". Ayrıca model reddettiğinde
+  kendi cümlesi yerine sabit metin dönüyor (koşu 1'de `"answerable"` gibi anlamsız reddetme metinleri görüldü).
+- Koşu 3 öğretici bir başarısızlık: karar alanını cevabın arkasına almak yanlış reddetmeyi 4'ten 1'e indirdi ama
+  model önce bir cevap uydurup sonra onu onayladı ("Hayır, otobüslerde hamile yolcu taşınmaz"). Uydurma, yanlış
+  reddetmeden çok daha pahalı olduğu için geri alındı.
+- Eşik kapalıyken de 11/11 reddediliyor; eşiğin katkısı doğruluk değil maliyet (alan dışı soruda model çağrısı yok).
+
+### Gecikme (koşu 2, sıralı tek istek, modeller sıcak)
+
+| Adım | n | p50 | p95 | En yüksek |
+|---|---|---|---|---|
+| Soru gömme (`bge-m3`) | 49 | 13 ms | 20 ms | 24 ms |
+| Vektör araması (SQL Server, 57 parça) | 49 | 1 ms | 2 ms | 2 ms |
+| Cevap üretme (`gemma3:4b`) | 48 | 878 ms | 1413 ms | 3453 ms |
+| Uçtan uca | 48 | 880 ms | 1415 ms | 3475 ms |
+
+İçe aktarma: 11 belge, 57 parça, gömme toplam 2,9-3,2 sn; ikinci koşuda 0 gömme. Soğuk başlangıç ayrı: Ollama
+yeniden başladıktan sonraki ilk cevap 7,2 sn sürdü (modelin belleğe yüklenmesi dahil).
+
+### Ölçümün gösterdiği sınırlar
+
+- **Olgu ölçütü iyimser.** `must_include` alt dize araması, içinde doğru sayı geçen ama kendisiyle çelişen cevabı
+  geçirir. Örnek (koşu 2, policy-02): cevap "%30 kesinti"yi içeriyor ama "15 saat önce iptal mümkün değildir" diye
+  başlıyor. Gerçek kalite için hakemli ölçüm gerekir (asistan değerlendirmesinin işi).
+- **Küçük modelin sayı karşılaştırma hataları.** Kalan hatalar aramadan değil üretimden: doğru bölüm bağlamda
+  olduğu hâlde model iki firmanın sayılarını karıştırıyor (policy-06, ret-24) ya da çok parçalı kuralın bir kısmını
+  atlıyor (policy-05, policy-08). Arama %100 İsabet@3 verirken cevap %88'de kalıyor; darboğaz `gemma3:4b`.
+- **Kalan 4 yanlış reddetme** "asistan benim yerime ödeme yapabilir mi" türü, cevabı "hayır" olan sorular.
+- Değerlendirme seti küçük (49 soru) ve soruları sistemi yazan kişi yazdı; yüzdeler bir yön gösterir, kesinlik değil.
 
 ## Çatı durumu: Semantic Kernel ve Microsoft Agent Framework
 
