@@ -166,32 +166,56 @@ için bu indeks yazma maliyetini artırır; okuma/yazma oranı (arama, rezervasy
 
 ### Nasıl ölçüldü
 
-`SearchIndexMeasurementTests` aynı veriyle (30 günlük seed: 900 sefer, 38 640 sefer koltuğu) aynı arama
-sorgularını iki şemada çalıştırır: önce indeks migration'ından **önceki** şema, sonra **sonraki**. Her seferinde:
+`SearchIndexMeasurementTests` aynı veriyle (30 günlük seed: 900 sefer, 38 640 sefer koltuğu) aynı aramayı
+(İzmir→Ankara, tek gün, 5 sefer dönüyor) iki şemada çalıştırır: indeks migration'ı **geri alınmış** hâlde ve
+**uygulanmış** hâlde. Her seferinde:
 
-- `SET STATISTICS IO ON` açılır; SQL Server her tablo için **logical reads** (okunan 8 KB sayfa sayısı) mesajı
-  döndürür. Mesajlar `SqlConnection.InfoMessage` olayıyla toplanır.
-- `sys.dm_db_index_usage_stats` ile hangi indeksin seek/scan/lookup aldığı okunur.
+- Veritabanının plan önbelleği boşaltılır (`ALTER DATABASE SCOPED CONFIGURATION CLEAR PROCEDURE_CACHE`), arama bir
+  kez çalıştırılır ve `sys.dm_exec_query_stats`'tan her sorgunun `last_logical_reads` değeri okunur.
+  **Logical reads**: sorgunun okuduğu 8 KB'lık sayfa sayısı; `SET STATISTICS IO ON`'un raporladığı ölçünün aynısı.
+- `sys.dm_db_index_usage_stats` ile hangi indeksin seek / scan / key lookup aldığı okunur.
 
-Süre değil logical reads ölçülür çünkü süre makineye ve önbelleğe göre oynar; okunan sayfa sayısı deterministiktir.
+Süre değil logical reads ölçülür çünkü süre makineye ve önbelleğe göre oynar; okunan sayfa sayısı aynı veri ve
+aynı plan için neredeyse sabittir. İki ayrı koşuda değerler birkaç sayfa oynadı (toplam 2386 → 199 ve
+2392 → 198); aşağıdaki tablo ilk koşunundur.
+
+Not: ilk denemede `SET STATISTICS IO ON` + `SqlConnection.InfoMessage` kullanıldı; EF Core üzerinden çalışan
+sorgular için hiç mesaj yakalanamadı (nedeni araştırılmadı). Ölçüm bu yüzden DMV'lere taşındı; SSMS'te elle
+bakarken `SET STATISTICS IO ON` hâlâ en kısa yoldur.
 
 ### Sonuç
 
-> **Ölçüm henüz alınamadı.** Bu not yazılırken geliştirme makinesinde Docker motoru yanıt vermiyordu; Testcontainers
-> SQL Server başlatamadığı için entegrasyon testleri (ölçüm testi dahil) çalıştırılamadı. Aşağıdaki komut
-> çalıştırıldığında test, öncesi/sonrası logical reads değerlerini ve kullanılan indeksleri
-> `tests/TripWise.IntegrationTests/bin/Debug/net10.0/search-index-measurement.txt` dosyasına yazar; tablo o
-> dosyadan doldurulmalıdır. Test ayrıca `TripSeats` okumalarının azaldığını doğrular; azalmıyorsa kırılır ve
-> indeks kararı yeniden değerlendirilmelidir.
+Ölçüm tarihi 26 Aralık 2026, SQL Server 2025 (Testcontainers). Kaynak: testin yazdığı
+`tests/TripWise.IntegrationTests/bin/Debug/net10.0/search-index-measurement.txt`.
 
-```powershell
-dotnet test --project tests/TripWise.IntegrationTests --filter-class "*SearchIndexMeasurementTests"
-```
+| Sorgu | Logical reads (önce) | Logical reads (sonra) |
+|---|---:|---:|
+| 1. Sefer sayımı (`COUNT`) | 32 | 23 |
+| 2. Sefer sayfası (Trips + JOIN'ler) | 52 | 43 |
+| 3. Koltuk sayıları (TripSeats `GROUP BY`) | 2256 | 87 |
+| 4. Olanaklar (Buses) | 46 | 46 |
+| **Toplam** | **2386** | **199** |
 
-| Tablo | Logical reads (önce) | Logical reads (sonra) | Kullanılan indeks (sonra) |
-|---|---|---|---|
-| `Trips` | ölçülmedi | ölçülmedi | ölçülmedi |
-| `TripSeats` | ölçülmedi | ölçülmedi | ölçülmedi |
+Kullanılan indeksler:
+
+| | Önce | Sonra |
+|---|---|---|
+| `Trips` | `IX_Trips_RouteId_DepartureAt` seek 2 + `PK_Trips` **key lookup 2** | `IX_Trips_RouteId_DepartureAt` seek 2, lookup yok |
+| `TripSeats` | `IX_TripSeats_TripId_SeatId` seek 15 + `PK_TripSeats` **key lookup 3** | `IX_TripSeats_TripId_Status` seek 3, lookup yok |
+
+Okuması:
+
+- Kazancın neredeyse tamamı **koltuk sayımında**: 2256 → 87 sayfa (yaklaşık 26 kat). Eski indeks sayımın ihtiyacı
+  olan `HeldUntil` ve `SeatId` sütunlarını içermiyordu; SQL Server her koltuk satırı için clustered index'e gidiyordu
+  (key lookup); her lookup birkaç sayfa okur ve bu, sayfadaki beş seferin her koltuğu için tekrarlanır.
+- İlginç ayrıntı: önceki şemada optimizer `(TripId, Status)` indeksini **kullanmadı**; `(TripId, SeatId)` indeksini
+  seçti. Anahtarı doğru olan ama sütunları eksik bir indeks, seçilmeyen bir indekstir.
+- `Trips` tarafında kazanç küçük (52 → 43) çünkü sayfada yalnızca 5 sefer var; key lookup sayısı satır sayısıyla
+  büyür, 100 satırlık sayfada fark büyür. Bu ölçülmedi.
+- Olanak sorgusu değişmedi; ona indeks eklenmedi. `IX_Buses_PlateNumber` taraması küçük `Buses` tablosunda önemsiz; tablo büyürse yeniden bakılmalı.
+
+Ölçülmeyenler: süre (ms), eşzamanlı yük altındaki davranış, indekslerin `INSERT/UPDATE` maliyetine etkisi ve
+30 günden büyük veri.
 
 ## Kısa cevaplar
 
